@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}{% if entry %}编辑日记{% else %}写下今天{% endif %} · 简章{% endblock %}
+{% block content %}
+<div class="writing-topline"><a class="back-link" href="{% if entry %}{% url 'journal:detail' entry.pk %}{% else %}{% url 'journal:timeline' %}{% endif %}">← 返回{% if entry %}日记{% else %}日记本{% endif %}</a><span class="eyebrow">A PAGE OF YOUR OWN</span></div>
+<section class="editor-page"><div class="editor-heading"><p class="eyebrow">{% if entry %}REVISIT & REWRITE{% else %}A LITTLE SPACE TO BE YOURSELF{% endif %}</p><h1>{% if entry %}再读，再写。{% else %}今天，想记下什么？{% endif %}</h1><p>不必完整，也不必有答案。</p></div>
+<form method="post" enctype="multipart/form-data" data-editor data-bound="{% if form.is_bound %}true{% else %}false{% endif %}" class="editor-form">
+  {% csrf_token %}{{ form.submission_key }}{{ form.revision }}
+  {% if form.non_field_errors %}<div class="error-summary" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  {% if form.errors %}<p class="field-error" role="alert">还差一点：请检查下方标出的内容。照片需重新选择。</p>{% endif %}
+  <div class="editor-meta"><div class="field"><label for="{{ form.entry_date.id_for_label }}">{{ form.entry_date.label }}</label>{{ form.entry_date }}{{ form.entry_date.errors }}</div><div class="field"><label for="{{ form.mood.id_for_label }}">此刻的心情 <span>可不填</span></label>{{ form.mood }}{{ form.mood.errors }}<datalist id="mood-suggestions"><option value="平静"><option value="开心"><option value="期待"><option value="有点累"><option value="说不清"></datalist></div></div>
+  <div class="field title-field"><label for="{{ form.title.id_for_label }}">标题 <span>可不填</span></label>{{ form.title }}{{ form.title.errors }}</div>
+  <div class="field body-field"><label class="sr-only" for="{{ form.body.id_for_label }}">正文</label>{{ form.body }}{{ form.body.errors }}<div class="body-footnote"><span>慢慢写，这里不赶时间。</span><span data-word-count aria-live="off">0 字</span></div></div>
+  <div class="photo-field field"><label for="{{ form.photos.id_for_label }}">给这一页，添几张照片 <span>可不填</span></label>{% if entry.photos.all %}<div class="existing-photos">{% for photo in entry.photos.all %}<img src="{% url 'journal:photo' photo.pk %}" alt="已保存的日记照片 {{ forloop.counter }}" width="80" height="80">{% endfor %}</div><p class="field-hint">已保存 {{ entry.photos.count }} / 6 张。当前版本支持追加照片，暂不支持单张删除。</p>{% endif %}{{ form.photos }}{{ form.photos.errors }}<p class="field-hint" id="id_photos_helptext">{{ form.photos.help_text }}<br>照片会移除定位等元数据，转换为 JPEG；透明区域变白，原图不会保留。</p><div class="photo-preview" data-photo-preview aria-live="polite"></div></div>
+  <div class="editor-actions"><div><button class="button button-primary" type="submit" data-save>保存日记 <span aria-hidden="true">↗</span></button><a class="button button-quiet" href="{% if entry %}{% url 'journal:detail' entry.pk %}{% else %}{% url 'journal:timeline' %}{% endif %}">取消</a></div><span id="draft-status" role="status">不会自动保存，写好后点保存。</span></div>
+</form></section>
+{% endblock %}

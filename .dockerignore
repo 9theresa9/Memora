@@ -1,0 +1,16 @@
+.git
+.venv
+.env
+.env.*
+!.env.example
+**/__pycache__
+**/*.pyc
+**/*.sqlite3*
+data
+media
+backups
+staticfiles
+.superpowers
+test-results
+.coverage
+htmlcov
