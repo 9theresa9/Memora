@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "mode": "dry-run",
+  "run_id": "stability-example",
+  "duration_seconds": 0,
+  "target": "http://127.0.0.1:18080",
+  "allowlisted_targets": [
+    "http://127.0.0.1:18080"
+  ],
+  "database_schema": "stability_example",
+  "marker_path": "./run-marker.json",
+  "candidate": {
+    "jar_path": "./candidate.jar",
+    "jar_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "source_commit": "0000000000000000000000000000000000000000",
+    "source_tree": "0000000000000000000000000000000000000000",
+    "app_config_path": "./app.public.json",
+    "app_config_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "fixture_seed": 23,
+  "fixture_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "bounds": {
+    "request_interval_seconds": 10,
+    "max_in_flight": 2,
+    "max_queue": 0,
+    "timeout_seconds": 5,
+    "max_response_bytes": 65536,
+    "max_attempts": 3,
+    "backoff_initial_seconds": 1,
+    "backoff_cap_seconds": 10
+  }
+}

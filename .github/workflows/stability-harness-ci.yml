@@ -1,0 +1,17 @@
+name: Stability harness safety contracts
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify dry-run guards and bounded synthetic HTTP contracts
+        run: python3 -m unittest discover -s scripts/stability/tests -v
