@@ -12,7 +12,7 @@ Verified locally on 2026-10-08, using synthetic accounts and content only. This 
 
 ## Final automated results
 
-- Java `clean verify`: **281 tests passed**, zero failures, errors or skips.
+- Java `clean verify`: **288 tests passed**, zero failures, errors or skips.
 - This total includes **70 genuine MySQL tests**, run against the official MySQL **8.4.11** binary over loopback TLS; no H2 substitution.
 - Frontend `npm run check`: **159 tests passed**, TypeScript checking, production build and separate demo build passed.
 - `node --test src/test/js/*.test.cjs`: **10 tests passed**.
@@ -24,6 +24,16 @@ Verified locally on 2026-10-08, using synthetic accounts and content only. This 
 The local Java toolchain was Corretto 21 and Maven 3.9.16. The JVM ran in a non-UTC timezone (+08); actual MySQL draft creation/update times were checked against absolute UTC instants, not merely against each other.
 
 The immutable HTTP/CLI acceptance JAR had SHA-256 `2560adf8abf0ed27b4e74eeea6508dc16557201409fc114e6b8f42669fc6cf58`. The final clean rebuild has identical archive entry names and byte contents; only ZIP packaging metadata differs.
+
+## CI connection-cap correction
+
+The first hosted Java run for the published safety/recovery tree exposed a test-resource limit that the earlier local run had masked. CI's disposable MySQL server used the checked-in 30-connection cap; the restored local test runtime had allowed 40. Seven distinct Spring MySQL test contexts retained five-connection pools in the context cache. The hosted run therefore reported 18 initialization errors from exhausted connections, rather than failed application assertions.
+
+The correction is test-only: each of the seven MySQL Spring test classes now closes its context after that class. The application pool remains five connections, the checked-in MySQL configuration is unchanged, and all concurrency tests remain enabled. Seven new lifecycle regressions use real Spring cache metadata/listeners and a real Hikari/H2 pool to verify context eviction and pool shutdown; all seven failed before the annotations and passed afterward.
+
+The complete local lane was rerun with MySQL explicitly limited to **30 connections**, matching CI. It passed **288 tests, including all 70 genuine-MySQL tests, with zero failures, errors or skips**. MySQL reported **Max_used_connections=7**; after the Java process finished, **Threads_connected=1**, representing the status query itself. The temporary test-cap override did not change any real server or persisted runtime configuration. Independent review found no blocker in the fix.
+
+The correction changes no shipped application classes or resources. The new clean-built JAR has exactly the same archive entry names and contents as the immutable HTTP/CLI-tested JAR described above. Hosted CI for the correction must still be checked separately after publication.
 
 ## Important exercised paths
 

@@ -1,10 +1,12 @@
 package com.jianzhang.journal;
 
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /** Run the full owner isolation, concurrency, and strict draft contract against actual MySQL. */
+@DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @EnabledIfEnvironmentVariable(named="MYSQL_TEST_URL",matches="jdbc:mysql:.*")
 class MySqlDraftApiTest extends DraftApiTest {
     @DynamicPropertySource static void mysql(DynamicPropertyRegistry p) {

@@ -9,11 +9,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest
+@DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @EnabledIfEnvironmentVariable(named="MYSQL_RESTORE_URL", matches="jdbc:mysql:.*")
 class MySqlSnapshotTest {
     @DynamicPropertySource static void mysql(DynamicPropertyRegistry p) { MySqlIntegrationTest.mysql(p); }

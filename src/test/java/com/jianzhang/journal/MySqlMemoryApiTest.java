@@ -1,10 +1,12 @@
 package com.jianzhang.journal;
 
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /** Run the complete memory API contract against the actual production database. */
+@DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @EnabledIfEnvironmentVariable(named="MYSQL_TEST_URL", matches="jdbc:mysql:.*")
 class MySqlMemoryApiTest extends MemoryApiTest {
     @DynamicPropertySource static void mysql(DynamicPropertyRegistry p) {
