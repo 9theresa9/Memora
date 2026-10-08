@@ -1,10 +1,12 @@
 # Memory features: private backup and readable export
 
+This document specifies the preserved v2 layout. Current databases and owner-content exports use v3, adding safety/recovery records as described in [safety and recovery verification](safety-recovery-verification.md). V1/v2 decoding remains unchanged.
+
 The fragment inbox and manually curated topics add four application tables. This document supplements `docs/mysql.md`; the administrator commands, separate empty target, stopped writers, private storage and rollback precautions there still apply.
 
 ## Administrator snapshot version 2
 
-A database with all memory tables writes **format version 2 / schema 2**. The ZIP still contains only `snapshot.bin` and `manifest.properties`. The binary header, manifest version, fixed table/column layout, per-table counts and SHA-256 must agree. The fixed version-1 layout is retained unchanged. Unknown versions and partly upgraded memory schemas fail closed.
+A pre-safety database with all four memory tables writes **format version 2 / schema 2**. The ZIP still contains only `snapshot.bin` and `manifest.properties`. The binary header, manifest version, fixed table/column layout, per-table counts and SHA-256 must agree. The fixed version-1 layout is retained unchanged. Unknown versions and partly upgraded memory schemas fail closed.
 
 In addition to the previous users, stages, entries, reflections, photos and submission lock, version 2 preserves every column of:
 
@@ -36,7 +38,7 @@ These limits do not make an untrusted snapshot safe to accept blindly. SHA-256 d
 
 ## Readable per-owner content export version 2
 
-The authenticated content ZIP now declares version 2. It remains a readable export, not a database backup or import format. It includes this owner's trash so recoverable memories are not lost.
+The memory-only authenticated content ZIP declared version 2; current-schema exports declare version 3. It remains a readable export, not a database backup or import format. It includes this owner's trash so recoverable memories are not lost.
 
 Existing paths (`stages/`, `entries/`, `reflections/`, `photos/`) remain. Added paths are:
 

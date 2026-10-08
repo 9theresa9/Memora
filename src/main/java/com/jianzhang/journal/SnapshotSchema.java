@@ -30,5 +30,14 @@ final class SnapshotSchema {
         new Table("topics",List.of(text("id",144),text("owner",320),text("title",480),text("description",40000),col("version",Kind.LONG,false),text("submission_key",144),col("created_at",Kind.INSTANT,false),col("updated_at",Kind.INSTANT,false))),
         new Table("topic_entries",List.of(text("id",144),text("owner",320),text("topic_id",144),text("entry_id",144),col("position_index",Kind.INTEGER,false)))
     );
-    static final List<Table> TABLES=java.util.stream.Stream.concat(V1_TABLES.stream(),MEMORY_TABLES.stream()).toList();
+    // Immutable layout of v2 snapshots, before safety and recovery metadata.
+    static final List<Table> V2_TABLES=java.util.stream.Stream.concat(V1_TABLES.stream(),MEMORY_TABLES.stream()).toList();
+    static final List<Table> SAFETY_TABLES=List.of(
+        new Table("security_events",List.of(text("id",144),text("owner",320),text("event_type",128),text("result",40),col("occurred_at",Kind.INSTANT,false))),
+        new Table("server_drafts",List.of(text("id",144),text("owner",320),text("kind",40),nullableText("target_id",144),col("target_version",Kind.LONG,true),text("submission_key",144),col("revision",Kind.LONG,false),text("payload_json",DraftPayload.MAX_BYTES),col("created_at",Kind.INSTANT,false),col("updated_at",Kind.INSTANT,false),col("expires_at",Kind.INSTANT,false))),
+        new Table("draft_tombstones",List.of(text("id",144),text("owner",320),col("expires_at",Kind.INSTANT,false))),
+        new Table("export_generations",List.of(text("id",144),text("owner",320),col("generated_at",Kind.INSTANT,false),col("byte_count",Kind.LONG,false)))
+    );
+    // Live sessions, cookies, CSRF values and draft_write_limits are deliberately excluded.
+    static final List<Table> TABLES=java.util.stream.Stream.concat(V2_TABLES.stream(),SAFETY_TABLES.stream()).toList();
 }

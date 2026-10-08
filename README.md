@@ -10,7 +10,7 @@
 - 演示：`npm run build:demo` 输出独立的 `dist-demo/`。仅使用带“示例”标记的虚构内容和当前页面内存；不连接私人后端。公开 Sites 演示继续保持这一边界。
 - 运行 JAR 需要 Java 21 和私有 MySQL 8.4 LTS，不需要 Node、Python、Redis、邮件服务或外部 AI API。完整源码构建需要 Node.js 24+、JDK 21 与 Maven 3.9+。
 
-生产前端包含登录、阶段与经历编辑、当时的感受、追加感悟、照片、筛选与分页、珍藏、回收站、年度回望和内容导出。保存遇到错误时保留当前页草稿；草稿不会写入浏览器持久存储。会话失效后需登录原账号才能继续该草稿。感悟只能追加，照片移除需要确认。详细构建说明见 [前端 README](frontend/README.md)，验收记录见 [生产集成验证](docs/vue-integration-verification.md)。
+生产前端包含登录、阶段与经历编辑、当时的感受、追加感悟、照片、筛选与分页、珍藏、回收站、年度回望和内容导出。保存遇到错误时保留当前页草稿；经历、片段和专题的文字草稿还会按当前账号暂存到服务器，最后一次保存后保留七天，恢复与丢弃都需明确操作。草稿不保存照片，也不写入浏览器持久存储。会话失效后需登录原账号才能继续草稿。感悟只能追加，照片移除需要确认。详细构建说明见 [前端 README](frontend/README.md)，验收记录见 [生产集成验证](docs/vue-integration-verification.md)。
 
 ## 能做什么
 
@@ -22,7 +22,9 @@
 - 搜索正文、感受、标题、标签和地点；按年份、类别、阶段、珍藏筛选，完整列表每页 20 条
 - 每段经历最多 6 张 JPEG/PNG 照片，每张 8 MiB、2000 万像素以内。自动应用拍摄方向（含镜像），重新编码并去掉定位等元数据
 - 经历回收站与恢复；年度回望仅展示中性数量，不推断情绪或心理状态
-- 私人 ZIP 内容导出；本地完整数据库备份和恢复
+- 私人 ZIP 内容导出与生成记录；可信管理员终端中的完整数据库备份、可选口令加密和空库恢复验证
+- 整理设置中的会话列表、退出其他会话与固定类型的安全记录
+- 经历、片段、专题的七天文字草稿恢复，独立草稿版本与最终记录冲突提示
 
 阶段详情展示最早的 20 段经历，有完整列表入口，超过时会明确提示。人生阶段目前可编辑但不能删除/归档；已保存的感悟目前只能追加，不能编辑/删除。照片移除会直接删除该照片，移除前界面会确认。经历放入回收站会连同照片、感悟一起保留，恢复经历后可再查看。
 
@@ -126,9 +128,15 @@ java -jar /opt/jianzhang/app.jar --journal.command=backup \
   --journal.backup-path=/var/lib/jianzhang/backups/jianzhang-2026-10-08.zip
 ```
 
-MySQL 备份是版本化逻辑 ZIP，包含所有账号哈希、阶段、经历、回收站、感悟、照片字节、版本、提交令牌和 UTC 时间。快照记录表行数与 SHA-256，完成验证后才发布；临时目录 0700、文件 0600，已有路径绝不覆盖。它不是加密备份，也不包含 MySQL 服务器配置、用户授权、证书或二进制日志；请独立保护这些配置并保留对应 JAR。
+MySQL 备份是版本化逻辑 ZIP，包含所有账号哈希、阶段、经历、回收站、感悟、照片字节、版本、提交令牌和 UTC 时间。快照记录表行数与 SHA-256，完成验证后才发布；临时目录 0700、文件 0600，已有路径绝不覆盖。此 `backup` 命令的 ZIP 未加密；可改用下面的 `backup-encrypted`。两者都不包含 MySQL 服务器配置、用户授权、证书或二进制日志；请独立保护这些配置并保留对应 JAR。
 
 Docker：先 docker compose stop web，再 docker compose run --rm web --journal.command=backup --journal.backup-path=/data/backups/唯一文件名.zip。请安全复制到不同设备并验证恢复；同盘副本不等于灾难恢复。
+
+### 可选加密备份
+
+可信交互终端可执行 `--journal.command=backup-encrypted --journal.backup-path=/private/唯一文件名.jzb`；程序隐藏输入并二次确认备份口令，不从参数、环境变量或网页接收它。使用 AES-256-GCM 和 PBKDF2-HMAC-SHA256（600,000 次），每份独立随机盐和 nonce；完整验证后才发布文件。忘记口令无法解密，请自行离线保管，网站不保存密钥或口令。
+
+`verify-encrypted` 使用 `--journal.restore-path` 检查文件认证、校验和与结构，不写入内容，也不代表完成恢复演练。`restore-encrypted` 需交互输入口令并指向独立空库；默认仅验证，加 `--journal.restore-apply=true` 才导入。密文完整认证、内部校验和与结构检查完成前不会写入恢复数据。详细格式、空间需求和限制见 [加密备份](docs/encrypted-backups.md)。
 
 ### 在独立空 MySQL 数据库中恢复
 
@@ -177,7 +185,7 @@ mvn -B -ntp clean verify
 
 ## 开源依赖
 
-本项目 MIT（见 LICENSE）。Spring、Thymeleaf、Flyway 和 metadata-extractor 采用 Apache-2.0；MySQL Community Server 和 Connector/J 使用其上游 GPLv2/相关例外许可；H2 使用其 EPL/MPL 双许可证，具体以上游发行包许可证为准。运行时与容器镜像保留各自许可证。Spring Boot 管理依赖版本，metadata-extractor 固定 2.21.0。
+本项目 MIT（见 LICENSE）。Spring、Thymeleaf、Flyway 和 metadata-extractor 采用 Apache-2.0；MySQL Community Server 和 Connector/J 使用其上游 GPLv2/相关例外许可；H2 使用其 EPL/MPL 双许可证，具体以上游发行包许可证为准。运行时与容器镜像保留各自许可证。Spring Boot 管理依赖版本，metadata-extractor 固定 2.21.0。离线备份加密使用 Bouncy Castle bcprov-jdk18on 1.86，保留其上游发行包许可证。
 
 Vue 生产与演示的依赖由 `frontend/package-lock.json` 固定；前端依赖与装饰封面说明见 [前端 README](frontend/README.md)。
 
@@ -187,3 +195,13 @@ Vue 生产与演示的依赖由 `frontend/package-lock.json` 固定；前端依�
 ## 片段与人生专题
 
 正式 Vue 界面新增片段箱、跨章节人生专题和当时与现在对照。说明见 [功能与恢复流程](docs/memory-features.md)、[备份格式兼容性](docs/memory-backup-format.md) 和 [验证记录](docs/memory-feature-verification.md)。
+
+## 安全设置、备份管理与文字草稿
+
+生产界面的「整理」页集中放置安全和备份控制，不增加人生内容的顶层导航。会话列表只显示当前进程中的真实登录及活动时间，不把浏览器标识猜作某台设备；可确认退出所选会话或其他会话，服务端会真正使其失效。安全事件仅包含固定事件、结果和时间，不记录正文、照片、IP、浏览器标识、密码或 token。每账号最多显示最近 90 天、1,000 条，20 条一页；按使用时清理，没有后台清理任务。详见 [安全中心](docs/security-center.md)。
+
+个人导出记录说明服务器完成了 ZIP 生成，不能证明浏览器已保存、异地备份成功或恢复演练通过。整站备份仍是可信管理员终端功能，普通用户 HTTP API 不提供全库快照或账号哈希；界面如实显示自动备份、异地副本和系统恢复验证尚未配置或验证。本次源码没有配置真实服务器、备份计划、云存储或密钥。
+
+经历、片段、专题编辑器按账号提供文字草稿暂存、明确恢复和丢弃；照片、密码及认证字段不进入草稿。草稿到期后无法恢复，物理过期行在后续使用时清理，未启动周期清理任务。当前页未上传照片只在该页内存中，刷新会丢失照片选择。含照片的结果未确认提交无法在刷新后被当成纯文字重试；需核对原提交结果。旧版本、回收站、已转换片段会显示冲突，不静默覆盖正式记录。详见 [草稿协议与恢复边界](docs/server-drafts.md)。
+
+完整逻辑快照升级为 v3，包含草稿的原始到期时间、最小安全事件和导出生成记录；不包含活动会话或任何 Cookie/CSRF token，恢复后需要重新登录。v1/v2 仍可恢复到当前空库，旧格式不会凭空生成新记录。详情见 [安全与恢复验证](docs/safety-recovery-verification.md)。

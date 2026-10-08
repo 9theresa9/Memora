@@ -47,7 +47,9 @@ class MemoryBackupTest {
         for(String table:MEMORY_TABLES){var left=LogicalBackupTest.normalizedRows(source,table);var right=LogicalBackupTest.normalizedRows(target,table);assertThat(right).hasSameSizeAs(left);for(int n=0;n<left.size();n++)for(String field:left.get(n).keySet()){Object a=left.get(n).get(field),b=right.get(n).get(field);if(a instanceof byte[] bytes)assertThat((byte[])b).containsExactly(bytes);else assertThat(b).as(table+"."+field).isEqualTo(a);}}
     }
     @Test void writesExplicitV2AndRoundTripsEveryMemoryColumnIncludingImmutableConvertedSource()throws Exception {
-        var source=database(false);seed(source);Path file=snapshot(source,"v2");var archive=Archive.read(file);
+        String oldUrl="jdbc:h2:mem:"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1";
+        Flyway.configure().dataSource(oldUrl,"journal","").target("3").load().migrate();
+        var source=new JdbcTemplate(new DriverManagerDataSource(oldUrl,"journal",""));seed(source);Path file=snapshot(source,"v2");var archive=Archive.read(file);
         assertThat(archive.manifest.getProperty("version")).isEqualTo("2");assertThat(archive.manifest.getProperty("schema")).isEqualTo("2");assertThat(archive.version).isEqualTo(2);
         assertThat(archive.tables.keySet()).containsAll(MEMORY_TABLES);
         assertThat(Files.getPosixFilePermissions(file)).isEqualTo(PosixFilePermissions.fromString("rw-------"));
@@ -130,7 +132,7 @@ class MemoryBackupTest {
         source.update("UPDATE entries SET deleted_at=CURRENT_TIMESTAMP WHERE id=?",ENTRY);
         source.execute("SET REFERENTIAL_INTEGRITY FALSE");source.update("INSERT INTO fragments(id,owner,body,date_precision,submission_key,converted_entry_id,conversion_key) VALUES(?,?,'Owned corrupt source','UNKNOWN',?,?,?)",id("foreign-linked-fragment"),OWNER,id("foreign-linked-key"),OTHER_ENTRY,id("foreign-conversion-key"));source.update("INSERT INTO topic_entries(id,owner,topic_id,entry_id,position_index) VALUES(?,?,?,?,1)",id("foreign-reference"),OWNER,TOPIC,OTHER_ENTRY);source.execute("SET REFERENTIAL_INTEGRITY TRUE");
         var output=new ByteArrayOutputStream();new ExportService(source).write(OWNER,output);var files=unzip(output.toByteArray());
-        assertThat(new String(files.get("manifest.json"),StandardCharsets.UTF_8)).contains("\"version\":2");
+        assertThat(new String(files.get("manifest.json"),StandardCharsets.UTF_8)).contains("\"version\":3");
         assertThat(files).containsKeys("fragments/"+FRAGMENT+".json","fragments/"+FRAGMENT+".md","fragment_photos/"+FRAGMENT+"/"+PHOTO+".png","topics/"+TOPIC+".json","topic_entries/"+TOPIC+"/"+REF+".json");
         assertThat(new String(files.get("fragments/"+FRAGMENT+".json"),StandardCharsets.UTF_8)).contains("原始片段 🌱",ENTRY,"deleted_at");
         assertThat(files.get("fragment_photos/"+FRAGMENT+"/"+PHOTO+".png")).containsExactly(1,2,3,4);

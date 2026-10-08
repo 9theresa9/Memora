@@ -7,7 +7,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-java@v6.0.1
@@ -29,6 +29,8 @@ jobs:
         run: ./scripts/mysql-ci.sh
       - name: Verify explicit legacy H2 HTTP compatibility
         run: python3 scripts/http-smoke.py target/personal-journal-2.0.0.jar --database legacy-h2
+      - name: Verify interactive encrypted administrator CLI
+        run: python3 scripts/encrypted-cli-smoke.py --jar target/personal-journal-2.0.0.jar --java "$JAVA_HOME/bin/java" --report "$RUNNER_TEMP/encrypted-cli-smoke.json"
       - name: Verify progressive-enhancement behavior
         run: node --test src/test/js/*.test.cjs
       - uses: actions/upload-artifact@v7.0.2

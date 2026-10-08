@@ -17,7 +17,7 @@ public class Maintenance implements ApplicationRunner {
     public Maintenance(Environment env,JdbcTemplate db,PasswordEncoder encoder){this.env=env;this.db=db;this.encoder=encoder;}
     @Override public void run(ApplicationArguments args)throws Exception{
         String command=env.getProperty("journal.command","");if(command.isBlank())return;
-        switch(command){case "create-owner"->owner(false);case "reset-password"->owner(true);case "backup"->backup();case "portable-backup"->portableBackup();case "restore"->restore();default->throw new IllegalArgumentException("Unknown maintenance command");}
+        switch(command){case "create-owner"->owner(false);case "reset-password"->owner(true);case "backup"->backup();case "portable-backup"->portableBackup();case "restore"->restore();case "backup-encrypted","restore-encrypted","verify-encrypted"->encrypted(command);default->throw new IllegalArgumentException("Unknown maintenance command");}
     }
     private void owner(boolean reset){
         Console console=System.console();if(console==null)throw new IllegalStateException("Owner setup requires an interactive terminal. Do not pass passwords through arguments or environment variables.");
@@ -39,6 +39,28 @@ public class Maintenance implements ApplicationRunner {
         boolean apply=env.getProperty("journal.restore-apply",Boolean.class,false);
         new DatabaseSnapshot(db).restore(Path.of(source),!apply);
         System.out.println(apply?"Full snapshot restored into the empty target database.":"Dry-run passed: snapshot validated and target is empty. No content was written. Use --journal.restore-apply=true to import.");
+    }
+    private void encrypted(String command)throws Exception {
+        Console console=System.console();
+        if(console==null)throw new IllegalStateException("Encrypted snapshot commands require an interactive terminal. Never pass passphrases through arguments, configuration, or environment variables.");
+        boolean backup=command.equals("backup-encrypted");
+        String path=env.getProperty(backup?"journal.backup-path":"journal.restore-path","");
+        if(path.isBlank())throw new IllegalArgumentException(backup?"Set --journal.backup-path to a new local .jzb file":"Set --journal.restore-path to a trusted encrypted snapshot");
+        char[] passphrase=console.readPassword("Snapshot passphrase (14–1024 characters; hidden): ");
+        char[] confirmation=null;
+        try {
+            if(backup){confirmation=console.readPassword("Confirm snapshot passphrase: ");if(passphrase==null||!Arrays.equals(passphrase,confirmation))throw new IllegalArgumentException("Passphrases must match");}
+            EncryptedSnapshot snapshots=new EncryptedSnapshot(db);
+            if(backup){snapshots.write(Path.of(path),passphrase);console.printf("Encrypted full snapshot generated and locally authenticated: %s%n",Path.of(path).toAbsolutePath());}
+            else if(command.equals("verify-encrypted")) {
+                snapshots.verify(Path.of(path),passphrase);
+                console.printf("Cryptographic and content verification passed. No application content was written; this is not a restore drill.%n");
+            } else {
+                boolean apply=env.getProperty("journal.restore-apply",Boolean.class,false);
+                snapshots.restore(Path.of(path),passphrase,!apply);
+                console.printf(apply?"Authenticated full snapshot restored into the empty target database.%n":"Dry-run passed: full authentication, snapshot validation and empty-target checks completed. No content was written.%n");
+            }
+        } finally {if(passphrase!=null)Arrays.fill(passphrase,'\0');if(confirmation!=null)Arrays.fill(confirmation,'\0');}
     }
     private void backup()throws Exception{
         try(var connection=java.util.Objects.requireNonNull(db.getDataSource()).getConnection()) {

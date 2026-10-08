@@ -1,3 +1,6 @@
+import {withRecoveryApi} from './helpers/recoveryApi.ts';
+import * as recoveryFns from '../src/production/serverDrafts.ts';
+import * as safetyFns from '../src/production/safetyCenter.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -7,10 +10,10 @@ import * as stateFns from '../src/production/state.ts';
 import {ApiError} from '../src/services/api.ts';
 const source=readFileSync(new URL('../src/ProductionApp.vue',import.meta.url),'utf8').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'').replace('import.meta.env.BASE_URL',JSON.stringify('/app/'));
 const javascript=ts.transpile(source,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext});
-const names=['computed','nextTick','onMounted','onUnmounted','reactive','ref','api','ApiError','location','history','window','document',...Object.keys(stateFns)];
+const names=['watch','computed','nextTick','onMounted','onUnmounted','reactive','ref','api','ApiError','location','history','window','document',...Object.keys(stateFns),...Object.keys(recoveryFns),...Object.keys(safetyFns)];
 const factory=new Function('deps',`const {${names.join(',')}}=deps;\n${javascript}\nreturn {state,route,privacy,blurred,saveMemoryDraft,saveConversion,cancelMemoryDraft,permitNavigation,failure,signIn,username,password,busy,error,notice,loadRoute,changeFragmentTrash,readMemoryVersion,rebaseMemoryDraft,resolvedConversion,acknowledgeConversion};`);
 function appWith(api:Record<string,unknown>){
- const prompts:string[]=[];const app=factory({...vue,...stateFns,ApiError,api,onMounted(){},onUnmounted(){},location:{hash:'#/fragments',pathname:'/app/',search:''},history:{state:null,replaceState(){},pushState(){}},document:{visibilityState:'visible',title:'',getElementById:()=>null},window:{scrollTo(){},confirm:(m:string)=>{prompts.push(m);return false;}}});
+ const prompts:string[]=[];const app=factory({...vue,...stateFns,...recoveryFns,...safetyFns,ApiError,api:withRecoveryApi(api),onMounted(){},onUnmounted(){},location:{hash:'#/fragments',pathname:'/app/',search:''},history:{state:null,replaceState(){},pushState(){}},document:{visibilityState:'visible',title:'',getElementById:()=>null},window:{scrollTo(){},confirm:(m:string)=>{prompts.push(m);return false;}}});
  app.state.username='alice';return {...app,prompts};
 }
 const fragment=(form:any={})=>({fragment:{id:'saved-f',version:0,body:'source',precision:'UNKNOWN',occurredOn:null,deleted:false,convertedEntryId:null,convertedEntryUnavailable:false,createdAt:'2026-01-01',updatedAt:'2026-01-01',...form},photos:[]});

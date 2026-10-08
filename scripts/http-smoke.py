@@ -109,6 +109,40 @@ def main():
             call('/api/session', expected=401)
             shell = call('/app/'); assert b'content="production"' in shell
             login()
+            # Session handles never expose servlet cookie IDs, and revocation invalidates the real session.
+            sessions = call('/api/security/sessions')
+            assert sessions['processLocal'] and len(sessions['items']) == 1
+            assert sessions['items'][0]['current']
+            assert sessions['items'][0]['handle'] != next(c.value for c in jar if c.name == 'JSESSIONID')
+            primary_jar, primary_client, primary_csrf = jar, client, csrf
+            jar = http.cookiejar.CookieJar(); client = request.build_opener(request.HTTPCookieProcessor(jar)); login()
+            other_jar, other_client, other_csrf = jar, client, csrf
+            jar, client, csrf = primary_jar, primary_client, primary_csrf
+            sessions = call('/api/security/sessions')['items']; assert len(sessions) == 2
+            other_handle = next(item['handle'] for item in sessions if not item['current'])
+            assert call('/api/security/sessions/' + other_handle + '/revoke', 'POST', {})['loggedOut'] is False
+            assert call('/api/session')['username'] == username
+            jar, client, csrf = other_jar, other_client, other_csrf
+            call('/api/session', expected=401)
+            jar, client, csrf = primary_jar, primary_client, primary_csrf
+            assert len(call('/api/security/sessions')['items']) == 1
+            assert call('/api/security/sessions/revoke-others', 'POST', {})['revoked'] == 0
+            status = call('/api/backups/status')
+            assert status['systemBackup']['status'] == 'UNCONFIGURED' and status['systemBackup']['verification'] == 'UNVERIFIED'
+            assert status['contentExport']['includesCredentials'] is False and status['contentExport']['restorable'] is False
+            assert call('/api/backups/history')['items'] == []
+            # A server-only draft survives refresh and JVM restart without becoming a final record.
+            draft_id = str(uuid.uuid4())
+            draft_request = dict(kind='entry', revision=0, targetId=None, targetVersion=None, submissionKey=str(uuid.uuid4()),
+                                 form=dict(title='Unsaved private draft', body='Recover this synthetic text.', date='', precision='UNKNOWN'), attempt=None)
+            call('/api/drafts/' + draft_id, 'POST', draft_request, token=False, expected=403)
+            call('/api/drafts/' + draft_id, 'POST', draft_request, identity='different-owner', expected=401)
+            draft = call('/api/drafts/' + draft_id, 'POST', draft_request)
+            assert draft['revision'] == 1 and draft['target']['status'] == 'NEW'
+            assert call('/api/drafts/' + draft_id, 'POST', draft_request)['revision'] == 1
+            call('/api/drafts/' + draft_id, 'POST', dict(draft_request, form=dict(body='Stale changed request')), expected=409)
+            assert call('/api/drafts/' + draft_id)['form']['body'] == 'Recover this synthetic text.'
+            assert call('/api/drafts/' + draft_id + '/recover', 'POST', {'revision': 1})['submissionKey'] == draft_request['submissionKey']
             stage_form = dict(title='Synthetic HTTP chapter', summary='Temporary test only', startYear=2026, endYear=None, ongoing=True, version=0, submissionKey=str(uuid.uuid4()))
             call('/api/stages', 'POST', stage_form, token=False, expected=403)
             assert call('/api/stages', 'POST', stage_form, include_identity=False, expected=400)['code'] == 'EXPECTED_ACCOUNT_REQUIRED'
@@ -201,13 +235,19 @@ def main():
             assert call('/api/fragments/photos/' + fphoto) == original_photo
             archive = call('/api/export', 'POST', b'')
             with zipfile.ZipFile(io.BytesIO(archive)) as exported:
-                assert json.loads(exported.read('manifest.json'))['version'] == 2
+                assert json.loads(exported.read('manifest.json'))['version'] == 3
                 assert 'fragments/' + fid + '.json' in exported.namelist()
                 assert 'topics/' + tid + '.json' in exported.namelist()
+                assert 'drafts/' + draft_id + '.json' in exported.namelist()
                 assert any(name.startswith('fragment_photos/' + fid + '/') for name in exported.namelist())
                 content = b'\n'.join(exported.read(name) for name in exported.namelist())
                 assert b'Updated synthetic body.' in content
                 assert b'password_hash' not in content and password.encode() not in content
+            history = call('/api/backups/history')['items']
+            assert len(history) == 1 and history[0]['result'] == 'GENERATED' and history[0]['bytes'] == len(archive)
+            events = call('/api/security/events')['items']
+            assert any(item['type'] == 'EXPORT_GENERATED' for item in events)
+            assert all(set(item) == {'type','result','occurredAt'} for item in events)
             call('/logout', 'POST', b'', expected=204)
             csrf = call('/api/csrf'); call('/api/session', expected=401)
             stop(); jar.clear(); start(); login()
@@ -220,7 +260,17 @@ def main():
             assert [ref['entryId'] for ref in call('/api/topics/' + tid)['entries']] == [eid, converted_id]
             persisted_comparison = call('/api/entries/' + converted_id)
             assert persisted_comparison['entry']['feelings'] == 'Then feeling' and persisted_comparison['reflections'][0]['body'] == now_reflection['body']
-            print('PASS (' + options.database + '): real HTTP login/rotated session/CSRF, expected-account mutation/logout guard, production shell, create retry, date precision, feelings/reflections, multipart photo, filters, stale edits, trash/restore/media isolation, photo removal, year review, ZIP v2, fragments/photos/conversion retry/source preservation, curated topic order/trash references, original/later reflection mapping, logout, JVM restart persistence.')
+            recovered = call('/api/drafts/' + draft_id + '/recover', 'POST', {'revision': 1})
+            assert recovered['form']['body'] == 'Recover this synthetic text.' and recovered['target']['status'] == 'NEW'
+            assert len(call('/api/backups/history')['items']) == 1
+            assert any(item['type'] == 'EXPORT_GENERATED' for item in call('/api/security/events')['items'])
+            call('/api/drafts/' + draft_id + '/discard', 'POST', {'revision': 0}, expected=409)
+            call('/api/drafts/' + draft_id + '/discard', 'POST', {'revision': 1}, expected=204)
+            call('/api/drafts/' + draft_id, expected=404)
+            current_handle = next(item['handle'] for item in call('/api/security/sessions')['items'] if item['current'])
+            assert call('/api/security/sessions/' + current_handle + '/revoke', 'POST', {})['loggedOut']
+            call('/api/session', expected=401)
+            print('PASS (' + options.database + '): real HTTP login/rotated session/CSRF, expected-account mutation/logout guard, production shell, create retry, date precision, feelings/reflections, multipart photo, filters, stale edits, trash/restore/media isolation, photo removal, year review, ZIP v3, opaque session listing/actual other and current revocation, truthful export history, server draft idempotence/conflict/recovery/discard, security redaction, fragments/photos/conversion retry/source preservation, curated topic order/trash references, original/later reflection mapping, logout, JVM restart persistence.')
         finally:
             stop(); log.close()
 

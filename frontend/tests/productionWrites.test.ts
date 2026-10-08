@@ -1,3 +1,6 @@
+import {withRecoveryApi} from './helpers/recoveryApi.ts';
+import * as recoveryFns from '../src/production/serverDrafts.ts';
+import * as safetyFns from '../src/production/safetyCenter.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -11,11 +14,11 @@ import {ApiError} from '../src/services/api.ts';
 const source=readFileSync(new URL('../src/ProductionApp.vue',import.meta.url),'utf8').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1]
  .replace(/^import .*\n/gm,'').replace('import.meta.env.BASE_URL',JSON.stringify('/app/'));
 const javascript=ts.transpile(source,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext});
-const names=['computed','nextTick','onMounted','onUnmounted','reactive','ref','api','ApiError','location','history','window','document',...Object.keys(stateFns)];
+const names=['watch','computed','nextTick','onMounted','onUnmounted','reactive','ref','api','ApiError','location','history','window','document',...Object.keys(stateFns),...Object.keys(recoveryFns),...Object.keys(safetyFns)];
 const factory=new Function('deps',`const {${names.join(',')}}=deps;\n${javascript}\nreturn {state,saveDraft,saveReflection,route,error,notice,busy,username,password,signIn,cancelReflection,permitNavigation,failure};`);
 function appWith(api:Record<string,unknown>){
  const confirmations:string[]=[];
- const app=factory({...vue,...stateFns,ApiError,api,onMounted(){},onUnmounted(){},location:{hash:'#/write',pathname:'/app/',search:''},history:{state:null,replaceState(){},pushState(){}},document:{visibilityState:'visible',title:'',getElementById:()=>null},window:{scrollTo(){},confirm:(message:string)=>{confirmations.push(message);return false;}}});
+ const app=factory({...vue,...stateFns,...recoveryFns,...safetyFns,ApiError,api:withRecoveryApi(api),onMounted(){},onUnmounted(){},location:{hash:'#/write',pathname:'/app/',search:''},history:{state:null,replaceState(){},pushState(){}},document:{visibilityState:'visible',title:'',getElementById:()=>null},window:{scrollTo(){},confirm:(message:string)=>{confirmations.push(message);return false;}}});
  app.state.username='alice';return {...app,confirmations};
 }
 const entryDetail=(form:Record<string,unknown>,photos:unknown[]=[])=>({entry:{...form,id:'saved-entry',stageTitle:null,dateLabel:'时间不详',categoryLabel:'日常生活',deleted:false},photos,reflections:[]});

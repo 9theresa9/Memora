@@ -103,6 +103,22 @@ export interface EntryForm {
   submissionKey: string;
 }
 
+export interface SecuritySession {handle:string;current:boolean;createdAt:string;lastSeenAt:string}
+export interface SecuritySessions {items:SecuritySession[];processLocal:true}
+export interface SessionRevocation {revoked:number;loggedOut:boolean}
+export interface SecurityEvent {type:'LOGIN'|'LOGIN_THROTTLED'|'LOGOUT'|'SESSION_REVOKED'|'OTHER_SESSIONS_REVOKED'|'EXPORT_GENERATED';result:'SUCCESS'|'FAILURE';occurredAt:string}
+export interface SecurityEventsPage {items:SecurityEvent[];page:number;hasNext:boolean;retentionDays:90;maxEvents:1000}
+export interface BackupStatus {systemBackup:{status:'UNCONFIGURED';verification:'UNVERIFIED';scheduled:false;offsite:false};contentExport:{kind:'OWNER_CONTENT_EXPORT';includesCredentials:false;restorable:false}}
+export interface ExportGeneration {id:string;kind:'OWNER_CONTENT_EXPORT';result:'GENERATED';generatedAt:string;bytes:number}
+export interface BackupHistory {items:ExportGeneration[];page:number;hasNext:boolean}
+export type ServerDraftKind='entry'|'fragment'|'topic';
+export type ServerDraftForm=Record<string,string|boolean|null|string[]>;
+export interface ServerDraftAttempt {submissionKey:string;targetId:string|null;targetVersion:number|null;form:ServerDraftForm;uncertain:boolean;hadFiles:boolean}
+export interface ServerDraftWrite {kind:ServerDraftKind;revision:number;targetId:string|null;targetVersion:number|null;submissionKey:string;form:ServerDraftForm;attempt:ServerDraftAttempt|null}
+export interface DraftTarget {status:'NEW'|'CURRENT'|'STALE'|'DELETED'|'CONVERTED'|'MISSING'|'SUBMITTED';currentVersion:number|null;currentId:string|null}
+export interface ServerDraftSummary {id:string;kind:ServerDraftKind;revision:number;targetId:string|null;targetVersion:number|null;submissionKey:string;createdAt:string;updatedAt:string;expiresAt:string;target:DraftTarget}
+export interface ServerDraft extends ServerDraftSummary {form:ServerDraftForm;attempt:ServerDraftAttempt|null}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly fields: Record<string, string>;
@@ -212,6 +228,22 @@ export class ApiClient {
     this.invalidateAccount();
     await this.refreshAfterAuthentication();
   }
+
+  securitySessions():Promise<SecuritySessions> {return this.readJson('/api/security/sessions');}
+  securityEvents(page=0):Promise<SecurityEventsPage> {return this.readJson(`/api/security/events?page=${page}`);}
+  async revokeSession(handle:string):Promise<SessionRevocation> {
+    const result=await this.postJson<SessionRevocation>(`/api/security/sessions/${pathId(handle)}/revoke`,{});
+    if(result.loggedOut){this.invalidateAccount();await this.refreshAfterAuthentication();}
+    return result;
+  }
+  revokeOtherSessions():Promise<SessionRevocation> {return this.postJson('/api/security/sessions/revoke-others',{});}
+  backupStatus():Promise<BackupStatus> {return this.readJson('/api/backups/status');}
+  backupHistory(page=0):Promise<BackupHistory> {return this.readJson(`/api/backups/history?page=${page}`);}
+  serverDrafts():Promise<ServerDraftSummary[]> {return this.readJson('/api/drafts');}
+  serverDraft(id:string):Promise<ServerDraft> {return this.readJson(`/api/drafts/${pathId(id)}`);}
+  saveServerDraft(id:string,draft:ServerDraftWrite):Promise<ServerDraft> {return this.postJson(`/api/drafts/${pathId(id)}`,draft);}
+  recoverServerDraft(id:string,revision:number):Promise<ServerDraft> {return this.postJson(`/api/drafts/${pathId(id)}/recover`,{revision});}
+  discardServerDraft(id:string,revision:number):Promise<void> {return this.postEmpty(`/api/drafts/${pathId(id)}/discard`,{revision});}
 
   home(): Promise<Home> { return this.readJson('/api/home'); }
   stages(): Promise<Stage[]> { return this.readJson('/api/stages'); }

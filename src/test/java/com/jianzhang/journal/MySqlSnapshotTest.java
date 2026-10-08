@@ -25,7 +25,7 @@ class MySqlSnapshotTest {
         // Tests may clear only the two explicitly named disposable schemas, never an arbitrary database.
         assertThat(target.queryForObject("SELECT DATABASE()",String.class)).isEqualTo(expectedSchema);
         Flyway.configure().dataSource(url,username,password).locations("classpath:db/mysql").load().migrate();
-        for(String table:java.util.List.of("topic_entries","fragment_photos","fragments","topics","photos","reflections","entries","stages","users"))target.update("DELETE FROM "+table);
+        for(String table:java.util.List.of("draft_write_limits","draft_tombstones","server_drafts","security_events","export_generations","topic_entries","fragment_photos","fragments","topics","photos","reflections","entries","stages","users"))target.update("DELETE FROM "+table);
         return target;
     }
     @Test void mysqlBackupRestoresEveryColumnAndPhotoAndNeverOverwritesOccupiedTarget()throws Exception {

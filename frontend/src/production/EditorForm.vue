@@ -9,7 +9,7 @@ const fileError=ref('');
 const cancelTarget=computed(()=>props.draft.id?`#/${props.draft.kind==='entry'?'entries':'chapters'}/${props.draft.id}`:props.draft.kind==='entry'?'#/entries':'#/');
 function precisionChanged(){if(props.draft.kind==='entry')props.draft.date=changeDatePrecision(props.draft.date,props.draft.form.precision);}
 function selectFiles(event:Event){
- const input=event.target as HTMLInputElement;if(props.draft.kind!=='entry')return;
+ const input=event.target as HTMLInputElement;if(props.draft.kind!=='entry'||props.busy||props.draft.attempt?.uncertain)return;
  const result=choosePhotoFiles(props.draft.files,Array.from(input.files||[]),props.draft.existingPhotos);
  fileError.value=result.error;props.draft.files=result.files;
  if(result.error)input.value='';
@@ -20,8 +20,8 @@ function submit(){if(!props.busy)emit('save');}
  <div class="j-editor">
   <header class="j-page-heading"><p class="j-muted">不必写得完美，从记得的片段开始。</p><h1>{{draft.kind==='entry'?(draft.id?'再读，再写':'记一段经历'):(draft.id?'整理这一章':'开启新章节')}}</h1><p>{{draft.kind==='entry'?'把发生的事和当时的感受，分别留在这里。':'为一段日子起个名字。'}}</p></header>
   <form class="j-editor-sheet" @submit.prevent="submit">
-   <p class="j-form-intro">点击保存后才会写入私人档案。未保存的内容只留在当前页面，刷新或关闭页面会丢失。</p>
-   <p v-if="draft.attempt?.uncertain" class="j-outcome-unknown" role="status">上次提交的结果尚未确认，它可能已经保存。编辑已暂时锁定，请用原来的内容与照片重试确认。离开或刷新会丢失本页的重试信息。</p>
+   <p class="j-form-intro">{{draft.kind==='entry'?'点击保存后才会写入正式记录。成功暂存的文字可恢复 7 天；照片只留在本页，刷新或关闭会丢失未上传的照片。':'点击保存后才会写入私人档案。章节草稿只留在当前页面，刷新或关闭页面会丢失。'}}</p>
+   <p v-if="draft.attempt?.uncertain" class="j-outcome-unknown" role="status">上次提交的结果尚未确认，它可能已经保存。编辑已暂时锁定，请用原来的内容与照片重试确认。请先保留本页的照片并核对原记录，再决定如何继续。</p>
    <fieldset :disabled="busy||draft.attempt?.uncertain">
     <template v-if="draft.kind==='entry'">
      <div class="j-field j-title-field"><label for="entry-title">给这段经历起个名字 <span>可留空</span></label><input id="entry-title" v-model="draft.form.title" maxlength="120" placeholder="那一天，发生了什么？" :aria-invalid="!!fields.title"><p v-if="fields.title" class="j-field-error">{{fields.title}}</p></div>

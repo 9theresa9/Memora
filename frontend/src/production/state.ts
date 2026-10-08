@@ -59,19 +59,19 @@ export function canonicalDate(input:string,precision:DatePrecision):string|null 
   if(!/^\d{4}-\d{2}-\d{2}$/.test(input)||Number(input.slice(0,4))<1)throw new Error('请填写有效日期，或选择「时间记不清了」。');
   const d=new Date(input+'T12:00:00Z');if(!Number.isFinite(d.valueOf())||d.toISOString().slice(0,10)!==input)throw new Error('请填写有效日期。');return input;
 }
-export interface EntryAttempt {kind:'entry';id?:string;form:Readonly<EntryForm>;files:readonly File[];fingerprint:string;uncertain:boolean}
+export interface EntryAttempt {kind:'entry';id?:string;form:Readonly<EntryForm>;files:readonly File[];filesUnavailable?:boolean;fingerprint:string;uncertain:boolean}
 export interface StageAttempt {kind:'chapter';id?:string;form:Readonly<StageForm>;fingerprint:string;uncertain:boolean}
 export type DraftAttempt=EntryAttempt|StageAttempt;
 export interface EntryDraft {kind:'entry';id?:string;form:EntryForm;date:string;files:File[];existingPhotos:number;initial:string;attempt?:EntryAttempt}
 export interface StageDraft {kind:'chapter';id?:string;form:StageForm;startYear:string;endYear:string;initial:string;attempt?:StageAttempt}
 export type Draft=EntryDraft|StageDraft;
 function draftSnapshot(draft:Draft):string {return JSON.stringify(draft.kind==='entry'?{form:draft.form,date:draft.date}: {form:draft.form,startYear:draft.startYear,endYear:draft.endYear});}
-export function createEntryDraft(entry?:Entry,stageId='',submissionKey=crypto.randomUUID(),photoCount=0):EntryDraft {
+export function createEntryDraft(entry?:Entry,stageId='',submissionKey:string=crypto.randomUUID(),photoCount=0):EntryDraft {
   const form:EntryForm={stageId:entry?.stageId||stageId,title:entry?.title||'',body:entry?.body||'',feelings:entry?.feelings||'',occurredOn:entry?.occurredOn||null,precision:(entry?.precision||'DAY') as DatePrecision,category:(entry?.category||'DAILY') as Category,mood:entry?.mood||'',place:entry?.place||'',tags:entry?.tags||'',highlight:entry?.highlight||false,version:entry?.version||0,submissionKey};
   const draft:EntryDraft={kind:'entry',id:entry?.id,form,date:dateInput(form.occurredOn,form.precision),files:[],existingPhotos:photoCount,initial:''};
   draft.initial=draftSnapshot(draft);return draft;
 }
-export function createStageDraft(stage?:Stage,submissionKey=crypto.randomUUID()):StageDraft {
+export function createStageDraft(stage?:Stage,submissionKey:string=crypto.randomUUID()):StageDraft {
   const form:StageForm={title:stage?.title||'',summary:stage?.summary||'',startYear:stage?.startYear??null,endYear:stage?.endYear??null,ongoing:stage?.ongoing??true,version:stage?.version||0,submissionKey};
   const draft:StageDraft={kind:'chapter',id:stage?.id,form,startYear:stage?.startYear?.toString()||'',endYear:stage?.endYear?.toString()||'',initial:''};draft.initial=draftSnapshot(draft);return draft;
 }
@@ -123,7 +123,7 @@ export function captureDraftAttempt(draft:Draft):DraftAttempt {
  if(draft.attempt)return draft.attempt;
  if(draft.kind==='entry'){
   const attempt:EntryAttempt={kind:'entry',id:draft.id,form:Object.freeze(entryPayload(draft)),files:Object.freeze([...draft.files]),fingerprint:draftSnapshot(draft),uncertain:false};
-  if(!draft.id)draft.attempt=attempt;return attempt;
+  draft.attempt=attempt;return attempt;
  }
  const attempt:StageAttempt={kind:'chapter',id:draft.id,form:Object.freeze(stagePayload(draft)),fingerprint:draftSnapshot(draft),uncertain:false};
  if(!draft.id)draft.attempt=attempt;return attempt;
@@ -164,7 +164,7 @@ export function reflectionChangedSinceAttempt(draft:ReflectionDraft,attempt:Refl
 }
 export function confirmReflectionChanges(draft:ReflectionDraft):void {delete draft.attempt;draft.submissionKey=crypto.randomUUID();}
 
-export interface FragmentAttempt {kind:'fragment';id?:string;form:Readonly<FragmentForm>;files:readonly File[];fingerprint:string;uncertain:boolean}
+export interface FragmentAttempt {kind:'fragment';id?:string;form:Readonly<FragmentForm>;files:readonly File[];filesUnavailable?:boolean;fingerprint:string;uncertain:boolean}
 export interface TopicAttempt {kind:'topic';id?:string;form:Readonly<TopicForm>;fingerprint:string;uncertain:boolean}
 export interface ConversionAttempt {kind:'conversion';id:string;form:Readonly<FragmentConversionForm>;fingerprint:string;uncertain:boolean}
 export type MemoryAttempt=FragmentAttempt|TopicAttempt;
@@ -173,16 +173,16 @@ export interface TopicDraft {kind:'topic';id?:string;form:TopicForm;initial:stri
 export interface ConversionDraft {kind:'conversion';id:string;form:FragmentConversionForm;initial:string;attempt?:ConversionAttempt}
 export type MemoryDraft=FragmentDraft|TopicDraft;
 function memorySnapshot(draft:MemoryDraft|ConversionDraft):string {return JSON.stringify(draft.kind==='fragment'?{form:draft.form,date:draft.date}:draft.form);}
-export function createFragmentDraft(detail?:FragmentDetail,submissionKey=crypto.randomUUID()):FragmentDraft {
+export function createFragmentDraft(detail?:FragmentDetail,submissionKey:string=crypto.randomUUID()):FragmentDraft {
  const f=detail?.fragment,form:FragmentForm={body:f?.body||'',occurredOn:f?.occurredOn??null,precision:f?.precision||'UNKNOWN',version:f?.version??0,submissionKey};
  const draft:FragmentDraft={kind:'fragment',id:f?.id,form,date:dateInput(form.occurredOn,form.precision),files:[],existingPhotos:detail?.photos.length||0,heldFiles:[],initial:''};
  draft.initial=memorySnapshot(draft);return draft;
 }
-export function createTopicDraft(detail?:TopicDetail,submissionKey=crypto.randomUUID()):TopicDraft {
+export function createTopicDraft(detail?:TopicDetail,submissionKey:string=crypto.randomUUID()):TopicDraft {
  const t=detail?.topic,draft:TopicDraft={kind:'topic',id:t?.id,form:{title:t?.title||'',description:t?.description||'',entryIds:detail?.entries.map(e=>e.entryId)||[],version:t?.version??0,submissionKey},initial:''};
  draft.initial=memorySnapshot(draft);return draft;
 }
-export function createConversionDraft(detail:FragmentDetail,submissionKey=crypto.randomUUID()):ConversionDraft {
+export function createConversionDraft(detail:FragmentDetail,submissionKey:string=crypto.randomUUID()):ConversionDraft {
  const draft:ConversionDraft={kind:'conversion',id:detail.fragment.id,form:{version:detail.fragment.version,submissionKey,stageId:'',title:'',feelings:''},initial:''};draft.initial=memorySnapshot(draft);return draft;
 }
 export function isMemoryDirty(draft:MemoryDraft|ConversionDraft|null):boolean {return !!draft&&(!!draft.attempt?.uncertain||memorySnapshot(draft)!==draft.initial||(draft.kind==='fragment'&&(draft.files.length>0||draft.heldFiles.length>0)));}

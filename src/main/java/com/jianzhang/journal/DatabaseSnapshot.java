@@ -66,6 +66,13 @@ final class DatabaseSnapshot {
         } finally {Files.deleteIfExists(temporary);Files.deleteIfExists(directory);}
     }
 
+    /** Complete file authentication/structure verification; does not assert a restore drill or an empty target. */
+    void verify(Path source) throws Exception {
+        if(!Files.isRegularFile(source,LinkOption.NOFOLLOW_LINKS)||Files.size(source)>MAX_BYTES)
+            throw new IllegalArgumentException("Verification requires a regular snapshot file within the 20 GiB limit");
+        inspect(source,null);
+    }
+
     void restore(Path source,boolean dryRun) throws Exception {
         if(!Files.isRegularFile(source,LinkOption.NOFOLLOW_LINKS))throw new IllegalArgumentException("Restore requires a regular snapshot .zip file");
         // Work on a private immutable copy so a changed input cannot bypass validation between passes.
@@ -90,6 +97,11 @@ final class DatabaseSnapshot {
                             rows.next();if(rows.getLong(1)!=(table.name().equals("submission_lock")?1:0))throw new IllegalStateException("Restore requires an empty target database; existing data is never overwritten");
                         }
                     }
+                    if(targetVersion>=3) {
+                        try(var statement=connection.createStatement();var rows=statement.executeQuery("SELECT COUNT(*) FROM draft_write_limits")) {
+                            rows.next();if(rows.getLong(1)!=0)throw new IllegalStateException("Restore requires an empty target database; existing data is never overwritten");
+                        }
+                    }
                     if(!dryRun)inspect(copy,connection);
                     connection.commit();
                 } catch(Exception error) {connection.rollback();throw error;}
@@ -98,7 +110,7 @@ final class DatabaseSnapshot {
     }
 
     private static List<Table> tables(int version)throws IOException {
-        return switch(version){case 1->V1_TABLES;case 2->TABLES;default->throw new IOException("Unsupported snapshot format or schema");};
+        return switch(version){case 1->V1_TABLES;case 2->V2_TABLES;case 3->TABLES;default->throw new IOException("Unsupported snapshot format or schema");};
     }
     private static int databaseVersion(Connection connection)throws SQLException,IOException {
         Set<String> names=new HashSet<>();
@@ -106,9 +118,15 @@ final class DatabaseSnapshot {
             while(rows.next())names.add(rows.getString("TABLE_NAME").toLowerCase(Locale.ROOT));
         }
         long present=MEMORY_TABLES.stream().filter(table->names.contains(table.name())).count();
-        if(present==0)return 1;
+        long safety=SAFETY_TABLES.stream().filter(table->names.contains(table.name())).count();
+        if(present==0) {
+            if(safety>0||names.contains("draft_write_limits"))throw new IOException("Incomplete safety schema; refusing a partial snapshot");
+            return 1;
+        }
         if(present!=MEMORY_TABLES.size())throw new IOException("Incomplete memory schema; refusing a partial snapshot");
-        return 2;
+        if(safety==0&&!names.contains("draft_write_limits"))return 2;
+        if(safety!=SAFETY_TABLES.size()||!names.contains("draft_write_limits"))throw new IOException("Incomplete safety schema; refusing a partial snapshot");
+        return 3;
     }
 
     private static Path privateDirectory(Path parent) throws IOException {
@@ -141,7 +159,12 @@ final class DatabaseSnapshot {
                 case BYTES->readBytes(in,column.maxBytes());
                 case TEXT->decode(readBytes(in,column.maxBytes()));
                 case DATE->{LocalDate date=LocalDate.parse(decode(readBytes(in,64)));if(date.getYear()<1||date.getYear()>9999)throw new IOException("Invalid date");yield date;}
-                case INSTANT->Instant.parse(decode(readBytes(in,64)));
+                case INSTANT->{
+                    Instant value=Instant.parse(decode(readBytes(in,64)));
+                    int year=value.atOffset(ZoneOffset.UTC).getYear();
+                    if(year<1||year>9999)throw new DateTimeException("Unsupported timestamp year");
+                    yield value;
+                }
             };
         } catch(java.time.DateTimeException error) {throw new IOException("Invalid snapshot timestamp",error);}
     }
@@ -157,7 +180,7 @@ final class DatabaseSnapshot {
             Properties manifest=new Properties();
             try(var stream=zip.getInputStream(zip.getEntry("manifest.properties"))) {byte[] bytes=stream.readNBytes(16385);if(bytes.length>16384)throw new IOException("Manifest too large");manifest.load(new ByteArrayInputStream(bytes));}
             String declaredVersion=manifest.getProperty("version");
-            if(!FORMAT.equals(manifest.getProperty("format"))||!Set.of("1","2").contains(Objects.toString(declaredVersion,""))||!declaredVersion.equals(manifest.getProperty("schema")))throw new IOException("Unsupported snapshot format or schema");
+            if(!FORMAT.equals(manifest.getProperty("format"))||!Set.of("1","2","3").contains(Objects.toString(declaredVersion,""))||!declaredVersion.equals(manifest.getProperty("schema")))throw new IOException("Unsupported snapshot format or schema");
             int version=Integer.parseInt(declaredVersion);List<Table> tables=tables(version);
             if(destination!=null&&databaseVersion(destination)<version)throw new IOException("Target schema cannot hold this snapshot version");
             String expected=manifest.getProperty("sha256","");if(!expected.matches("[0-9a-f]{64}"))throw new IOException("Missing snapshot checksum");
@@ -174,7 +197,7 @@ final class DatabaseSnapshot {
                         for(long n=0;n<count;n++) {
                             Map<String,Object> values=new LinkedHashMap<>();for(Column column:table.columns())values.put(column.name(),readValue(input,column));
                             if(!keys.add(values.values().iterator().next()))throw new IOException("Duplicate snapshot primary key");
-                            if(values.containsKey("submission_key")&&!submissions.add(List.of(values.get("owner"),values.get("submission_key"))))throw new IOException("Duplicate submission key");
+                            if(!table.name().equals("server_drafts")&&values.containsKey("submission_key")&&!submissions.add(List.of(values.get("owner"),values.get("submission_key"))))throw new IOException("Duplicate submission key");
                             validation.check(table,values);
                             if(statement!=null) {
                                 int index=1;for(Column column:table.columns()) {Object value=values.get(column.name());if(value instanceof Instant instant)statement.setObject(index,destination.getMetaData().getDatabaseProductName().equals("MySQL")?LocalDateTime.ofInstant(instant,ZoneOffset.UTC):instant.atOffset(ZoneOffset.UTC));else statement.setObject(index,value);index++;}statement.executeUpdate();
@@ -203,6 +226,9 @@ final class DatabaseSnapshot {
         final Map<Object,Integer> photos=new HashMap<>(),fragmentPhotos=new HashMap<>();
         final Set<List<Object>> conversions=new HashSet<>(),conversionTargets=new HashSet<>(),topicReferences=new HashSet<>();
         final Map<Object,Set<Integer>> topicPositions=new HashMap<>();
+        final Set<Object> draftIds=new HashSet<>();
+        final Map<Object,Integer> activeDraftCounts=new HashMap<>();
+        final Instant inspectedAt=Instant.now();
 
         void finish()throws IOException {
             for(Set<Integer> positions:topicPositions.values())
@@ -215,6 +241,10 @@ final class DatabaseSnapshot {
                 uuid(row.get("id"));
                 if(row.containsKey("submission_key"))uuid(row.get("submission_key"));
                 if(row.containsKey("owner")&&!users.contains(row.get("owner")))throw new IOException("Unknown memory owner");
+            }
+            if(SAFETY_TABLES.stream().anyMatch(t->t.name().equals(table.name()))) {
+                uuid(row.get("id"));
+                if(!users.contains(row.get("owner")))throw new IOException("Unknown safety record owner");
             }
             switch(table.name()) {
                 case "users"->users.add(row.get("username"));
@@ -245,8 +275,37 @@ final class DatabaseSnapshot {
                     Set<Integer> positions=topicPositions.computeIfAbsent(topic,unused->new HashSet<>());
                     if(position<0||position>=200||!positions.add(position)||positions.size()>200||!topicReferences.add(List.of(topic,entry)))throw new IOException("Invalid topic ordering or duplicate reference");
                 }
+                case "security_events"->{
+                    try {SecurityEvents.Type.valueOf((String)row.get("event_type"));SecurityEvents.Result.valueOf((String)row.get("result"));}
+                    catch(IllegalArgumentException invalid){throw new IOException("Invalid security event metadata",invalid);}
+                }
+                case "export_generations"->{if((Long)row.get("byte_count")<0)throw new IOException("Invalid export byte count");}
+                case "draft_tombstones"->{if(draftIds.contains(row.get("id")))throw new IOException("Draft cannot be active and discarded");}
+                case "server_drafts"->draft(row);
                 default->{}
             }
+        }
+        private void draft(Map<String,Object> row)throws IOException {
+            if((Long)row.get("revision")<1)throw new IOException("Invalid draft revision");
+            String kind=(String)row.get("kind"),target=(String)row.get("target_id"),owner=(String)row.get("owner");
+            tools.jackson.databind.JsonNode payload;
+            try {payload=DraftPayload.stored(kind,target,(Long)row.get("target_version"),(String)row.get("submission_key"),(String)row.get("payload_json"));}
+            catch(IllegalArgumentException invalid){throw new IOException("Invalid draft payload",invalid);}
+            Instant created=(Instant)row.get("created_at"),updated=(Instant)row.get("updated_at"),expires=(Instant)row.get("expires_at");
+            if(updated.isBefore(created)||!expires.equals(updated.plus(Duration.ofDays(7))))throw new IOException("Invalid draft retention timestamps");
+            if(expires.isAfter(inspectedAt)&&activeDraftCounts.merge(owner,1,Integer::sum)>50)throw new IOException("Too many active drafts");
+            Map<Object,Object> targets=switch(kind){case "entry"->entries;case "fragment"->fragments;case "topic"->topics;default->throw new IOException("Invalid draft kind");};
+            reference(targets,target,owner);draftReferences(payload.path("form"),owner);
+            if(!payload.path("attempt").isNull())draftReferences(payload.path("attempt").path("form"),owner);
+            draftIds.add(row.get("id"));
+        }
+        private void draftReferences(tools.jackson.databind.JsonNode form,String owner)throws IOException {
+            var stage=form.get("stageId");if(stage!=null&&!stage.isNull()&&!stage.asText().isEmpty())reference(stages,stage.asText(),owner);
+            var refs=form.get("entryIds");if(refs!=null)for(var entry:refs)reference(entries,entry.asText(),owner);
+        }
+        private static void reference(Map<Object,Object> targets,Object id,String owner)throws IOException {
+            // Missing targets can be legitimate stale drafts; a currently foreign target never is.
+            if(id!=null&&targets.containsKey(id)&&!Objects.equals(targets.get(id),owner))throw new IOException("Invalid draft reference owner");
         }
         private static void uuid(Object value)throws IOException {
             if(!(value instanceof String text))throw new IOException("Invalid memory identifier or submission key");
