@@ -24,12 +24,12 @@ public class SecurityConfiguration {
     @Bean LoginThrottle loginThrottle(){return new LoginThrottle(Clock.systemUTC());}
     @Bean @org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication
     SecurityFilterChain security(HttpSecurity http,LoginThrottle throttle)throws Exception{
-        http.authorizeHttpRequests(a->a.requestMatchers("/login","/journal.css","/journal.js","/favicon.svg","/healthz","/error").permitAll().anyRequest().authenticated())
+        http.authorizeHttpRequests(a->a.requestMatchers("/login","/journal.css","/journal.js","/home.css","/journal-*.css","/journal-*.js","/home-*.css","/sky-cover.jpg","/sky-cover-*.jpg","/favicon.svg","/favicon-*.svg","/healthz","/error").permitAll().anyRequest().authenticated())
             .formLogin(f->f.loginPage("/login").defaultSuccessUrl("/",true).failureUrl("/login?error").successHandler((request,response,auth)->{throttle.clear(request);response.sendRedirect(request.getContextPath()+"/");}).permitAll())
             .logout(l->l.logoutSuccessUrl("/login?logout").invalidateHttpSession(true).deleteCookies("JSESSIONID"))
             .headers(h->h.cacheControl(c->c.disable()).contentSecurityPolicy(c->c.policyDirectives("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"))
                 .referrerPolicy(r->r.policy(ReferrerPolicy.NO_REFERRER)).frameOptions(f->f.deny())
-                .addHeaderWriter((req,res)->{if(!req.getRequestURI().equals("/journal.css")&&!req.getRequestURI().equals("/journal.js"))res.setHeader("Cache-Control","no-store");res.setHeader("Permissions-Policy","camera=(), microphone=(), geolocation=()");}))
+                .addHeaderWriter((req,res)->{if(!req.getServletPath().matches("/(journal|home)(-[a-f0-9]{32})?\\.(css|js)"))res.setHeader("Cache-Control","no-store");res.setHeader("Permissions-Policy","camera=(), microphone=(), geolocation=()");}))
             .addFilterBefore(throttle,UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

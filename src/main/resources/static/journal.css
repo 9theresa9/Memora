@@ -1,25 +1,32 @@
 /* 简章 — a quiet, local-first editorial notebook. No remote fonts or assets. */
 :root {
-  --paper:#f6f4ee;
-  --panel:#fcfbf7;
+  --paper:#f6f5f1;
+  --panel:#fffefa;
   --ink:#20384a;
   --ink-soft:#3f5360;
-  --muted:#636c63;
+  --muted:#59645d;
   --line:#dddcd2;
   --line-dark:#c5c9bf;
-  --accent:#9e5e43;
+  --accent:#3f665e;
   --sage:#77856c;
   --pale:#e8ece2;
   --danger:#943e35;
   --serif:"Noto Serif CJK SC","Songti SC","STSong","SimSun",Georgia,serif;
   --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
-  --ease:cubic-bezier(.2,.65,.2,1)
+  --ease:cubic-bezier(.22,.7,.25,1);
+  --text-body:16px;
+  --text-small:14px;
+  --text-caption:12px;
+  --tap-target:44px;
+  --radius-control:10px;
+  --radius-panel:16px;
+  --shadow-card:0 2px 4px #20384a04,0 12px 30px #20384a06
 }
 * {
   box-sizing:border-box
 }
 html {
-  scroll-behavior:smooth;
+  scroll-behavior:auto;
   scroll-padding-top:24px
 }
 body {
@@ -27,7 +34,7 @@ body {
   background:var(--paper);
   color:var(--ink);
   font-family:var(--sans);
-  font-size:15px;
+  font-size:var(--text-body);
   line-height:1.75;
   -webkit-font-smoothing:antialiased
 }
@@ -143,7 +150,7 @@ button:disabled {
 .brand-name small {
   display:block;
   margin-top:9px;
-  font-size:10px;
+  font-size:var(--text-caption);
   letter-spacing:.17em;
   font-weight:400;
   color:var(--muted)
@@ -154,7 +161,7 @@ button:disabled {
   margin:34px 0 27px
 }
 .nav-caption {
-  font-size:10px;
+  font-size:var(--text-caption);
   letter-spacing:.18em;
   color:var(--muted);
   margin:0 12px 13px
@@ -171,7 +178,7 @@ button:disabled {
   min-height:48px;
   padding:10px 12px;
   color:var(--ink-soft);
-  font-size:13px;
+  font-size:var(--text-small);
   border-radius:3px
 }
 .main-nav>a:hover {
@@ -188,13 +195,13 @@ button:disabled {
 .nav-index {
   margin-left:auto;
   font-family:Georgia,serif;
-  font-size:11px;
+  font-size:var(--text-caption);
   opacity:.6
 }
 .sidebar-write {
   margin-top:31px;
   width:100%;
-  font-size:12px!important;
+  font-size:var(--text-small)!important;
   min-height:44px!important
 }
 .sidebar .sidebar-write {
@@ -240,11 +247,11 @@ button:disabled {
   place-items:center;
   background:#e3e3d7;
   font-family:var(--serif);
-  font-size:13px;
+  font-size:var(--text-small);
   border-radius:50%
 }
 .account-name {
-  font-size:11px;
+  font-size:var(--text-caption);
   max-width:99px;
   overflow:hidden;
   white-space:nowrap;
@@ -284,7 +291,7 @@ button:disabled {
   justify-content:space-between;
   gap:20px;
   border-bottom:1px solid var(--line);
-  font-size:10px;
+  font-size:var(--text-caption);
   letter-spacing:.16em;
   color:var(--muted)
 }
@@ -299,7 +306,7 @@ button:disabled {
   height:12px
 }
 .page-topline .text-link,.page-topline .back-link {
-  font-size:12px;
+  font-size:var(--text-small);
   letter-spacing:.02em
 }
 .back-link {
@@ -316,7 +323,7 @@ button:disabled {
 }
 .eyebrow {
   display:block;
-  font-size:10px;
+  font-size:var(--text-caption);
   font-weight:500;
   letter-spacing:.16em;
   color:var(--muted);
@@ -331,7 +338,7 @@ button:disabled {
   padding:11px 21px;
   border:1px solid transparent;
   border-radius:3px;
-  font-size:12px;
+  font-size:var(--text-small);
   font-weight:500;
   line-height:1.5;
   white-space:nowrap
@@ -347,8 +354,7 @@ button:disabled {
 }
 .button-primary:hover {
   background:#314e63;
-  border-color:#314e63;
-  transform:translateY(-1px)
+  border-color:#314e63
 }
 .button-outline {
   background:transparent;
@@ -369,13 +375,13 @@ button:disabled {
 .button-small {
   min-height:37px;
   padding:8px 14px;
-  font-size:11px
+  font-size:var(--text-small)
 }
 .text-link {
   display:inline-flex;
   gap:8px;
   align-items:center;
-  font-size:12px;
+  font-size:var(--text-small);
   font-weight:500;
   line-height:1.6;
   white-space:nowrap
@@ -391,14 +397,14 @@ button:disabled {
   background:none;
   border:0;
   padding:4px;
-  font-size:11px
+  font-size:var(--text-small)
 }
 .text-button:hover {
   text-decoration:underline;
   text-underline-offset:3px
 }
 .small {
-  font-size:11px
+  font-size:var(--text-caption)
 }
 .muted {
   color:var(--muted)
@@ -418,7 +424,7 @@ button:disabled {
   border-left:3px solid #788d6b;
   border-radius:2px;
   color:#364d37;
-  font-size:13px;
+  font-size:var(--text-body);
   margin:20px 0;
   overflow-wrap:anywhere
 }
@@ -441,7 +447,7 @@ button:disabled {
   border-top:1px solid var(--line);
   padding:25px 0 29px;
   margin-top:64px;
-  font-size:10px;
+  font-size:var(--text-caption);
   letter-spacing:.06em;
   color:var(--muted);
   display:flex;
@@ -459,7 +465,7 @@ button:disabled {
   flex:1
 }
 .hero-copy>.eyebrow {
-  font-size:11px;
+  font-size:var(--text-caption);
   letter-spacing:.13em;
   margin-bottom:19px
 }
@@ -471,10 +477,10 @@ button:disabled {
   letter-spacing:.02em
 }
 .title-accent {
-  color:var(--accent)
+  color:inherit
 }
 .hero-description {
-  font-size:13px;
+  font-size:var(--text-body);
   line-height:2.1;
   color:var(--muted);
   margin-top:20px
@@ -497,7 +503,7 @@ button:disabled {
   top:6px;
   right:17px;
   font-family:Georgia,serif;
-  font-size:8px;
+  font-size:var(--text-caption);
   letter-spacing:.14em;
   color:var(--muted);
   line-height:1.7
@@ -577,7 +583,7 @@ button:disabled {
   bottom:6px;
   left:57px;
   font-family:var(--serif);
-  font-size:11px;
+  font-size:var(--text-caption);
   letter-spacing:.13em
 }
 .stats-strip {
@@ -608,7 +614,7 @@ button:disabled {
 }
 .stats-strip span {
   color:var(--muted);
-  font-size:11px
+  font-size:var(--text-caption)
 }
 .page-section {
   margin-top:43px
@@ -621,7 +627,7 @@ button:disabled {
   margin-bottom:22px
 }
 .section-heading .eyebrow {
-  font-size:9px;
+  font-size:var(--text-caption);
   letter-spacing:.13em;
   margin-bottom:6px
 }
@@ -648,8 +654,7 @@ button:disabled {
   transition:border-color .18s,transform .18s
 }
 .stage-card:hover {
-  border-color:#9da995;
-  transform:translateY(-3px)
+  border-color:#9da995
 }
 .stage-card::before {
   content:"";
@@ -684,7 +689,7 @@ button:disabled {
   display:inline-flex;
   align-items:center;
   gap:6px;
-  font-size:10px;
+  font-size:var(--text-caption);
   line-height:1.5;
   padding:4px 7px;
   background:#e8ede2;
@@ -700,7 +705,7 @@ button:disabled {
 }
 .stage-years {
   color:var(--muted);
-  font-size:10px;
+  font-size:var(--text-caption);
   letter-spacing:.05em
 }
 .stage-card h3 {
@@ -715,7 +720,7 @@ button:disabled {
   color:var(--accent)
 }
 .stage-summary {
-  font-size:12px;
+  font-size:var(--text-body);
   color:var(--muted);
   line-height:1.9;
   display:-webkit-box;
@@ -733,7 +738,7 @@ button:disabled {
   justify-content:space-between;
   align-items:center;
   gap:12px;
-  font-size:10px;
+  font-size:var(--text-caption);
   color:var(--muted)
 }
 .stage-card-bottom a {
@@ -755,7 +760,7 @@ button:disabled {
   min-height:216px
 }
 .empty-stage .eyebrow {
-  font-size:10px
+  font-size:var(--text-caption)
 }
 .empty-stage h3 {
   font-family:var(--serif);
@@ -764,7 +769,7 @@ button:disabled {
   margin:6px 0 9px
 }
 .empty-stage p {
-  font-size:12px;
+  font-size:var(--text-body);
   color:var(--muted);
   line-height:1.9
 }
@@ -823,7 +828,7 @@ button:disabled {
   border-top:1px solid var(--line);
   border-bottom:1px solid var(--line);
   padding:29px 0;
-  font-size:13px;
+  font-size:var(--text-small);
   color:var(--muted)
 }
 .empty-inline-icon {
@@ -844,7 +849,7 @@ button:disabled {
   margin-bottom:5px
 }
 .empty-inline p {
-  font-size:12px
+  font-size:var(--text-body)
 }
 .empty-inline .text-link {
   margin-left:auto;
@@ -866,7 +871,7 @@ button:disabled {
   flex:0 0 100px;
   padding-top:3px;
   color:var(--muted);
-  font-size:11px;
+  font-size:var(--text-caption);
   line-height:1.8
 }
 .entry-date .icon {
@@ -884,14 +889,14 @@ button:disabled {
   display:flex;
   gap:10px;
   align-items:center;
-  font-size:10px;
+  font-size:var(--text-caption);
   flex-wrap:wrap
 }
 .category-label {
   display:inline-block;
   color:#556853;
   background:#e7ebdf;
-  font-size:10px;
+  font-size:var(--text-caption);
   line-height:1.6;
   padding:3px 7px;
   border-radius:2px
@@ -908,7 +913,7 @@ button:disabled {
   color:var(--accent)
 }
 .entry-excerpt {
-  font-size:12px;
+  font-size:var(--text-body);
   line-height:1.9;
   color:var(--muted);
   margin-top:5px;
@@ -923,7 +928,7 @@ button:disabled {
   display:flex;
   gap:17px;
   margin-top:10px;
-  font-size:10px;
+  font-size:var(--text-caption);
   color:var(--muted)
 }
 .entry-card-bottom:empty {
@@ -950,7 +955,7 @@ button:disabled {
 }
 .page-heading>.eyebrow,.page-heading>div>.eyebrow {
   margin-bottom:12px;
-  font-size:11px;
+  font-size:var(--text-caption);
   letter-spacing:.1em
 }
 .page-heading h1 {
@@ -961,7 +966,7 @@ button:disabled {
   letter-spacing:.03em
 }
 .page-heading p {
-  font-size:13px;
+  font-size:var(--text-body);
   line-height:2;
   color:var(--muted);
   margin-top:13px
@@ -1010,13 +1015,13 @@ button:disabled {
   flex:1.4
 }
 .filter-controls .field label {
-  font-size:10px;
+  font-size:var(--text-caption);
   margin-bottom:5px
 }
 .filter-controls select,.filter-controls input[type=number] {
   min-height:38px;
   padding:7px 10px;
-  font-size:11px
+  font-size:var(--text-body)
 }
 .filter-controls .button {
   min-height:38px
@@ -1028,7 +1033,7 @@ button:disabled {
   height:38px;
   margin-bottom:0!important;
   white-space:nowrap;
-  font-size:11px!important;
+  font-size:var(--text-small)!important;
   gap:6px!important
 }
 .timeline-section {
@@ -1039,7 +1044,7 @@ button:disabled {
   justify-content:space-between;
   gap:15px;
   color:var(--muted);
-  font-size:10px;
+  font-size:var(--text-caption);
   margin-bottom:15px
 }
 .empty-panel {
@@ -1061,7 +1066,7 @@ button:disabled {
   line-height:1.7
 }
 .empty-panel p {
-  font-size:13px;
+  font-size:var(--text-body);
   color:var(--muted);
   line-height:2;
   margin-top:10px
@@ -1077,7 +1082,7 @@ button:disabled {
   align-items:center;
   justify-content:center;
   gap:22px;
-  font-size:12px;
+  font-size:var(--text-caption);
   margin-top:32px
 }
 .restore-row {
@@ -1089,7 +1094,7 @@ button:disabled {
   border-bottom:1px solid var(--line)
 }
 .restore-row>span {
-  font-size:10px;
+  font-size:var(--text-caption);
   color:var(--muted)
 }
 .detail-header {
@@ -1113,7 +1118,7 @@ button:disabled {
   display:flex;
   gap:20px;
   color:var(--muted);
-  font-size:11px;
+  font-size:var(--text-caption);
   flex-wrap:wrap;
   margin-top:18px
 }
@@ -1129,17 +1134,17 @@ button:disabled {
 .stage-description {
   margin-top:20px;
   color:var(--ink-soft);
-  font-size:15px;
+  font-size:var(--text-body);
   line-height:2.1;
   max-width:780px
 }
 .stage-detail-header>.muted {
   margin-top:15px;
-  font-size:13px
+  font-size:var(--text-small)
 }
 .section-intro {
   color:var(--muted);
-  font-size:12px;
+  font-size:var(--text-body);
   line-height:2;
   margin:-8px 0 28px;
   max-width:760px
@@ -1162,11 +1167,11 @@ button:disabled {
   color:#8e9c7f
 }
 .reflection-empty p {
-  font-size:13px;
+  font-size:var(--text-body);
   line-height:1.9
 }
 .reflection-empty p span {
-  font-size:12px;
+  font-size:var(--text-body);
   color:var(--muted)
 }
 .reflection-list {
@@ -1195,12 +1200,12 @@ button:disabled {
 }
 .reflection-list time {
   display:block;
-  font-size:10px;
+  font-size:var(--text-caption);
   color:var(--muted);
   margin-bottom:10px
 }
 .reflection-list .prose {
-  font-size:14px;
+  font-size:var(--text-body);
   line-height:2.1
 }
 .reflection-form {
@@ -1210,7 +1215,7 @@ button:disabled {
 }
 .reflection-form>label {
   display:block;
-  font-size:13px;
+  font-size:var(--text-small);
   font-weight:500;
   margin-bottom:12px
 }
@@ -1234,7 +1239,7 @@ button:disabled {
   display:inline-flex;
   align-items:center;
   gap:5px;
-  font-size:10px;
+  font-size:var(--text-caption);
   color:#8b643c
 }
 .highlight-label .icon {
@@ -1249,7 +1254,7 @@ button:disabled {
   width:fit-content;
   padding:9px 12px;
   margin-top:23px;
-  font-size:11px;
+  font-size:var(--text-caption);
   border-radius:2px;
   max-width:100%
 }
@@ -1275,7 +1280,7 @@ button:disabled {
 }
 .reading-label {
   font-weight:400;
-  font-size:11px;
+  font-size:var(--text-caption);
   color:var(--muted);
   letter-spacing:.08em;
   margin-bottom:21px
@@ -1300,7 +1305,7 @@ button:disabled {
   margin:7px 0 15px
 }
 .feelings-section .prose {
-  font-size:14px;
+  font-size:var(--text-body);
   line-height:2.1;
   position:relative;
   z-index:1
@@ -1319,7 +1324,7 @@ button:disabled {
   display:flex;
   align-items:baseline;
   gap:15px;
-  font-size:11px;
+  font-size:var(--text-caption);
   margin:25px 0;
   color:var(--muted)
 }
@@ -1359,7 +1364,7 @@ button:disabled {
   display:flex;
   justify-content:space-between;
   align-items:center;
-  font-size:10px;
+  font-size:var(--text-caption);
   color:var(--muted);
   margin-top:8px
 }
@@ -1402,7 +1407,7 @@ button:disabled {
   font-weight:500
 }
 .form-section-label p {
-  font-size:11px;
+  font-size:var(--text-caption);
   color:var(--muted);
   margin-top:6px
 }
@@ -1420,11 +1425,11 @@ button:disabled {
   align-items:baseline;
   gap:8px;
   margin-bottom:8px;
-  font-size:12px;
+  font-size:var(--text-small);
   font-weight:500
 }
 .required-text,.optional-text {
-  font-size:10px;
+  font-size:var(--text-small);
   font-weight:400;
   color:var(--muted)
 }
@@ -1440,7 +1445,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden])
   color:var(--ink);
   border-radius:3px;
   padding:10px 12px;
-  font-size:13px;
+  font-size:var(--text-body);
   line-height:1.7;
   transition:border-color .18s,box-shadow .18s;
   box-shadow:inset 0 1px 1px #20384a03
@@ -1450,7 +1455,7 @@ textarea {
   min-height:115px
 }
 textarea.writing-area {
-  font-size:15px;
+  font-size:var(--text-body);
   line-height:2.1;
   min-height:275px
 }
@@ -1463,11 +1468,11 @@ input.title-input {
 input::placeholder,textarea::placeholder {
   color:#6c7369;
   opacity:1;
-  font-size:12px
+  font-size:var(--text-body)
 }
 input.title-input::placeholder {
   font-family:var(--sans);
-  font-size:13px
+  font-size:var(--text-body)
 }
 input:focus,textarea:focus,select:focus {
   border-color:#758d72;
@@ -1497,7 +1502,7 @@ select {
   gap:18px
 }
 .field-hint {
-  font-size:10px;
+  font-size:var(--text-caption);
   color:var(--muted);
   line-height:1.9;
   margin-top:8px
@@ -1510,7 +1515,7 @@ select {
   display:flex;
   align-items:center;
   gap:10px;
-  font-size:12px;
+  font-size:var(--text-small);
   line-height:1.8;
   cursor:pointer;
   margin-bottom:13px
@@ -1531,12 +1536,12 @@ select {
 }
 .highlight-option strong {
   display:block;
-  font-size:12px;
+  font-size:var(--text-small);
   font-weight:500
 }
 .highlight-option small {
   display:block;
-  font-size:10px;
+  font-size:var(--text-caption);
   color:var(--muted);
   margin-top:3px
 }
@@ -1553,13 +1558,13 @@ select {
   color:#76876b
 }
 .upload-area p {
-  font-size:12px;
+  font-size:var(--text-body);
   color:var(--ink-soft);
   margin:7px 0 12px
 }
 .upload-area input {
   max-width:100%;
-  font-size:11px;
+  font-size:var(--text-small);
   color:var(--muted)
 }
 .upload-area input::file-selector-button {
@@ -1568,7 +1573,7 @@ select {
   border-radius:3px;
   padding:7px 12px;
   font-family:var(--sans);
-  font-size:11px;
+  font-size:var(--text-small);
   color:var(--ink);
   margin-right:10px;
   cursor:pointer
@@ -1600,7 +1605,7 @@ select {
 }
 .save-note {
   color:var(--muted);
-  font-size:10px;
+  font-size:var(--text-caption);
   text-align:right
 }
 .confirmation-card {
@@ -1629,7 +1634,7 @@ select {
   margin:10px 0 15px
 }
 .confirmation-card>p {
-  font-size:12px;
+  font-size:var(--text-body);
   color:var(--muted);
   line-height:2
 }
@@ -1641,7 +1646,7 @@ select {
   border-left:2px solid #a4ad96
 }
 .confirmation-entry>span {
-  font-size:10px;
+  font-size:var(--text-caption);
   color:var(--muted)
 }
 .confirmation-entry h2 {
@@ -1671,7 +1676,7 @@ select {
   align-self:center
 }
 .year-switch>label {
-  font-size:10px;
+  font-size:var(--text-caption);
   color:var(--muted)
 }
 .year-switch>div {
@@ -1681,7 +1686,7 @@ select {
   margin-top:6px
 }
 .year-switch select {
-  font-size:12px;
+  font-size:var(--text-caption);
   min-height:39px;
   padding:7px 9px
 }
@@ -1708,7 +1713,7 @@ select {
   border:0
 }
 .review-stats span {
-  font-size:11px;
+  font-size:var(--text-caption);
   color:#d7ddda
 }
 .review-stats strong {
@@ -1718,7 +1723,7 @@ select {
   line-height:1.6
 }
 .review-footnote {
-  font-size:10px;
+  font-size:var(--text-caption);
   color:var(--muted);
   margin-top:12px
 }
@@ -1741,7 +1746,7 @@ select {
   grid-template-columns:75px minmax(0,1fr) 28px;
   gap:20px;
   align-items:center;
-  font-size:12px
+  font-size:var(--text-caption)
 }
 .category-row>strong {
   text-align:right;
@@ -1786,7 +1791,7 @@ select {
   margin:18px 0 7px
 }
 .closing-note>span:last-child {
-  font-size:8px;
+  font-size:var(--text-caption);
   letter-spacing:.15em;
   color:var(--muted)
 }
@@ -1821,7 +1826,7 @@ select {
   margin-top:6px
 }
 .settings-card>p {
-  font-size:12px;
+  font-size:var(--text-body);
   color:var(--muted);
   line-height:2;
   margin-top:11px
@@ -1830,7 +1835,7 @@ select {
   margin-top:23px
 }
 .settings-card>p.field-hint {
-  font-size:10px;
+  font-size:var(--text-caption);
   margin-top:16px
 }
 .export-card {
@@ -1853,12 +1858,12 @@ select {
   margin-top:9px
 }
 .backup-guide p {
-  font-size:13px;
+  font-size:var(--text-body);
   line-height:2;
   color:var(--ink-soft)
 }
 .backup-guide ol {
-  font-size:12px;
+  font-size:var(--text-body);
   color:var(--muted);
   padding-left:19px;
   margin:16px 0
@@ -1868,7 +1873,7 @@ select {
   margin-bottom:10px
 }
 .backup-guide .field-hint {
-  font-size:10px;
+  font-size:var(--text-caption);
   color:var(--muted);
   margin-top:17px
 }
@@ -1890,10 +1895,10 @@ select {
 }
 .privacy-note h3 {
   font-weight:500;
-  font-size:12px
+  font-size:var(--text-caption)
 }
 .privacy-note p {
-  font-size:11px;
+  font-size:var(--text-body);
   color:var(--muted);
   margin-top:5px
 }
@@ -1928,7 +1933,7 @@ select {
   z-index:1
 }
 .login-story-content>.eyebrow {
-  font-size:9px;
+  font-size:var(--text-caption);
   letter-spacing:.17em;
   color:#b2c3bc;
   margin-bottom:25px
@@ -1941,7 +1946,7 @@ select {
   letter-spacing:.07em
 }
 .login-story-content p {
-  font-size:12px;
+  font-size:var(--text-body);
   line-height:2.2;
   color:#bdcbc6;
   margin-top:25px
@@ -1949,7 +1954,7 @@ select {
 .login-story-bottom {
   font-family:var(--serif);
   color:#b3c5bc;
-  font-size:11px;
+  font-size:var(--text-caption);
   letter-spacing:.18em
 }
 .login-art {
@@ -2008,7 +2013,7 @@ select {
   height:20px
 }
 .login-form-wrap>.eyebrow {
-  font-size:9px
+  font-size:var(--text-caption)
 }
 .login-form-wrap h2 {
   font-family:var(--serif);
@@ -2019,7 +2024,7 @@ select {
   margin-top:10px
 }
 .login-intro {
-  font-size:12px;
+  font-size:var(--text-body);
   color:var(--muted);
   margin-top:9px
 }
@@ -2044,7 +2049,7 @@ select {
   margin-top:36px
 }
 .login-guidance p {
-  font-size:10px;
+  font-size:var(--text-body);
   line-height:2;
   color:var(--muted);
   margin-top:16px
@@ -2055,7 +2060,7 @@ select {
   left:20px;
   right:20px;
   text-align:center;
-  font-size:10px;
+  font-size:var(--text-caption);
   color:var(--muted);
   letter-spacing:.05em
 }
@@ -2089,19 +2094,19 @@ select {
   line-height:1.7
 }
 .error-content>p {
-  font-size:13px;
+  font-size:var(--text-body);
   color:var(--muted);
   line-height:2;
   margin:16px 0 25px;
   overflow-wrap:anywhere
 }
 .error-content .field-hint {
-  font-size:10px;
+  font-size:var(--text-caption);
   margin-top:30px
 }
 .error-footer {
   text-align:center;
-  font-size:10px;
+  font-size:var(--text-caption);
   color:var(--muted);
   letter-spacing:.07em
 }
@@ -2158,7 +2163,7 @@ select {
     gap:9px
   }
   .stats-strip span {
-    font-size:10px
+    font-size:var(--text-caption)
   }
   .form-section {
     grid-template-columns:125px 1fr
@@ -2196,7 +2201,7 @@ select {
     padding:11px 15px
   }
   .hero-actions .text-link {
-    font-size:11px
+    font-size:var(--text-small)
   }
   .stage-grid {
     grid-template-columns:repeat(2,minmax(0,1fr))
@@ -2232,7 +2237,7 @@ select {
   .entry-date {
     width:81px;
     flex-basis:81px;
-    font-size:10px
+    font-size:var(--text-caption)
   }
   .entry-card h3 {
     font-size:19px
@@ -2273,7 +2278,7 @@ select {
   }
   .form-section-label p {
     margin:0 0 0 auto;
-    font-size:10px
+    font-size:var(--text-caption)
   }
   .settings-card {
     padding:24px
@@ -2315,7 +2320,7 @@ select {
     font-size:47px
   }
   .login-story-content>.eyebrow {
-    font-size:8px;
+    font-size:var(--text-caption);
     letter-spacing:.1em
   }
 }
@@ -2342,7 +2347,7 @@ select {
     font-size:21px
   }
   .brand-name small {
-    font-size:8px;
+    font-size:var(--text-caption);
     margin-top:6px;
     letter-spacing:.15em
   }
@@ -2362,7 +2367,7 @@ select {
     min-height:43px;
     justify-content:center;
     flex:1;
-    font-size:11px;
+    font-size:var(--text-small);
     gap:6px;
     border-radius:3px 3px 0 0;
     padding:9px 5px
@@ -2381,7 +2386,7 @@ select {
   }
   .page-topline {
     min-height:65px;
-    font-size:9px
+    font-size:var(--text-caption)
   }
   .home-hero {
     min-height:341px;
@@ -2398,11 +2403,11 @@ select {
     margin-left:0
   }
   .hero-description {
-    font-size:12px;
+    font-size:var(--text-body);
     margin-top:17px
   }
   .hero-copy>.eyebrow {
-    font-size:10px;
+    font-size:var(--text-caption);
     margin-bottom:15px
   }
   .hero-actions {
@@ -2420,7 +2425,7 @@ select {
     font-size:28px
   }
   .stats-strip span {
-    font-size:10px
+    font-size:var(--text-caption)
   }
   .stage-grid {
     grid-template-columns:repeat(2,minmax(0,1fr));
@@ -2442,7 +2447,7 @@ select {
     font-size:32px
   }
   .page-heading p {
-    font-size:12px
+    font-size:var(--text-body)
   }
   .detail-header h1 {
     font-size:34px
@@ -2461,7 +2466,7 @@ select {
     font-size:21px
   }
   .entry-excerpt {
-    font-size:13px
+    font-size:var(--text-body)
   }
   .empty-inline .text-link {
     margin-left:auto
@@ -2505,13 +2510,13 @@ select {
     font-size:27px
   }
   .login-form-wrap>.eyebrow {
-    font-size:8px;
+    font-size:var(--text-caption);
     letter-spacing:.09em
   }
 }
 @media(max-width:600px) {
   body {
-    font-size:14px
+    font-size:var(--text-body)
   }
   .sidebar {
     padding:16px 17px 0
@@ -2520,7 +2525,7 @@ select {
     margin-bottom:15px
   }
   .main-nav>a {
-    font-size:10px;
+    font-size:var(--text-small);
     gap:5px;
     min-height:43px
   }
@@ -2533,19 +2538,19 @@ select {
   }
   .page-topline {
     min-height:55px;
-    font-size:8px;
+    font-size:var(--text-caption);
     letter-spacing:.1em;
     gap:10px
   }
   .page-topline .privacy-label {
-    font-size:9px
+    font-size:var(--text-caption)
   }
   .page-topline .privacy-label .icon {
     width:11px;
     height:11px
   }
   .page-topline .text-link,.page-topline .back-link {
-    font-size:10px
+    font-size:var(--text-small)
   }
   .home-hero {
     position:relative;
@@ -2559,7 +2564,7 @@ select {
     z-index:1
   }
   .hero-copy>.eyebrow {
-    font-size:9px;
+    font-size:var(--text-caption);
     letter-spacing:.09em;
     margin-bottom:14px
   }
@@ -2569,7 +2574,7 @@ select {
     letter-spacing:.01em
   }
   .hero-description {
-    font-size:11px;
+    font-size:var(--text-body);
     line-height:2.1;
     margin-top:17px;
     max-width:275px
@@ -2581,10 +2586,10 @@ select {
   .hero-actions .button {
     min-height:42px;
     padding:10px 13px;
-    font-size:11px
+    font-size:var(--text-small)
   }
   .hero-actions .text-link {
-    font-size:10px;
+    font-size:var(--text-small);
     gap:6px
   }
   .hero-actions .icon {
@@ -2634,7 +2639,7 @@ select {
     font-size:27px
   }
   .stats-strip span {
-    font-size:9px;
+    font-size:var(--text-caption);
     white-space:nowrap
   }
   .section-heading {
@@ -2645,12 +2650,12 @@ select {
     font-size:21px
   }
   .section-heading .eyebrow {
-    font-size:8px;
+    font-size:var(--text-caption);
     letter-spacing:.1em;
     margin-bottom:6px
   }
   .section-heading>.text-link {
-    font-size:10px;
+    font-size:var(--text-small);
     gap:5px;
     margin-top:12px
   }
@@ -2690,7 +2695,7 @@ select {
     z-index:1
   }
   .empty-stage .eyebrow {
-    font-size:9px
+    font-size:var(--text-caption)
   }
   .empty-stage h3 {
     font-size:20px;
@@ -2699,7 +2704,7 @@ select {
     margin-top:9px
   }
   .empty-stage p {
-    font-size:11px;
+    font-size:var(--text-body);
     line-height:2;
     max-width:280px;
     margin-top:10px
@@ -2708,7 +2713,7 @@ select {
     display:none
   }
   .empty-stage .button {
-    font-size:11px;
+    font-size:var(--text-small);
     min-height:40px;
     margin-top:17px;
     padding:10px 13px
@@ -2745,12 +2750,12 @@ select {
     margin-top:-4px
   }
   .empty-inline p {
-    font-size:11px;
+    font-size:var(--text-body);
     line-height:1.9
   }
   .empty-inline .text-link {
     margin-left:48px;
-    font-size:11px
+    font-size:var(--text-small)
   }
   .entry-card {
     gap:0;
@@ -2765,7 +2770,7 @@ select {
     gap:9px;
     padding:0;
     grid-column:1/-1;
-    font-size:10px;
+    font-size:var(--text-caption);
     margin-bottom:10px
   }
   .entry-date .icon {
@@ -2779,10 +2784,10 @@ select {
   }
   .entry-card-meta {
     gap:8px;
-    font-size:9px
+    font-size:var(--text-caption)
   }
   .category-label {
-    font-size:9px
+    font-size:var(--text-caption)
   }
   .entry-card h3 {
     font-size:20px;
@@ -2790,11 +2795,11 @@ select {
     line-height:1.7
   }
   .entry-excerpt {
-    font-size:12px;
+    font-size:var(--text-body);
     margin-top:7px
   }
   .entry-card-bottom {
-    font-size:9px;
+    font-size:var(--text-caption);
     margin-top:11px;
     gap:13px
   }
@@ -2812,7 +2817,7 @@ select {
   .page-footer {
     padding:23px 0 25px;
     margin-top:43px;
-    font-size:8px;
+    font-size:var(--text-caption);
     gap:12px
   }
   .page-footer>span:last-child {
@@ -2826,12 +2831,12 @@ select {
     line-height:1.55
   }
   .page-heading>.eyebrow,.page-heading>div>.eyebrow {
-    font-size:10px;
+    font-size:var(--text-caption);
     margin-bottom:10px;
     letter-spacing:.06em
   }
   .page-heading p {
-    font-size:12px;
+    font-size:var(--text-body);
     line-height:1.95;
     margin-top:12px
   }
@@ -2841,7 +2846,7 @@ select {
   .heading-with-action>.button {
     margin-top:18px;
     min-height:40px;
-    font-size:11px
+    font-size:var(--text-small)
   }
   .filter-panel {
     padding:16px
@@ -2871,16 +2876,16 @@ select {
     grid-column:1/-1;
     justify-self:end;
     margin:0;
-    font-size:10px
+    font-size:var(--text-small)
   }
   .filter-controls .field label {
-    font-size:10px
+    font-size:var(--text-caption)
   }
   .search-field input {
-    font-size:11px!important
+    font-size:var(--text-caption)!important
   }
   .results-caption {
-    font-size:9px;
+    font-size:var(--text-caption);
     margin-bottom:13px
   }
   .empty-panel {
@@ -2893,15 +2898,15 @@ select {
     font-size:21px
   }
   .empty-panel p {
-    font-size:12px
+    font-size:var(--text-body)
   }
   .empty-panel .text-link {
-    font-size:11px;
+    font-size:var(--text-small);
     white-space:normal;
     justify-content:center
   }
   .notice {
-    font-size:12px;
+    font-size:var(--text-body);
     padding:12px 14px;
     line-height:1.8;
     margin:17px 0
@@ -2917,10 +2922,10 @@ select {
     padding:12px 0
   }
   .restore-row>span {
-    font-size:9px
+    font-size:var(--text-caption)
   }
   .restore-row .button {
-    font-size:10px
+    font-size:var(--text-small)
   }
   .detail-header {
     padding:30px 0 27px
@@ -2934,27 +2939,27 @@ select {
     gap:13px
   }
   .detail-eyebrow .eyebrow {
-    font-size:9px;
+    font-size:var(--text-caption);
     letter-spacing:.09em
   }
   .detail-meta {
     gap:12px;
-    font-size:10px;
+    font-size:var(--text-caption);
     margin-top:16px
   }
   .detail-meta>*+*::before {
     margin-right:12px
   }
   .stage-description {
-    font-size:14px;
+    font-size:var(--text-body);
     line-height:2.1;
     margin-top:18px
   }
   .stage-years {
-    font-size:10px
+    font-size:var(--text-caption)
   }
   .section-heading>.button {
-    font-size:10px;
+    font-size:var(--text-small);
     padding:8px 10px;
     gap:5px;
     min-height:35px
@@ -2968,7 +2973,7 @@ select {
     padding-top:26px
   }
   .section-intro {
-    font-size:11px;
+    font-size:var(--text-body);
     line-height:2;
     margin-top:-7px;
     margin-bottom:20px
@@ -2978,20 +2983,20 @@ select {
     padding-top:13px
   }
   .reflection-empty p {
-    font-size:12px
+    font-size:var(--text-body)
   }
   .reflection-empty p span {
-    font-size:11px
+    font-size:var(--text-body)
   }
   .reflection-form {
     padding:18px
   }
   .reflection-form>label {
-    font-size:12px;
+    font-size:var(--text-small);
     margin-bottom:10px
   }
   .reflection-form textarea {
-    font-size:13px
+    font-size:var(--text-body)
   }
   .form-bottom {
     display:block;
@@ -3001,10 +3006,10 @@ select {
     margin-top:14px;
     width:100%;
     min-height:41px;
-    font-size:11px
+    font-size:var(--text-small)
   }
   .field-hint {
-    font-size:10px
+    font-size:var(--text-caption)
   }
   .reflection-list {
     padding-left:20px
@@ -3013,14 +3018,14 @@ select {
     left:-25px
   }
   .reflection-list .prose {
-    font-size:13px;
+    font-size:var(--text-body);
     line-height:2.1
   }
   .reading-page .detail-header {
     padding-top:30px
   }
   .stage-reference {
-    font-size:10px;
+    font-size:var(--text-caption);
     gap:7px;
     padding:9px 11px
   }
@@ -3032,11 +3037,11 @@ select {
     padding:28px 0
   }
   .reading-label {
-    font-size:10px;
+    font-size:var(--text-caption);
     margin-bottom:18px
   }
   .entry-prose {
-    font-size:15px;
+    font-size:var(--text-body);
     line-height:2.15
   }
   .feelings-section {
@@ -3044,14 +3049,14 @@ select {
     margin-top:2px
   }
   .feelings-section .eyebrow {
-    font-size:8px
+    font-size:var(--text-caption)
   }
   .feelings-section h2 {
     font-size:21px;
     margin:5px 0 13px
   }
   .feelings-section .prose {
-    font-size:13px;
+    font-size:var(--text-body);
     line-height:2.1
   }
   .feelings-decoration {
@@ -3060,7 +3065,7 @@ select {
     font-size:99px
   }
   .entry-tags {
-    font-size:10px
+    font-size:var(--text-caption)
   }
   .photo-grid {
     gap:13px
@@ -3069,13 +3074,13 @@ select {
     height:160px
   }
   .photo-grid figcaption {
-    font-size:9px
+    font-size:var(--text-caption)
   }
   .photo-grid .text-button {
-    font-size:10px
+    font-size:var(--text-small)
   }
   .entry-end-actions .text-link {
-    font-size:10px
+    font-size:var(--text-small)
   }
   .entry-end-actions .icon {
     width:15px;
@@ -3100,19 +3105,19 @@ select {
   }
   .form-section-label p {
     margin:0 0 0 auto;
-    font-size:10px
+    font-size:var(--text-caption)
   }
   .field {
     margin-bottom:20px
   }
   .field label {
-    font-size:12px
+    font-size:var(--text-small)
   }
   .field-row {
     gap:13px
   }
   .field-row input,.field-row select {
-    font-size:12px!important;
+    font-size:var(--text-body)!important;
     padding-left:9px!important;
     padding-right:9px!important;
     min-width:0
@@ -3121,20 +3126,20 @@ select {
     min-width:0
   }
   .field-row label {
-    font-size:11px;
+    font-size:var(--text-caption);
     gap:5px;
     flex-wrap:wrap;
     line-height:1.5
   }
   .field-row .optional-text {
-    font-size:9px
+    font-size:var(--text-caption)
   }
   input.title-input {
     font-size:18px!important;
     min-height:49px!important
   }
   textarea.writing-area {
-    font-size:14px;
+    font-size:var(--text-body);
     line-height:2;
     min-height:240px
   }
@@ -3147,16 +3152,16 @@ select {
     height:19px
   }
   .highlight-option strong {
-    font-size:11px
+    font-size:var(--text-small)
   }
   .highlight-option small {
-    font-size:9px
+    font-size:var(--text-caption)
   }
   .upload-area {
     padding:19px 13px
   }
   .upload-area p {
-    font-size:11px
+    font-size:var(--text-body)
   }
   .editor-actions {
     padding-top:24px;
@@ -3164,11 +3169,11 @@ select {
   }
   .editor-actions .button {
     min-height:42px;
-    font-size:11px
+    font-size:var(--text-small)
   }
   .save-note {
     text-align:left;
-    font-size:9px;
+    font-size:var(--text-caption);
     line-height:1.9
   }
   .confirmation-card {
@@ -3179,13 +3184,13 @@ select {
     font-size:24px
   }
   .confirmation-card>p {
-    font-size:11px
+    font-size:var(--text-body)
   }
   .confirmation-card>p br {
     display:none
   }
   .confirmation-card>.eyebrow {
-    font-size:9px
+    font-size:var(--text-caption)
   }
   .confirmation-entry {
     margin:23px 0;
@@ -3198,7 +3203,7 @@ select {
     gap:10px
   }
   .confirmation-actions .button {
-    font-size:11px;
+    font-size:var(--text-small);
     min-height:42px;
     padding:11px 16px
   }
@@ -3217,7 +3222,7 @@ select {
     width:155px
   }
   .year-switch>label {
-    font-size:10px
+    font-size:var(--text-caption)
   }
   .review-stats {
     padding:24px 0
@@ -3230,11 +3235,11 @@ select {
     line-height:1.7
   }
   .review-stats span {
-    font-size:9px;
+    font-size:var(--text-caption);
     line-height:1.8
   }
   .review-footnote {
-    font-size:9px;
+    font-size:var(--text-caption);
     line-height:1.9
   }
   .category-breakdown {
@@ -3244,10 +3249,10 @@ select {
   .category-row {
     grid-template-columns:57px minmax(0,1fr) 20px;
     gap:14px;
-    font-size:11px
+    font-size:var(--text-caption)
   }
   .category-row strong {
-    font-size:15px
+    font-size:var(--text-small)
   }
   .closing-note {
     padding-top:36px
@@ -3257,7 +3262,7 @@ select {
     letter-spacing:.03em
   }
   .closing-note>span:last-child {
-    font-size:7px
+    font-size:var(--text-caption)
   }
   .settings-grid {
     grid-template-columns:1fr;
@@ -3276,7 +3281,7 @@ select {
     margin-bottom:13px
   }
   .settings-card>p {
-    font-size:12px
+    font-size:var(--text-body)
   }
   .backup-guide {
     margin-top:30px;
@@ -3287,10 +3292,10 @@ select {
     font-size:21px
   }
   .backup-guide p {
-    font-size:12px
+    font-size:var(--text-body)
   }
   .backup-guide ol {
-    font-size:11px
+    font-size:var(--text-body)
   }
   .privacy-note {
     align-items:flex-start;
@@ -3309,11 +3314,11 @@ select {
     margin-left:35px
   }
   .privacy-note p {
-    font-size:10px;
+    font-size:var(--text-body);
     line-height:1.9
   }
   .privacy-note h3 {
-    font-size:11px
+    font-size:var(--text-caption)
   }
   .login-shell {
     display:flex;
@@ -3332,14 +3337,14 @@ select {
     font-size:20px
   }
   .login-brand .brand-name small {
-    font-size:8px
+    font-size:var(--text-caption)
   }
   .login-story-content {
     padding:27px 0 0;
     margin:0
   }
   .login-story-content>.eyebrow {
-    font-size:7px;
+    font-size:var(--text-caption);
     letter-spacing:.12em;
     margin-bottom:12px
   }
@@ -3352,7 +3357,7 @@ select {
     display:none
   }
   .login-story-content p {
-    font-size:10px;
+    font-size:var(--text-body);
     line-height:2;
     margin-top:13px;
     max-width:230px
@@ -3378,7 +3383,7 @@ select {
     display:none
   }
   .login-form-wrap>.eyebrow {
-    font-size:8px;
+    font-size:var(--text-caption);
     letter-spacing:.12em
   }
   .login-form-wrap h2 {
@@ -3386,7 +3391,7 @@ select {
     margin-top:8px
   }
   .login-intro {
-    font-size:11px;
+    font-size:var(--text-body);
     margin-top:5px
   }
   .login-form {
@@ -3399,12 +3404,12 @@ select {
     margin-top:25px
   }
   .login-guidance p {
-    font-size:9px;
+    font-size:var(--text-body);
     line-height:1.9;
     margin-top:13px
   }
   .login-bottom {
-    font-size:9px;
+    font-size:var(--text-caption);
     bottom:22px
   }
   .error-page {
@@ -3420,13 +3425,13 @@ select {
     font-size:26px
   }
   .error-content>p {
-    font-size:12px
+    font-size:var(--text-body)
   }
   .error-footer {
-    font-size:9px
+    font-size:var(--text-caption)
   }
   .error-content .eyebrow {
-    font-size:8px
+    font-size:var(--text-caption)
   }
 }
 @media(max-width:360px) {
@@ -3438,7 +3443,7 @@ select {
     padding-right:12px
   }
   .main-nav>a {
-    font-size:9px;
+    font-size:var(--text-small);
     gap:4px
   }
   .main-nav .icon {
@@ -3456,25 +3461,25 @@ select {
     gap:12px
   }
   .hero-actions .text-link {
-    font-size:9px
+    font-size:var(--text-small)
   }
   .stats-strip>div {
     padding-left:10px
   }
   .stats-strip span {
-    font-size:8px
+    font-size:var(--text-caption)
   }
   .page-topline>.privacy-label {
-    font-size:8px
+    font-size:var(--text-caption)
   }
   .page-footer {
-    font-size:7px
+    font-size:var(--text-caption)
   }
   .section-heading h2 {
     font-size:19px
   }
   .section-heading>.text-link {
-    font-size:9px
+    font-size:var(--text-small)
   }
   .photo-grid img {
     height:130px
@@ -3483,7 +3488,7 @@ select {
     font-size:27px
   }
   .form-section-label p {
-    font-size:9px
+    font-size:var(--text-caption)
   }
   .field-row {
     gap:10px
@@ -3492,7 +3497,7 @@ select {
     padding:0 10px
   }
   .review-stats span {
-    font-size:8px
+    font-size:var(--text-caption)
   }
 }
 @media(prefers-reduced-motion:reduce) {
@@ -3565,6 +3570,377 @@ select {
 }
 @media(max-width:600px) {
   .stage-preview-footer .text-link {
-    font-size:11px;
+    font-size:var(--text-small);
+  }
+}
+
+/* Quiet material and motion. All content is visible before CSS or JS enhancement. */
+body {
+  font-size:var(--text-body);
+  text-rendering:optimizeLegibility
+}
+h1,h2,h3 {
+  text-wrap:balance
+}
+.hero-copy,.section-heading>div,.heading-with-action>div {
+  min-width:0
+}
+.hero-description,.stage-description,.entry-prose,.feelings-section .prose,
+.reflection-list .prose,.section-intro {
+  max-width:70ch
+}
+.stats-strip strong,.review-stats strong,.entry-date,.stage-years {
+  font-variant-numeric:tabular-nums
+}
+.sidebar {
+  background:#efeee8;
+  box-shadow:1px 0 0 #ffffffa6;
+  overflow-y:auto
+}
+.main-nav>a {
+  border-radius:var(--radius-control);
+  min-height:48px;
+  font-size:var(--text-small)
+}
+.main-nav>a.is-active {
+  box-shadow:0 3px 10px #20384a16
+}
+.button,.icon-button,.entry-open,input:not([type=checkbox]):not([type=radio]),textarea,select {
+  border-radius:var(--radius-control)
+}
+.button,.button-small,.hero-actions .button,.empty-stage .button,
+.section-heading>.button,.heading-with-action>.button,.filter-controls .button,
+.form-bottom .button,.editor-actions .button,.confirmation-actions .button,
+.main-nav>a,.text-link,.back-link,.text-button,.stage-reference,.checkbox-label,
+.filter-controls .filter-highlight {
+  min-height:var(--tap-target)
+}
+.text-link,.back-link,.text-button {
+  min-width:var(--tap-target)
+}
+.text-link,.back-link {
+  white-space:normal
+}
+.button {
+  font-size:var(--text-small);
+  white-space:normal;
+  text-align:center
+}
+.icon-button,.entry-open,.stage-card-bottom a,.year-switch .icon-button {
+  min-width:var(--tap-target);
+  width:var(--tap-target);
+  height:var(--tap-target);
+  flex-basis:var(--tap-target);
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:var(--radius-control)
+}
+.stage-card h3 a,.entry-card h3 a {
+  display:inline-flex;
+  align-items:center;
+  min-height:var(--tap-target)
+}
+.stage-card {
+  border-radius:var(--radius-panel);
+  box-shadow:var(--shadow-card);
+  padding-top:26px
+}
+.stage-card::before {
+  left:23px;
+  right:23px;
+  top:0;
+  height:3px;
+  border-radius:0 0 3px 3px
+}
+.stage-card:focus-within {
+  border-color:var(--ink-soft)
+}
+.stage-summary {
+  min-height:90px
+}
+.stage-card-bottom {
+  margin-top:18px;
+  padding-top:8px
+}
+.empty-stage,.empty-panel,.filter-panel,.reflection-form,.settings-card,
+.confirmation-card,.highlight-option,.upload-area {
+  border-radius:var(--radius-panel)
+}
+.empty-stage {
+  background:var(--panel)
+}
+.feelings-section {
+  border-radius:0 var(--radius-panel) var(--radius-panel) 0
+}
+.hero-actions {
+  flex-wrap:wrap;
+  gap:12px 24px
+}
+.hero-description {
+  line-height:1.95
+}
+.section-heading {
+  flex-wrap:wrap;
+  gap:10px 20px
+}
+.section-heading>.text-link {
+  margin-top:0
+}
+.filter-controls select,.filter-controls input[type=number] {
+  min-height:var(--tap-target);
+  font-size:var(--text-body)
+}
+.year-switch select {
+  min-height:var(--tap-target);
+  font-size:var(--text-body)
+}
+.search-field input {
+  font-size:var(--text-body)!important
+}
+.filter-highlight {
+  height:auto
+}
+input::placeholder,textarea::placeholder {
+  font-size:var(--text-small)
+}
+.upload-area input::file-selector-button {
+  min-height:var(--tap-target);
+  border-radius:var(--radius-control)
+}
+.field label,.reflection-form>label {
+  font-size:var(--text-small)
+}
+.brand {
+  min-height:var(--tap-target)
+}
+.brand-name small,.eyebrow,.page-topline,.page-footer {
+  letter-spacing:.06em
+}
+.field-row input,.field-row select {
+  font-size:var(--text-body)!important
+}
+.photo-grid img,.photo-thumbnails img {
+  border-radius:var(--radius-control)
+}
+.photo-grid figure {
+  margin:0
+}
+.page-footer {
+  flex-wrap:wrap
+}
+.entry-card-meta>.muted {
+  overflow-wrap:anywhere
+}
+.stage-preview-footer {
+  gap:8px 20px
+}
+/* The opaque surface above is the fallback; blur never carries text contrast. */
+@supports ((backdrop-filter:blur(16px)) or (-webkit-backdrop-filter:blur(16px))) {
+  .sidebar {
+    background:rgba(239,238,232,.92);
+    -webkit-backdrop-filter:blur(16px) saturate(110%);
+    backdrop-filter:blur(16px) saturate(110%)
+  }
+}
+@media(prefers-reduced-transparency:reduce) {
+  .sidebar {
+    background:#efeee8;
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none
+  }
+}
+@media(hover:hover) and (pointer:fine) {
+  .stage-card:hover {
+    border-color:#899b8e
+  }
+  .entry-card:hover .entry-open {
+    background:#e4eae0
+  }
+}
+/* One small arrival moment, followed by input-led feedback. No scroll listeners. */
+@media(prefers-reduced-motion:no-preference) {
+  @view-transition {
+    navigation:auto
+  }
+  .sidebar {
+    view-transition-name:archive-navigation
+  }
+  ::view-transition-old(root),::view-transition-new(root) {
+    animation-duration:160ms;
+    animation-timing-function:ease-out
+  }
+  ::view-transition-group(archive-navigation) {
+    animation-duration:160ms
+  }
+  .home-hero {
+    animation:archive-arrive 320ms var(--ease)
+  }
+  .button,.icon-button,.entry-open,.main-nav>a,.stage-card {
+    transition:transform 180ms var(--ease),background-color 180ms ease,border-color 180ms ease,color 180ms ease
+  }
+  .button:active,.icon-button:active,.entry-open:active,.main-nav>a:active {
+    transform:scale(.98)
+  }
+  @media(hover:hover) and (pointer:fine) {
+    .stage-card:hover {
+      transform:translateY(-2px)
+    }
+    .button-primary:hover {
+      transform:translateY(-1px)
+    }
+    .button-primary:active {
+      transform:translateY(0) scale(.98)
+    }
+  }
+}
+@keyframes archive-arrive {
+  from { opacity:.9; transform:translateY(6px) }
+  to { opacity:1; transform:translateY(0) }
+}
+@media(prefers-reduced-motion:reduce) {
+  @view-transition {
+    navigation:none
+  }
+  .sidebar {
+    view-transition-name:none!important
+  }
+  .home-hero,.button:active,.icon-button:active,.entry-open:active,
+  .main-nav>a:active,.stage-card:hover,.button-primary:hover {
+    transform:none!important;
+    animation:none!important;
+    transition:none!important
+  }
+  ::view-transition-old(root),::view-transition-new(root),
+  ::view-transition-group(archive-navigation) {
+    animation:none!important
+  }
+}
+@media(max-width:800px) {
+  .sidebar {
+    padding-bottom:10px;
+    overflow:visible
+  }
+  .main-nav>a {
+    border-radius:var(--radius-control)
+  }
+  .main-nav>a .icon {
+    display:none
+  }
+  .main-nav {
+    gap:4px
+  }
+  .stats-strip>div {
+    flex-direction:column;
+    align-items:flex-start;
+    gap:7px
+  }
+}
+@media(max-width:600px) {
+  .main-content {
+    padding-left:max(20px,env(safe-area-inset-left));
+    padding-right:max(20px,env(safe-area-inset-right))
+  }
+  .home-hero {
+    padding-top:36px;
+    overflow:visible
+  }
+  .hero-copy h1 {
+    font-size:32px;
+    line-height:1.6
+  }
+  .hero-art {
+    display:none
+  }
+  .hero-description {
+    max-width:100%
+  }
+  .hero-description br {
+    display:none
+  }
+  .stats-strip {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:20px 0
+  }
+  .stats-strip>div {
+    flex-direction:row;
+    align-items:baseline;
+    gap:10px;
+    padding-left:16px
+  }
+  .stats-strip>div:nth-child(odd) {
+    padding-left:0
+  }
+  .stats-strip>div:nth-child(even) {
+    border-right:0
+  }
+  .stage-summary {
+    min-height:0
+  }
+  .entry-card {
+    grid-template-columns:minmax(0,1fr) var(--tap-target);
+    gap:0 12px
+  }
+  .entry-open {
+    margin:0
+  }
+  .entry-card h3 {
+    line-height:1.6
+  }
+  .form-section-label {
+    flex-wrap:wrap
+  }
+  .form-section-label p {
+    flex-basis:100%;
+    margin-left:0
+  }
+  .field-row {
+    grid-template-columns:1fr;
+    gap:18px
+  }
+  .field-row .field {
+    margin-bottom:0
+  }
+  .filter-controls {
+    gap:16px 12px
+  }
+  .page-topline>span:not(.privacy-label) {
+    letter-spacing:0
+  }
+  .reading-page .page-topline {
+    flex-wrap:wrap;
+    padding:8px 0
+  }
+  .photo-grid {
+    grid-template-columns:1fr
+  }
+  .photo-grid img {
+    height:220px
+  }
+  .entry-end-actions {
+    flex-wrap:wrap
+  }
+}
+@media(max-width:360px) {
+  .sidebar {
+    padding-left:10px;
+    padding-right:10px
+  }
+  .main-nav {
+    gap:2px
+  }
+  .main-nav>a {
+    font-size:13px;
+    padding-left:2px;
+    padding-right:2px
+  }
+}
+@media print {
+  .home-hero {
+    animation:none;
+    transform:none
+  }
+  .stage-card,.sidebar {
+    box-shadow:none
   }
 }

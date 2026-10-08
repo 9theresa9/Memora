@@ -2,7 +2,16 @@
 
 一个真正的 Java 网站，围绕「人生阶段 → 经历 → 当时的感受 → 后来的感悟」展开。纸张与深蓝的安静界面，适配手机与电脑。它不是某段关系的专用日记，也不会替你编写人生。
 
-本仓库是 Java 21 / Spring Boot 版本。运行不需要 Python、Node、Redis、邮件服务或外部 AI API。源码和可运行 JAR 不等于已经上线；仓库没有预置真实账号、日记、照片或可访问的公网地址。
+本仓库包含 Java 21 / Spring Boot 私人档案基线，以及 `frontend/` 中独立运行的 Vue 3 + TypeScript + Vite 前端演示。Java 网站运行不需要 Python、Node、Redis、邮件服务或外部 AI API；Vue 演示的开发与构建需要 Node.js 24+。源码和可运行 JAR 不等于已经上线；仓库没有预置真实账号、日记或照片。
+
+## 当前进度：Java 基线与 Vue 演示
+
+- `src/`：现有 Spring MVC / Thymeleaf 网站，具备登录、私人持久化、照片、导出与备份能力。下面的 JAR、Docker、部署与安全说明均针对这一基线，运行方式没有改变。
+- `frontend/`：已完成的浅蓝色相册式 Vue 界面演示，包括首页、章节、经历阅读与编辑、追加感悟、搜索、年度回望和人生时间轴。时间轴保留日、月、年和未知日期精度。运行、构建、测试与限制见 [前端 README](frontend/README.md)。
+- Vue 目前仅使用明确标注的虚构示例和浏览器内存；刷新会丢弃临时修改。它没有接入 Java API、登录、持久化、私人照片、回收站或导出/备份，不能用来保存真实档案。
+- Vue → Spring REST 生产适配器仍待实施与验收；[迁移设计](docs/superpowers/specs/2026-10-08-vue-spring-migration-design.md)处于审阅阶段。此次源码整合没有修改 Java 业务、认证、数据库，也没有把 Vue 打包进 JAR 或切换网站入口。
+
+这两部分目前分开构建与运行。仓库的 Java CI 验证现有网站；Vue CI 仅验证前端单元测试、类型检查与静态构建，不代表真实前后端已经联调或部署。
 
 ## 能做什么
 
@@ -141,6 +150,8 @@ mvn -B -ntp verify
 
 测试使用内存/临时文件数据库和明确的合成账号，不使用真实人生信息。覆盖完整阶段—经历—感悟链路、跨账号隔离、CSRF、认证、限速、安全启动参数、HTML 转义、重复提交、并发重试、过期编辑草稿、筛选分页、照片校验/EXIF 方向/元数据移除、私人媒体、ZIP 和数据库备份恢复。详细结果与未验证项见 docs/verification.md。
 
+界面保留原生链接与表单，使用系统字体、可见键盘焦点和至少 44px 的主要操作目标。轻微按压反馈与页面淡入均遵循系统「减少动态效果」偏好，不需要动画库；关闭 JavaScript 后，主体内容和服务器表单仍可使用。动效与可读性说明见 [docs/motion-design.md](docs/motion-design.md)。额外的前端行为测试可用 Node 运行 `node --test src/test/js/*.test.cjs`，CI 已包含此步骤；网站运行和 Maven 构建无需 Node。
+
 - 人生阶段不能删除/归档，感悟不能编辑/删除；需要修正时可追加说明
 - 没有全文搜索引擎、自动导入、照片裁剪、视频、WebP/HEIC、账号管理或多人协作
 - 图片最大 2000 万像素，超大手机原图需要先缩小；重新编码会改变原文件并可能降低画质，原图应另行保存
@@ -152,5 +163,7 @@ mvn -B -ntp verify
 ## 开源依赖
 
 本项目 MIT（见 LICENSE）。Spring、Thymeleaf、Flyway 和 metadata-extractor 采用 Apache-2.0；H2 使用其 EPL/MPL 双许可证，具体以上游发行包许可证为准。运行时与容器镜像保留各自许可证。Spring Boot 管理依赖版本，metadata-extractor 固定 2.21.0。
+
+独立 Vue 演示的依赖由 `frontend/package-lock.json` 固定；前端依赖与装饰封面说明见 [前端 README](frontend/README.md)。
 
 官方资料：[Spring Boot](https://docs.spring.io/spring-boot/)、[Spring Security](https://docs.spring.io/spring-security/reference/)、[H2](https://h2database.com/html/main.html)、[metadata-extractor](https://github.com/drewnoakes/metadata-extractor)。Java 版与先前 Python 版数据库不兼容，本版本没有自动迁移真实历史的步骤。

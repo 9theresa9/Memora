@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#20384a">
+  <meta name="theme-color" content="#f6f5f1">
   <title th:text="${title + ' · 简章'}">简章</title>
   <link rel="icon" th:href="@{/favicon.svg}" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" th:href="@{/journal.css}" href="/journal.css">
+  <link rel="stylesheet" th:href="@{/home.css}" href="/home.css">
   <script defer th:src="@{/journal.js}" src="/journal.js">
 </script>
 </head>
@@ -72,6 +73,18 @@
 <path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/>
 </g>
 </svg>
+<header th:fragment="topbar" class="archive-topbar">
+  <div class="archive-topbar-inner">
+    <a class="archive-brand" th:href="@{/}" aria-label="简章首页"><span class="archive-brand-symbol" aria-hidden="true">简</span>简章</a>
+    <nav class="archive-nav" aria-label="主导航">
+      <a th:href="@{/}" aria-current="page">人生章节</a>
+      <a th:href="@{/entries}">经历与感悟</a>
+      <a th:href="@{/review}">年度回望</a>
+      <a th:href="@{/settings}">整理与备份</a>
+    </nav>
+    <a class="archive-write" th:href="@{/entries/new}"><svg th:replace="~{fragments :: icon('plus')}"></svg><span>记一段经历</span></a>
+  </div>
+</header>
 <aside th:fragment="sidebar(active)" class="sidebar">
   <a class="brand" th:href="@{/}" aria-label="简章首页">
 <span class="brand-mark" aria-hidden="true">简</span>
@@ -86,25 +99,21 @@
 <svg th:replace="~{fragments :: icon('stages')}">
 </svg>
 <span>人生阶段</span>
-<span class="nav-index">01</span>
 </a>
     <a th:href="@{/entries}" th:classappend="${active == 'entries' ? 'is-active' : ''}" th:attr="aria-current=${active == 'entries' ? 'page' : null}">
 <svg th:replace="~{fragments :: icon('timeline')}">
 </svg>
 <span>经历与感悟</span>
-<span class="nav-index">02</span>
 </a>
     <a th:href="@{/review}" th:classappend="${active == 'review' ? 'is-active' : ''}" th:attr="aria-current=${active == 'review' ? 'page' : null}">
 <svg th:replace="~{fragments :: icon('review')}">
 </svg>
 <span>年度回望</span>
-<span class="nav-index">03</span>
 </a>
     <a th:href="@{/settings}" th:classappend="${active == 'settings' ? 'is-active' : ''}" th:attr="aria-current=${active == 'settings' ? 'page' : null}">
 <svg th:replace="~{fragments :: icon('settings')}">
 </svg>
 <span>整理与备份</span>
-<span class="nav-index">04</span>
 </a>
   </nav>
   <a class="button button-primary sidebar-write" th:href="@{/entries/new}">

@@ -23,7 +23,14 @@ public class JournalController {
     @ModelAttribute void common(Model model,Principal p){model.addAttribute("categories",CATEGORIES);model.addAttribute("precisions",PRECISIONS);model.addAttribute("username",p==null?"":p.getName());model.addAttribute("stages",p==null?List.of():service.stages(p.getName()));}
     @GetMapping("/login") String login(){return "login";}
     @GetMapping("/healthz") @ResponseBody String health(){return "ok";}
-    @GetMapping("/") String home(Principal p,Model m){String owner=p.getName();m.addAttribute("recentEntries",service.entries(owner,null,null,null,null,false,false,0).stream().limit(4).toList());m.addAttribute("entryCount",service.count(owner,"entries"));m.addAttribute("reflectionCount",service.count(owner,"reflections"));m.addAttribute("highlightCount",service.count(owner,"highlights"));return "home";}
+    @GetMapping("/") String home(Principal p,Model m,@ModelAttribute("stages") List<Stage> stages){
+        String owner=p.getName();
+        Stage cover=stages.stream().filter(Stage::ongoing).reduce((previous,current)->current)
+            .orElse(stages.isEmpty()?null:stages.getLast());
+        m.addAttribute("coverStage",cover);m.addAttribute("coverIndex",cover==null?0:stages.indexOf(cover)+1);
+        m.addAttribute("recentEntries",service.entries(owner,null,null,null,null,false,false,0).stream().limit(3).toList());
+        m.addAttribute("latestReflection",service.latestReflection(owner).orElse(null));return "home";
+    }
     @GetMapping("/stages/new") String newStage(Model m){return stageForm(m,new StageForm(),null);}
     @GetMapping("/stages/{id}/edit") String editStage(@PathVariable String id,Principal p,Model m){Stage s=service.stage(p.getName(),id);StageForm f=new StageForm();f.setTitle(s.title());f.setSummary(s.summary());f.setStartYear(s.startYear());f.setEndYear(s.endYear());f.setOngoing(s.ongoing());f.setVersion(s.version());return stageForm(m,f,id);}
     private String stageForm(Model m,StageForm f,String id){m.addAttribute("form",f);m.addAttribute("action",id==null?"/stages":"/stages/"+id);m.addAttribute("heading",id==null?"为人生写一个章节":"重新整理这个阶段");return "stage-form";}

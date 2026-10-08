@@ -16,6 +16,8 @@ jobs:
           java-version: '21'
           cache: maven
       - run: mvn -B -ntp verify
+      - name: Verify progressive-enhancement behavior
+        run: node --test src/test/js/*.test.cjs
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: personal-journal-java21

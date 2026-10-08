@@ -14,6 +14,7 @@ public final class Models {
                         String tags, boolean highlight, long version, boolean deleted, String dateLabel,
                         String categoryLabel) {}
     public record Reflection(String id, String body, String createdAt) {}
+    public record ReflectionPreview(String body, String createdAt, String targetTitle, String targetPath) {}
     public record Photo(String id) {}
     public static final List<Option> CATEGORIES = List.of(new Option("WORK","工作与事业"),new Option("GROWTH","学习与成长"),
         new Option("TRAVEL","旅行与远方"),new Option("RELATIONSHIPS","人与关系"),new Option("DAILY","日常生活"),new Option("MILESTONE","重要转折"));

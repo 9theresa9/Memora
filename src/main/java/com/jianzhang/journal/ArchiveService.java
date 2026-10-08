@@ -43,6 +43,18 @@ public class ArchiveService {
         String column=stageId!=null?"stage_id":"entry_id",id=stageId!=null?stageId:entryId;
         return db.query("SELECT id,body,created_at FROM reflections WHERE owner=? AND "+column+"=? ORDER BY created_at,id",(r,n)->new Reflection(r.getString(1),r.getString(2),r.getObject(3,java.time.OffsetDateTime.class).toLocalDate().toString()),owner,id);
     }
+    public Optional<ReflectionPreview> latestReflection(String owner) {
+        // Both the reflection and its live target must belong to this owner.
+        // A trashed experience must never reappear through the home-page preview.
+        String sql="SELECT SUBSTRING(r.body,1,360) body,r.created_at,r.stage_id,r.entry_id,COALESCE(s.title,e.title) target_title "
+            +"FROM reflections r LEFT JOIN stages s ON s.id=r.stage_id AND s.owner=r.owner "
+            +"LEFT JOIN entries e ON e.id=r.entry_id AND e.owner=r.owner "
+            +"WHERE r.owner=? AND (s.id IS NOT NULL OR (e.id IS NOT NULL AND e.deleted_at IS NULL)) "
+            +"ORDER BY r.created_at DESC,r.id DESC LIMIT 1";
+        return db.query(sql,(r,n)->new ReflectionPreview(r.getString("body"),
+            r.getObject("created_at",java.time.OffsetDateTime.class).toLocalDate().toString(),
+            r.getString("target_title"),(r.getString("stage_id")!=null?"/stages/"+r.getString("stage_id"):"/entries/"+r.getString("entry_id"))+"#reflections-heading"),owner).stream().findFirst();
+    }
     public List<Photo> photos(String owner,String entryId){entry(owner,entryId,true);return db.query("SELECT id FROM photos WHERE entry_id=? ORDER BY created_at,id",(r,n)->new Photo(r.getString(1)),entryId);}
     public long count(String owner,String what){return switch(what){case "reflections"->db.queryForObject("SELECT COUNT(*) FROM reflections WHERE owner=?",Long.class,owner);case "highlights"->db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL AND highlight=TRUE",Long.class,owner);default->db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL",Long.class,owner);};}
     @Transactional
