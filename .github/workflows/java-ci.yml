@@ -15,7 +15,20 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - run: mvn -B -ntp verify
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci && npm test && npm run build
+        working-directory: frontend
+      - run: node scripts/verify-production-build.mjs
+      - name: Install HTTP acceptance dependency
+        run: python3 -m pip install --user pexpect==4.9.0
+      - name: Verify genuine MySQL 8.4, backups, migration and HTTP restart
+        run: ./scripts/mysql-ci.sh
+      - name: Verify explicit legacy H2 HTTP compatibility
+        run: python3 scripts/http-smoke.py target/personal-journal-2.0.0.jar --database legacy-h2
       - name: Verify progressive-enhancement behavior
         run: node --test src/test/js/*.test.cjs
       - uses: actions/upload-artifact@v7.0.2

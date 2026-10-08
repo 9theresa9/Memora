@@ -1,0 +1,26 @@
+package com.jianzhang.journal;
+
+import java.util.List;
+
+/** Fixed, versioned application schema. Archive contents never supply executable SQL. */
+final class SnapshotSchema {
+    private SnapshotSchema() {}
+    enum Kind { TEXT, INTEGER, LONG, BOOLEAN, DATE, INSTANT, BYTES }
+    record Column(String name, Kind kind, boolean nullable, int maxBytes) {}
+    record Table(String name, List<Column> columns) {
+        String names() { return String.join(",",columns.stream().map(Column::name).toList()); }
+        String select() { return "SELECT "+names()+" FROM "+name+" ORDER BY "+columns.getFirst().name(); }
+        String insert() { return "INSERT INTO "+name+"("+names()+") VALUES("+String.join(",", java.util.Collections.nCopies(columns.size(),"?"))+")"; }
+    }
+    static Column text(String name,int bytes) { return new Column(name,Kind.TEXT,false,bytes); }
+    static Column nullableText(String name,int bytes) { return new Column(name,Kind.TEXT,true,bytes); }
+    static Column col(String name,Kind kind,boolean nullable) { return new Column(name,kind,nullable,64); }
+    static final List<Table> TABLES=List.of(
+        new Table("users",List.of(text("username",320),text("password_hash",400),col("created_at",Kind.INSTANT,false))),
+        new Table("stages",List.of(text("id",144),text("owner",320),text("title",320),text("summary",40000),col("start_year",Kind.INTEGER,true),col("end_year",Kind.INTEGER,true),col("ongoing",Kind.BOOLEAN,false),col("version",Kind.LONG,false),text("submission_key",144),col("created_at",Kind.INSTANT,false))),
+        new Table("entries",List.of(text("id",144),text("owner",320),nullableText("stage_id",144),text("title",480),text("body",400000),text("feelings",120000),col("occurred_on",Kind.DATE,true),text("date_precision",40),text("category",80),text("mood",240),text("place",640),text("tags",1200),col("highlight",Kind.BOOLEAN,false),col("version",Kind.LONG,false),text("submission_key",144),col("deleted_at",Kind.INSTANT,true),col("created_at",Kind.INSTANT,false),col("updated_at",Kind.INSTANT,false))),
+        new Table("reflections",List.of(text("id",144),text("owner",320),nullableText("stage_id",144),nullableText("entry_id",144),text("body",200000),text("submission_key",144),col("created_at",Kind.INSTANT,false))),
+        new Table("photos",List.of(text("id",144),text("entry_id",144),text("content_type",120),new Column("image_data",Kind.BYTES,false,8*1024*1024),col("created_at",Kind.INSTANT,false))),
+        new Table("submission_lock",List.of(col("id",Kind.INTEGER,false)))
+    );
+}

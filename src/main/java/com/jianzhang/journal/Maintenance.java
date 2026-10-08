@@ -17,7 +17,7 @@ public class Maintenance implements ApplicationRunner {
     public Maintenance(Environment env,JdbcTemplate db,PasswordEncoder encoder){this.env=env;this.db=db;this.encoder=encoder;}
     @Override public void run(ApplicationArguments args)throws Exception{
         String command=env.getProperty("journal.command","");if(command.isBlank())return;
-        switch(command){case "create-owner"->owner(false);case "reset-password"->owner(true);case "backup"->backup();default->throw new IllegalArgumentException("Unknown maintenance command");}
+        switch(command){case "create-owner"->owner(false);case "reset-password"->owner(true);case "backup"->backup();case "portable-backup"->portableBackup();case "restore"->restore();default->throw new IllegalArgumentException("Unknown maintenance command");}
     }
     private void owner(boolean reset){
         Console console=System.console();if(console==null)throw new IllegalStateException("Owner setup requires an interactive terminal. Do not pass passwords through arguments or environment variables.");
@@ -27,7 +27,24 @@ public class Maintenance implements ApplicationRunner {
         char[] password=console.readPassword("密码（至少 14 个字符；不会显示）: "),confirm=console.readPassword("再次输入密码: ");
         try{if(password==null||confirm==null||password.length<14||new String(password).getBytes(StandardCharsets.UTF_8).length>72||!Arrays.equals(password,confirm))throw new IllegalArgumentException("Passwords must match, contain at least 14 characters and no more than 72 UTF-8 bytes.");String hash=encoder.encode(java.nio.CharBuffer.wrap(password));if(reset)db.update("UPDATE users SET password_hash=? WHERE username=?",hash,username);else db.update("INSERT INTO users(username,password_hash) VALUES(?,?)",username,hash);console.printf(reset?"密码已更新。请重新启动网站后登录，旧会话已随停服失效。%n":"账号已创建。请重新启动网站后登录。%n");}finally{if(password!=null)Arrays.fill(password,'\0');if(confirm!=null)Arrays.fill(confirm,'\0');}
     }
+    private void portableBackup()throws Exception {
+        String destination=env.getProperty("journal.backup-path","");
+        if(destination.isBlank())throw new IllegalArgumentException("Set --journal.backup-path to a new local .zip file");
+        new DatabaseSnapshot(db).write(Path.of(destination));
+        System.out.println("Private full snapshot written, including account hashes and photos: "+Path.of(destination).toAbsolutePath());
+    }
+    private void restore()throws Exception {
+        String source=env.getProperty("journal.restore-path","");
+        if(source.isBlank())throw new IllegalArgumentException("Set --journal.restore-path to a trusted full snapshot");
+        boolean apply=env.getProperty("journal.restore-apply",Boolean.class,false);
+        new DatabaseSnapshot(db).restore(Path.of(source),!apply);
+        System.out.println(apply?"Full snapshot restored into the empty target database.":"Dry-run passed: snapshot validated and target is empty. No content was written. Use --journal.restore-apply=true to import.");
+    }
     private void backup()throws Exception{
+        try(var connection=java.util.Objects.requireNonNull(db.getDataSource()).getConnection()) {
+            if(!"H2".equals(connection.getMetaData().getDatabaseProductName())) {portableBackup();return;}
+        }
+
         String destination=env.getProperty("journal.backup-path","");if(destination.isBlank())throw new IllegalArgumentException("Set --journal.backup-path to a new local .zip file");Path target=Path.of(destination).toAbsolutePath().normalize();if(!target.toString().endsWith(".zip")||Files.exists(target))throw new IllegalArgumentException("Backup must be a new .zip path; existing files are never overwritten");
         Path parent=target.getParent();Files.createDirectories(parent);
         if(!Files.getFileStore(parent).supportsFileAttributeView("posix"))throw new IllegalStateException("Private backup creation requires a POSIX filesystem; use a private Linux server directory.");

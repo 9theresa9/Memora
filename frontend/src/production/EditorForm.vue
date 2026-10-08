@@ -1,0 +1,54 @@
+<script setup lang="ts">
+import {computed, ref} from 'vue';
+import type {Stage} from '../services/api';
+import type {Draft} from './state';
+import {categories,precisions,changeDatePrecision,choosePhotoFiles} from './state';
+const props=defineProps<{draft:Draft;stages:Stage[];busy:boolean;fields:Record<string,string>}>();
+const emit=defineEmits<{save:[];cancel:[]}>();
+const fileError=ref('');
+const cancelTarget=computed(()=>props.draft.id?`#/${props.draft.kind==='entry'?'entries':'chapters'}/${props.draft.id}`:props.draft.kind==='entry'?'#/entries':'#/');
+function precisionChanged(){if(props.draft.kind==='entry')props.draft.date=changeDatePrecision(props.draft.date,props.draft.form.precision);}
+function selectFiles(event:Event){
+ const input=event.target as HTMLInputElement;if(props.draft.kind!=='entry')return;
+ const result=choosePhotoFiles(props.draft.files,Array.from(input.files||[]),props.draft.existingPhotos);
+ fileError.value=result.error;props.draft.files=result.files;
+ if(result.error)input.value='';
+}
+function submit(){if(!props.busy)emit('save');}
+</script>
+<template>
+ <div class="j-editor">
+  <header class="j-page-heading"><p class="j-muted">不必写得完美，从记得的片段开始。</p><h1>{{draft.kind==='entry'?(draft.id?'再读，再写':'记一段经历'):(draft.id?'整理这一章':'开启新章节')}}</h1><p>{{draft.kind==='entry'?'把发生的事和当时的感受，分别留在这里。':'为一段日子起个名字。'}}</p></header>
+  <form class="j-editor-sheet" @submit.prevent="submit">
+   <p class="j-form-intro">点击保存后才会写入私人档案。未保存的内容只留在当前页面，刷新或关闭页面会丢失。</p>
+   <p v-if="draft.attempt?.uncertain" class="j-outcome-unknown" role="status">上次提交的结果尚未确认，它可能已经保存。编辑已暂时锁定，请用原来的内容与照片重试确认。离开或刷新会丢失本页的重试信息。</p>
+   <fieldset :disabled="busy||draft.attempt?.uncertain">
+    <template v-if="draft.kind==='entry'">
+     <div class="j-field j-title-field"><label for="entry-title">给这段经历起个名字 <span>可留空</span></label><input id="entry-title" v-model="draft.form.title" maxlength="120" placeholder="那一天，发生了什么？" :aria-invalid="!!fields.title"><p v-if="fields.title" class="j-field-error">{{fields.title}}</p></div>
+     <div class="j-field-grid">
+      <div class="j-field"><label for="date-precision">记得多具体</label><select id="date-precision" v-model="draft.form.precision" @change="precisionChanged"><option v-for="item in precisions" :key="item.value" :value="item.value">{{item.label}}</option></select></div>
+      <div v-if="draft.form.precision!=='UNKNOWN'" class="j-field"><label for="entry-date">{{draft.form.precision==='YEAR'?'发生年份':draft.form.precision==='MONTH'?'发生年月':'发生日期'}}</label><input id="entry-date" v-model="draft.date" :type="draft.form.precision==='DAY'?'date':draft.form.precision==='MONTH'?'month':'text'" :inputmode="draft.form.precision==='YEAR'?'numeric':undefined" :maxlength="draft.form.precision==='YEAR'?4:undefined" :placeholder="draft.form.precision==='YEAR'?'例如：2024':undefined" required :aria-invalid="!!fields.occurredOn"><p class="j-hint">只填记得的部分，不会把模糊时间显示成具体日期。</p><p v-if="fields.occurredOn" class="j-field-error">{{fields.occurredOn}}</p></div>
+      <p v-else class="j-date-note">先留下记忆，时间可以以后再补。</p>
+     </div>
+     <div class="j-field-grid">
+      <div class="j-field"><label for="entry-category">经历类别</label><select id="entry-category" v-model="draft.form.category"><option v-for="item in categories" :key="item.value" :value="item.value">{{item.label}}</option></select></div>
+      <div class="j-field"><label for="entry-stage">收录到哪个章节</label><select id="entry-stage" v-model="draft.form.stageId"><option value="">暂不归入章节</option><option v-for="stage in stages" :key="stage.id" :value="stage.id">{{stage.title}}</option></select><p v-if="fields.stageId" class="j-field-error">{{fields.stageId}}</p></div>
+     </div>
+     <div class="j-field"><label for="entry-body">发生的事 <span>必填</span></label><textarea id="entry-body" v-model="draft.form.body" rows="9" maxlength="100000" required placeholder="从一个记得的场景开始……" :aria-invalid="!!fields.body"></textarea><p class="j-hint">{{draft.form.body.length.toLocaleString()}} / 100,000 字</p><p v-if="fields.body" class="j-field-error">{{fields.body}}</p></div>
+     <div class="j-field"><label for="entry-feelings">当时的感受</label><textarea id="entry-feelings" v-model="draft.form.feelings" rows="5" maxlength="30000" placeholder="那时的心情、想法，或还说不清的感受。"></textarea></div>
+     <div class="j-field-grid"><div class="j-field"><label for="entry-place">地点</label><input id="entry-place" v-model="draft.form.place" maxlength="160"></div><div class="j-field"><label for="entry-mood">心情</label><input id="entry-mood" v-model="draft.form.mood" maxlength="60" placeholder="如：平静、雀跃"></div></div>
+     <div class="j-field"><label for="entry-tags">标签</label><input id="entry-tags" v-model="draft.form.tags" maxlength="300" placeholder="用逗号隔开，慢慢整理"></div>
+     <label class="j-check"><input v-model="draft.form.highlight" type="checkbox">珍藏这个时刻</label>
+     <div class="j-field j-upload"><label for="entry-photos">为这段记忆加上照片</label><input id="entry-photos" type="file" accept="image/jpeg,image/png" multiple @change="selectFiles"><p class="j-hint">JPEG 或 PNG，单张不超过 8 MiB，最多 6 张。{{draft.existingPhotos?`已保存 ${draft.existingPhotos} 张，可在阅读页查看或移除。`:''}}</p><p v-if="fileError" class="j-field-error" role="alert">{{fileError}}</p><ul v-if="draft.files.length" class="j-file-list"><li v-for="(file,index) in draft.files" :key="index"><span>{{file.name}} <small>{{(file.size/1024/1024).toFixed(1)}} MiB</small></span><button type="button" class="j-text-button" @click="draft.files.splice(index,1); fileError=''">取消选择</button></li></ul><p v-if="draft.files.length" class="j-hint">{{draft.files.length}} 张照片会和文字一起保存。</p></div>
+    </template>
+    <template v-else>
+     <div class="j-field j-title-field"><label for="stage-title">章节名称 <span>必填</span></label><input id="stage-title" v-model="draft.form.title" maxlength="80" required placeholder="为这一段日子起个名字" :aria-invalid="!!fields.title"><p v-if="fields.title" class="j-field-error">{{fields.title}}</p></div>
+     <div class="j-field-grid"><div class="j-field"><label for="stage-start">开始年份 <span>可留空</span></label><input id="stage-start" v-model="draft.startYear" inputmode="numeric" maxlength="4" placeholder="例如：2020"></div><div v-if="!draft.form.ongoing" class="j-field"><label for="stage-end">结束年份 <span>可留空</span></label><input id="stage-end" v-model="draft.endYear" inputmode="numeric" maxlength="4"></div></div>
+     <label class="j-check"><input v-model="draft.form.ongoing" type="checkbox">这一章，还在继续</label>
+     <div class="j-field"><label for="stage-summary">这一章的简介</label><textarea id="stage-summary" v-model="draft.form.summary" maxlength="10000" rows="8" placeholder="用几句话，留下这一阶段的轮廓。"></textarea></div>
+    </template>
+   </fieldset>
+   <div class="j-editor-bottom"><p class="j-muted">{{busy?'正在保存，请等这一页写好。':'未保存内容不会写入浏览器持久存储。'}}</p><div class="j-actions"><a :href="cancelTarget" class="j-button j-button-light" :aria-disabled="busy">取消</a><button type="submit" class="j-button j-button-ink" :disabled="busy">{{busy?'保存中…':draft.attempt?.uncertain?'确认上次保存结果':'保存到私人档案'}}</button></div></div>
+  </form>
+ </div>
+</template>

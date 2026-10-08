@@ -7,7 +7,7 @@ Type=simple
 User=jianzhang
 Group=jianzhang
 WorkingDirectory=/opt/jianzhang
-Environment=JOURNAL_DATA_DIR=/var/lib/jianzhang
+EnvironmentFile=/etc/jianzhang/database.env
 Environment=JOURNAL_BIND=127.0.0.1
 Environment=JOURNAL_SECURE=true
 Environment=PORT=8080

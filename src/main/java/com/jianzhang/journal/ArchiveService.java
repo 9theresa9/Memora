@@ -25,7 +25,7 @@ public class ArchiveService {
         LocalDate date=r.getObject("occurred_on",LocalDate.class);String precision=r.getString("date_precision"),category=r.getString("category");
         return new Entry(r.getString("id"),r.getString("stage_id"),r.getString("stage_title"),r.getString("title"),r.getString("body"),r.getString("feelings"),date,precision,category,r.getString("mood"),r.getString("place"),r.getString("tags"),r.getBoolean("highlight"),r.getLong("version"),r.getObject("deleted_at")!=null,dateLabel(date,precision),categoryLabel(category));
     }
-    public List<Stage> stages(String owner){return db.query(STAGES+"WHERE s.owner=? ORDER BY s.start_year NULLS LAST,s.created_at",STAGE,owner);}
+    public List<Stage> stages(String owner){return db.query(STAGES+"WHERE s.owner=? ORDER BY CASE WHEN s.start_year IS NULL THEN 1 ELSE 0 END,s.start_year,s.created_at",STAGE,owner);}
     public Stage stage(String owner,String id){return db.query(STAGES+"WHERE s.owner=? AND s.id=?",STAGE,owner,id).stream().findFirst().orElseThrow(ArchiveProblem::missing);}
     public Entry entry(String owner,String id,boolean includeTrash){return db.query(ENTRIES+"WHERE e.owner=? AND e.id=?"+(includeTrash?"":" AND e.deleted_at IS NULL"),ENTRY,owner,id).stream().findFirst().orElseThrow(ArchiveProblem::missing);}
     public List<Entry> entries(String owner,String q,Integer year,String category,String stageId,boolean highlight,boolean trash,int page){
@@ -35,13 +35,13 @@ public class ArchiveService {
         if(category!=null&&!category.isBlank()){validateOption(category,CATEGORIES);sql.append(" AND e.category=?");params.add(category);}
         if(stageId!=null&&!stageId.isBlank()){stage(owner,stageId);sql.append(" AND e.stage_id=?");params.add(stageId);}
         if(highlight)sql.append(" AND e.highlight=TRUE");
-        sql.append(" ORDER BY e.occurred_on DESC NULLS LAST,e.created_at DESC,e.id LIMIT 21 OFFSET ?");params.add((long)Math.max(0,Math.min(page,100000))*20);
+        sql.append(" ORDER BY CASE WHEN e.occurred_on IS NULL THEN 1 ELSE 0 END,e.occurred_on DESC,e.created_at DESC,e.id LIMIT 21 OFFSET ?");params.add((long)Math.max(0,Math.min(page,100000))*20);
         return db.query(sql.toString(),ENTRY,params.toArray());
     }
-    public List<Entry> stageEntries(String owner,String id){stage(owner,id);return db.query(ENTRIES+"WHERE e.owner=? AND e.stage_id=? AND e.deleted_at IS NULL ORDER BY e.occurred_on NULLS LAST,e.created_at LIMIT 20",ENTRY,owner,id);}
+    public List<Entry> stageEntries(String owner,String id){stage(owner,id);return db.query(ENTRIES+"WHERE e.owner=? AND e.stage_id=? AND e.deleted_at IS NULL ORDER BY CASE WHEN e.occurred_on IS NULL THEN 1 ELSE 0 END,e.occurred_on,e.created_at LIMIT 20",ENTRY,owner,id);}
     public List<Reflection> reflections(String owner,String stageId,String entryId){
         String column=stageId!=null?"stage_id":"entry_id",id=stageId!=null?stageId:entryId;
-        return db.query("SELECT id,body,created_at FROM reflections WHERE owner=? AND "+column+"=? ORDER BY created_at,id",(r,n)->new Reflection(r.getString(1),r.getString(2),r.getObject(3,java.time.OffsetDateTime.class).toLocalDate().toString()),owner,id);
+        return db.query("SELECT id,body,created_at FROM reflections WHERE owner=? AND "+column+"=? ORDER BY created_at,id",(r,n)->new Reflection(r.getString(1),r.getString(2),DatabaseTime.date(r,"created_at")),owner,id);
     }
     public Optional<ReflectionPreview> latestReflection(String owner) {
         // Both the reflection and its live target must belong to this owner.
@@ -52,7 +52,7 @@ public class ArchiveService {
             +"WHERE r.owner=? AND (s.id IS NOT NULL OR (e.id IS NOT NULL AND e.deleted_at IS NULL)) "
             +"ORDER BY r.created_at DESC,r.id DESC LIMIT 1";
         return db.query(sql,(r,n)->new ReflectionPreview(r.getString("body"),
-            r.getObject("created_at",java.time.OffsetDateTime.class).toLocalDate().toString(),
+            DatabaseTime.date(r,"created_at"),
             r.getString("target_title"),(r.getString("stage_id")!=null?"/stages/"+r.getString("stage_id"):"/entries/"+r.getString("entry_id"))+"#reflections-heading"),owner).stream().findFirst();
     }
     public List<Photo> photos(String owner,String entryId){entry(owner,entryId,true);return db.query("SELECT id FROM photos WHERE entry_id=? ORDER BY created_at,id",(r,n)->new Photo(r.getString(1)),entryId);}
@@ -77,7 +77,7 @@ public class ArchiveService {
         List<PhotoSanitizer.CleanPhoto> clean=new ArrayList<>();if(files!=null)for(MultipartFile file:files)if(!file.isEmpty()){if(clean.size()>=6)throw new ArchiveProblem(400,"每段经历最多放 6 张照片。");clean.add(sanitizer.clean(file));}
         String title=safe(f.getTitle()).trim();if(title.isBlank())title="未命名的经历";
         if(id==null){id=UUID.randomUUID().toString();db.update("INSERT INTO entries(id,owner,stage_id,title,body,feelings,occurred_on,date_precision,category,mood,place,tags,highlight,submission_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",id,owner,stageId,title,f.getBody(),safe(f.getFeelings()),date,f.getPrecision(),f.getCategory(),safe(f.getMood()),safe(f.getPlace()),safe(f.getTags()),f.getHighlight(),f.getSubmissionKey());}
-        else {int changed=db.update("UPDATE entries SET stage_id=?,title=?,body=?,feelings=?,occurred_on=?,date_precision=?,category=?,mood=?,place=?,tags=?,highlight=?,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner=? AND version=? AND deleted_at IS NULL",stageId,title,f.getBody(),safe(f.getFeelings()),date,f.getPrecision(),f.getCategory(),safe(f.getMood()),safe(f.getPlace()),safe(f.getTags()),f.getHighlight(),id,owner,f.getVersion());if(changed!=1)throw ArchiveProblem.conflict();}
+        else {int changed=db.update("UPDATE entries SET stage_id=?,title=?,body=?,feelings=?,occurred_on=?,date_precision=?,category=?,mood=?,place=?,tags=?,highlight=?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=? AND owner=? AND version=? AND deleted_at IS NULL",stageId,title,f.getBody(),safe(f.getFeelings()),date,f.getPrecision(),f.getCategory(),safe(f.getMood()),safe(f.getPlace()),safe(f.getTags()),f.getHighlight(),id,owner,f.getVersion());if(changed!=1)throw ArchiveProblem.conflict();}
         int count=db.queryForObject("SELECT COUNT(*) FROM photos WHERE entry_id=?",Integer.class,id);if(count+clean.size()>6)throw new ArchiveProblem(400,"每段经历最多放 6 张照片，请先移除一些再添加。");
         for(PhotoSanitizer.CleanPhoto photo:clean)db.update("INSERT INTO photos(id,entry_id,content_type,image_data) VALUES(?,?,?,?)",UUID.randomUUID().toString(),id,photo.contentType(),photo.bytes());
         return id;
@@ -85,7 +85,7 @@ public class ArchiveService {
     @Transactional
     public void changeTrash(String owner,String id,long version,boolean trash){
         Entry old=entry(owner,id,true);if(old.deleted()==trash)return;
-        int changed=db.update("UPDATE entries SET deleted_at="+(trash?"CURRENT_TIMESTAMP":"NULL")+",version=version+1,updated_at=CURRENT_TIMESTAMP WHERE owner=? AND id=? AND version=?",owner,id,version);if(changed!=1)throw ArchiveProblem.conflict();
+        int changed=db.update("UPDATE entries SET deleted_at="+(trash?"CURRENT_TIMESTAMP(6)":"NULL")+",version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE owner=? AND id=? AND version=?",owner,id,version);if(changed!=1)throw ArchiveProblem.conflict();
     }
     @Transactional
     public void reflect(String owner,String stageId,String entryId,String body,String token){
@@ -99,7 +99,7 @@ public class ArchiveService {
     public void removePhoto(String owner,String id,String photo,long version){
         entry(owner,id,false);
         if(db.queryForObject("SELECT COUNT(*) FROM photos WHERE id=? AND entry_id=?",Integer.class,photo,id)==0)throw ArchiveProblem.missing();
-        int changed=db.update("UPDATE entries SET version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner=? AND version=? AND deleted_at IS NULL",id,owner,version);if(changed!=1)throw ArchiveProblem.conflict();
+        int changed=db.update("UPDATE entries SET version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=? AND owner=? AND version=? AND deleted_at IS NULL",id,owner,version);if(changed!=1)throw ArchiveProblem.conflict();
         db.update("DELETE FROM photos WHERE id=? AND entry_id=?",photo,id);
     }
     public PhotoSanitizer.CleanPhoto photo(String owner,String id){return db.query("SELECT p.image_data,p.content_type FROM photos p JOIN entries e ON p.entry_id=e.id WHERE p.id=? AND e.owner=? AND e.deleted_at IS NULL",(r,n)->new PhotoSanitizer.CleanPhoto(r.getBytes(1),r.getString(2)),id,owner).stream().findFirst().orElseThrow(ArchiveProblem::missing);}

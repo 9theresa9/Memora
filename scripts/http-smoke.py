@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Disposable real HTTP + persistence acceptance (explicit legacy-H2 or MySQL). Requires Python + pexpect for the setup PTY.
+No sample account is shipped: username/password are random, held only in this process, and
+created through the same interactive maintenance command as an actual installation.
+"""
+import argparse, io, json, os, secrets, shutil, socket, struct, subprocess, tempfile, time, uuid, zipfile, zlib
+import http.cookiejar
+from pathlib import Path
+from urllib import request, error, parse
+import pexpect
+
+
+def png():
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 2, 2, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(b'\0' + b'\x66\x99\xcc' * 2 + b'\0' + b'\x66\x99\xcc' * 2)) + chunk(b'IEND', b'')
+
+
+def multipart(fields, photo=None):
+    boundary = 'jianzhang-' + uuid.uuid4().hex
+    parts = []
+    for name, value in fields.items():
+        value = '' if value is None else str(value).lower() if isinstance(value, bool) else str(value)
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
+    if photo:
+        parts += [f'--{boundary}\r\nContent-Disposition: form-data; name="files"; filename="synthetic.png"\r\nContent-Type: image/png\r\n\r\n'.encode(), photo, b'\r\n']
+    parts.append(f'--{boundary}--\r\n'.encode())
+    return b''.join(parts), 'multipart/form-data; boundary=' + boundary
+
+
+def main():
+    args = argparse.ArgumentParser()
+    args.add_argument('jar', type=Path)
+    args.add_argument('--database', choices=['legacy-h2', 'mysql'], default='legacy-h2')
+    options = args.parse_args()
+    jar_source = options.jar.resolve()
+    profiles = 'dev,legacy-h2' if options.database == 'legacy-h2' else 'dev'
+    if options.database == 'mysql':
+        url = os.environ.get('JOURNAL_DB_URL', '')
+        parsed = parse.urlsplit(url.removeprefix('jdbc:'))
+        assert parsed.scheme == 'mysql' and parsed.hostname == '127.0.0.1' and parsed.path == '/journal_restore', 'MySQL smoke accepts only the explicitly disposable loopback journal_restore schema'
+        assert os.environ.get('JOURNAL_DB_USERNAME') and os.environ.get('JOURNAL_DB_PASSWORD'), 'Explicit synthetic MySQL credentials are required'
+
+    with tempfile.TemporaryDirectory(prefix='jianzhang-http-smoke-') as directory:
+        root = Path(directory)
+        frozen = root / 'immutable-app.jar'
+        shutil.copyfile(jar_source, frozen)
+        env = dict(os.environ, JOURNAL_DATA_DIR=str(root / 'data'))
+        username, password = 'synthetic-' + uuid.uuid4().hex[:12], secrets.token_urlsafe(24)
+        child = pexpect.spawn('java', ['-jar', str(frozen), '--journal.command=create-owner', '--spring.profiles.active=' + profiles], env=env, encoding='utf-8', timeout=60)
+        child.expect('账号名.*: '); child.sendline(username)
+        child.expect('密码.*: '); child.sendline(password)
+        child.expect('再次输入密码: '); child.sendline(password)
+        child.expect('账号已创建'); child.expect(pexpect.EOF); child.close()
+        assert child.exitstatus == 0, 'Interactive account setup failed'
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]
+        base = f'http://127.0.0.1:{port}'
+        jar = http.cookiejar.CookieJar()
+        client = request.build_opener(request.HTTPCookieProcessor(jar))
+        server = None
+        csrf = {}
+        log = open(root / 'server.log', 'wb')
+
+        def call(path, method='GET', body=None, content_type='application/json', token=True, expected=200, identity=None, include_identity=True):
+            headers = {'Accept': 'text/plain' if path == '/healthz' else 'text/html' if path.startswith('/app') else '*/*' if path.startswith('/media/') else 'application/json'}
+            if body is not None:
+                if isinstance(body, dict): body = json.dumps(body).encode()
+                headers['Content-Type'] = content_type
+            if token and method != 'GET' and csrf: headers[csrf['headerName']] = csrf['token']
+            if include_identity and method == 'POST' and (path.startswith('/api/') or path == '/logout'): headers['X-Archive-Account'] = username if identity is None else identity
+            req = request.Request(base + path, data=body, method=method, headers=headers)
+            try: response = client.open(req, timeout=30)
+            except error.HTTPError as failure: response = failure
+            data = response.read()
+            assert response.status == expected, (path, expected, response.status, data[:350])
+            assert 'no-store' in response.headers.get('Cache-Control', ''), (path, 'missing no-store')
+            return json.loads(data) if 'application/json' in response.headers.get('Content-Type', '') else data
+
+        def start():
+            nonlocal server
+            server = subprocess.Popen(['java', '-Xms64m', '-Xmx512m', '-jar', str(frozen), '--spring.profiles.active=' + profiles, f'--server.port={port}'], env=env, stdout=log, stderr=subprocess.STDOUT)
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                if server.poll() is not None: raise RuntimeError('Server exited: ' + (root / 'server.log').read_text()[-3000:])
+                try:
+                    if call('/healthz') == b'ok': return
+                except (OSError, error.URLError): pass
+                time.sleep(.2)
+            raise RuntimeError('Server startup timed out')
+
+        def stop():
+            if server and server.poll() is None:
+                server.terminate(); server.wait(timeout=30)
+
+        def login():
+            nonlocal csrf
+            csrf = call('/api/csrf')
+            before = next((c.value for c in jar if c.name == 'JSESSIONID'), None)
+            result = call('/login', 'POST', parse.urlencode({'username': username, 'password': password}).encode(), 'application/x-www-form-urlencoded')
+            assert result['username'] == username
+            after = next((c.value for c in jar if c.name == 'JSESSIONID'), None)
+            assert after and after != before, 'Login must rotate session ID'
+            csrf = call('/api/csrf')
+            assert call('/api/session')['username'] == username
+
+        try:
+            start()
+            call('/api/session', expected=401)
+            shell = call('/app/'); assert b'content="production"' in shell
+            login()
+            stage_form = dict(title='Synthetic HTTP chapter', summary='Temporary test only', startYear=2026, endYear=None, ongoing=True, version=0, submissionKey=str(uuid.uuid4()))
+            call('/api/stages', 'POST', stage_form, token=False, expected=403)
+            assert call('/api/stages', 'POST', stage_form, include_identity=False, expected=400)['code'] == 'EXPECTED_ACCOUNT_REQUIRED'
+            assert call('/api/stages', 'POST', stage_form, identity='another-synthetic-account', expected=401)['code'] == 'SESSION_CHANGED'
+            assert call('/api/session')['username'] == username
+            assert call('/logout', 'POST', b'', identity='another-synthetic-account', expected=401)['code'] == 'SESSION_CHANGED'
+            assert call('/api/session')['username'] == username
+            stage = call('/api/stages', 'POST', stage_form)['stage']
+            assert call('/api/stages', 'POST', stage_form)['stage']['id'] == stage['id']
+            entry_form = dict(stageId=stage['id'], title='Synthetic HTTP entry', body='Persist this synthetic body.', feelings='Synthetic feeling', occurredOn='2026-09-27', precision='MONTH', category='DAILY', mood='calm', place='fixture', tags='synthetic', highlight=True, version=0, submissionKey=str(uuid.uuid4()))
+            payload, content_type = multipart(entry_form, png())
+            detail = call('/api/entries', 'POST', payload, content_type)
+            entry, photo = detail['entry'], detail['photos'][0]['id']
+            eid = entry['id']
+            assert entry['occurredOn'] == '2026-09-01' and entry['precision'] == 'MONTH'
+            assert len(call('/api/entries', 'POST', payload, content_type)['photos']) == 1
+            assert call('/media/' + photo).startswith((b'\x89PNG', b'\xff\xd8')), 'Sanitized PNG/JPEG bytes expected'
+            reflection = dict(body='Later synthetic reflection', submissionKey=str(uuid.uuid4()))
+            for _ in range(2): detail = call('/api/entries/' + eid + '/reflections', 'POST', reflection)
+            assert len(detail['reflections']) == 1
+            call('/api/stages/' + stage['id'] + '/reflections', 'POST', dict(body='Chapter reflection', submissionKey=str(uuid.uuid4())))
+            page = call('/api/entries?highlight=true&year=2026&q=Persist')
+            assert len(page['items']) == 1 and len(page['items'][0]['reflections']) == 1
+            entry_form['body'] = 'Updated synthetic body.'
+            payload, content_type = multipart(entry_form)
+            detail = call('/api/entries/' + eid, 'POST', payload, content_type)
+            call('/api/entries/' + eid, 'POST', payload, content_type, expected=409)
+            call('/api/entries/' + eid + '/photos/' + photo + '/remove', 'POST', {'version': 0}, expected=409)
+            version = detail['entry']['version']
+            call('/api/entries/' + eid + '/trash', 'POST', {'version': version}, expected=204)
+            call('/api/entries/' + eid, expected=404)
+            call('/media/' + photo, expected=404)
+            trash = call('/api/entries?trash=true')['items']; assert len(trash) == 1
+            call('/api/entries/' + eid + '/restore', 'POST', {'version': trash[0]['entry']['version']}, expected=204)
+            detail = call('/api/entries/' + eid)
+            assert call('/media/' + photo).startswith((b'\x89PNG', b'\xff\xd8')), 'Sanitized PNG/JPEG bytes expected'
+            call('/api/entries/' + eid + '/photos/' + photo + '/remove', 'POST', {'version': detail['entry']['version']}, expected=204)
+            call('/media/' + photo, expected=404)
+            unknown = dict(entry_form, title='Unknown date fixture', occurredOn=None, precision='UNKNOWN', submissionKey=str(uuid.uuid4()), highlight=False)
+            payload, content_type = multipart(unknown)
+            unknown_entry = call('/api/entries', 'POST', payload, content_type)['entry']
+            assert unknown_entry['occurredOn'] is None
+            review = call('/api/review?year=2026'); assert review['total'] == 1 and review['highlights'] == 1
+            archive = call('/api/export', 'POST', b'')
+            with zipfile.ZipFile(io.BytesIO(archive)) as exported:
+                assert 'manifest.json' in exported.namelist()
+                content = b'\n'.join(exported.read(name) for name in exported.namelist())
+                assert b'Updated synthetic body.' in content
+                assert b'password_hash' not in content and password.encode() not in content
+            call('/logout', 'POST', b'', expected=204)
+            csrf = call('/api/csrf'); call('/api/session', expected=401)
+            stop(); jar.clear(); start(); login()
+            persisted = call('/api/entries/' + eid)
+            assert persisted['entry']['body'] == 'Updated synthetic body.'
+            assert len(persisted['reflections']) == 1 and persisted['photos'] == []
+            assert call('/api/entries/' + unknown_entry['id'])['entry']['occurredOn'] is None
+            print('PASS (' + options.database + '): real HTTP login/rotated session/CSRF, expected-account mutation/logout guard, production shell, create retry, date precision, feelings/reflections, multipart photo, filters, stale edits, trash/restore/media isolation, photo removal, year review, ZIP, logout, JVM restart persistence.')
+        finally:
+            stop(); log.close()
+
+
+if __name__ == '__main__': main()

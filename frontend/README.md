@@ -1,71 +1,52 @@
-# 简章 · Vue 前端演示
+# 简章 · Vue 前端
 
-Vue 3 + TypeScript + Vite 的独立前端子项目，保留已认可的浅蓝色相册式界面。此目录从已完成的前端演示源码整合，业务源码、样式、装饰素材和单元测试保持一致；没有复制部署平台配置、运行时、依赖目录或构建产物。
+浅蓝色相册式 Vue 3 + TypeScript + Vite 界面，包含明确分开的生产与示例入口。需要 Node.js 24+，依赖由 package-lock.json 固定。
 
-## 本机运行与构建
-
-需要 Node.js 24+ 和 npm。`.nvmrc` 为 Node 24；依赖版本由 `package-lock.json` 固定。所有命令在本目录执行：
+## 生产构建与本地开发
 
 ```sh
 npm ci
-npm run dev
+npm test
+npm run build          # 类型检查 + 生产输出 dist/
+npm run dev            # 生产开发界面，访问 /app/
 ```
 
-开发服务器仅监听 `127.0.0.1`，默认访问 http://127.0.0.1:5173 。页面包含持续可见的「示例预览 · 未连接后端」说明。
+生产开发模式将 `/api`、`/login`、`/logout`、`/media` 代理到 http://127.0.0.1:8080。请先通过原有交互维护命令创建本机账号，再用 dev 配置运行 Java；不需要开放 CORS 或关闭 CSRF。
+
+在仓库根目录运行 `./scripts/build.sh` 会依次构建两种前端、验证生产包不含示例数据、执行 Java 验证，并将生产 dist/ 包入 JAR。运行 JAR 后访问 http://127.0.0.1:8080/app/。生产服务仍须使用 HTTPS、安全 Cookie，不能把 dev 模式用于公网。
+
+Maven 的资源配置读取 frontend/dist/；从干净检出直接运行 Maven 之前必须先执行 npm ci 和 npm run build。ProductionBundleTest 会拒绝缺少生产包或误用示例包的正常验证构建。运行 JAR 不需要 Node。
+
+## 独立演示
 
 ```sh
-npm test             # 10 项服务、日期/时间轴与感悟编辑状态单元测试
-npm run typecheck    # Vue / TypeScript 类型检查
-npm run build        # 类型检查 + Vite 静态构建，输出 dist/
-npm run check        # 单元测试 + 类型检查 + 构建
-npm run preview      # 预览已构建的 dist/，默认端口 4173
+npm run dev:demo       # 明确选择临时示例
+npm run build:demo     # 独立输出 dist-demo/
+npm run check         # 全部测试、类型检查、两种构建
 ```
 
-`dist/`、`node_modules/`、环境文件和日志不提交 Git。无需启动 Java、创建账号或配置 API 地址；这个演示不会请求后端。Java 的 Maven、JAR 和 Docker 构建也不会自动构建、打包或提供本目录。这里的开发/预览服务器不是生产部署方案。
+演示入口 `src/demo.ts` 使用 `src/App.vue` 与 DemoArchiveService。示例仅存在于当前页面内存，刷新会重置；不得用于保存真实私人档案。公开 Sites 应只使用这一输出。生产入口 `src/main.ts` 使用 ProductionApp 和 ApiClient，不引入示例服务；API 失败不会切换模式。
 
-## 已完成的演示范围
+## 生产功能与边界
 
-- 相册首页、章节列表/详情/编辑、经历列表与搜索、阅读与编辑
-- 临时新建章节/经历、追加章节或经历感悟、年度回望、演示重置
-- 独立人生时间轴 `#/timeline`：按年从早到晚展示经历及所属章节，感悟保留自己的追加日期并附在原经历下
-- 时间轴节点明确关联「发生的经历 → 当时的感受 → 后来的感悟」，可在节点上补充感悟；与经历详情读取同一份临时状态，新增感悟同时显示在两处
-- 日期支持 `YYYY-MM-DD`、`YYYY-MM`、`YYYY` 和未知；不会为旧回忆补造日期。同一月份的未知日放在已知日之后，同一年的未知月放在已知月份之后，无日期单独置于最后一组
+- HttpOnly 会话登录、退出、CSRF 轮换、失效提示；账号密码只用于登录请求
+- 有界首页、章节详情（最早 20 条经历与完整列表入口）、经历筛选与每页 20 条分页
+- 阶段、经历、当时感受的真实保存，日期保留日/月/年/未知精度
+- 人生时间轴与经历关联的追加感悟，原有感悟保留
+- JPEG/PNG 上传、私人照片读取与确认后移除，沿用服务端 6 张/每张 8 MiB/2000 万像素限制
+- 珍藏、回收站与恢复、年度回望、私人 ZIP 内容导出
+- 显式版本冲突、稳定提交键重试、失败保留草稿、离开提醒与读取响应隔离
 
-界面通过 hash 路由切换页面。所有初始记录都是明确标注的虚构示例。新增、编辑和感悟只在当前页面内存中存在，整页刷新或重新打开后恢复示例；不会写入 localStorage、IndexedDB 或其他浏览器持久存储。不要在演示中输入要长期保存的私人信息。
+所有草稿只在当前页内存中，刷新或关闭会丢失；不会使用 localStorage、IndexedDB 或持久缓存。不同账号重新登录不会继承前账号草稿。照片移除不可由回收站恢复；经历移入回收站保留关联照片和感悟。阶段不能删除，感悟不能修改/删除。内容 ZIP 不是数据库恢复包；完整备份仍使用维护命令。
 
-## 尚未接入的生产能力
+## 文件组织
 
-当前没有后端请求、身份认证、持久化、照片上传/私人媒体、回收站、内容导出或数据库备份。前端保存按钮只更新演示状态，不能代表已经写入私人档案。时间轴没有虚构经历照片；天空与海面的图片只用作装饰封面。
+- src/ProductionApp.vue、src/production/：生产界面、路由/草稿状态与样式
+- src/services/api.ts：同源生产适配器、Java 对应类型、安全错误处理
+- src/App.vue、src/views/、src/services/archive.ts：独立演示
+- buildModes.ts、vite.config.ts：显式构建模式与同源开发代理
+- tests/：Node 内置测试器的 TypeScript 单元与运输层回归测试
 
-`src/services/archive.ts` 提供类型接口及 `DemoArchiveService`。未来的生产适配器仍需完成并单独验证：
+测试覆盖与实际 HTTP/浏览器证据见 [验证记录](../docs/vue-integration-verification.md)。单元测试、类型检查或静态构建不能代替浏览器交互与真实数据库联调。
 
-- Chapter → Stage、chapterId → stageId、日期 → occurredOn + precision、中文类别 → Java 枚举的转换
-- Spring 会话认证、CSRF、服务端版本冲突与稳定提交键，以及安全错误处理
-- 有界首页响应和分页读取，不能沿用演示的一次性全量读取
-- 真实照片、回收站、导出、持久化与现有 Java 规则的完整对接
-
-演示重置不得成为生产端点；生产失败时不得自动切换成演示并宣称保存成功。迁移设计仍待审阅，详见 [Vue + Spring Boot 迁移设计](../docs/superpowers/specs/2026-10-08-vue-spring-migration-design.md)。
-
-## 目录与检查范围
-
-```text
-src/App.vue             导航与 hash 路由
-src/views/              首页、章节/经历集合、编辑、阅读、时间轴等页面
-src/components/         共享图标与经历列表
-src/composables/        感悟编辑草稿、取消与重复提交状态
-src/domain/timeline.ts  日期精度、排序和时间轴分组
-src/services/archive.ts 类型与纯内存示例服务
-src/style.css           共享页面样式
-public/                 本地 favicon、首页样式与装饰封面
-tests/                  Node 内置测试器运行的 TypeScript 单元测试
-```
-
-CI 使用锁定依赖执行单元测试、Vue 类型检查和 Vite 构建，不更改 Java 构建。单元测试覆盖示例隔离、输入校验、临时写入/重置、日期精度与合法性、排序、感悟归属、新增内容进入时间轴，以及感悟草稿隔离、取消、重复提交和错误恢复。类型检查的范围见 `tsconfig.json`；它覆盖应用与构建配置，测试由 Node 直接执行。
-
-原演示环境的浏览器冒烟脚本依赖环境专用的 Chromium/Playwright 路径，没有并入这个依赖自洽的子项目。这里的自动检查不包含浏览器端到端、手机真机或无障碍辅助技术验收，也不声称完成生产 API 验收。
-
-手动浏览器回归建议：桌面和窄屏打开首页、时间轴、章节、阅读与编辑页面；验证搜索无结果、时间轴节点追加感悟后与经历详情一致、取消/切换节点不会混淆草稿、年份切换和重置；确认刷新丢弃临时编辑、示例标签持续可见且没有意外横向溢出。上线前还需对生产适配器单独验证登录过期、重复提交、照片、导出与重启后数据保留。
-
-## 素材与依赖
-
-`public/sky-cover.jpg` 是 AI 生成的天空与海面装饰图，不是真实私人照片，不代表用户人生经历。沿用项目 [MIT 许可证](../LICENSE)。Vue、Vite、vue-tsc 等依赖保留各自许可证，TypeScript 使用 Apache-2.0；完整锁定版本见 `package-lock.json`。没有远程字体、统计脚本或外部 AI API 调用。
+装饰天空封面为 AI 生成图片，不是用户私人照片，不代表用户经历。无远程字体、统计脚本或外部 AI 调用；依赖及素材保留原有许可说明。

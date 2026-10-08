@@ -1,7 +1,7 @@
 # 简章：Vue + Spring Boot 迁移设计
 
 日期：2026-10-08  
-状态：待用户审阅。本文只提出设计，不代表生产 API、认证配置或数据迁移已经实施。
+状态：设计保留；用户后续授权继续未完成开发，已进入生产集成实施。本文记录原设计，实际结果与限制见 ../../vue-integration-verification.md。
 
 ## 1. 目标与范围
 
@@ -95,4 +95,4 @@ API 使用独立 JSON 错误处理，避免向 Vue 返回 HTML 登录页：400 �
 
 现有模型与规则以 `Models.java`、`Forms.java`、`ArchiveService.java` 和 `SecurityConfiguration.java` 为准。认证与 token 更新参考 [Spring Security CSRF 文档](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html)；同源开发代理参考 [Vite server.proxy](https://vite.dev/config/server-options.html#server-proxy)。
 
-本次仅新增这份设计说明，没有修改代码、安全设置、数据库或运行中的预览。等待用户审阅后再推进生产集成计划。
+本设计创建时仅新增说明。后续授权后的实现计划见 ../plans/2026-10-08-vue-spring-integration.md，验收以生产集成验证记录为准；公开示例预览不连接私人服务。

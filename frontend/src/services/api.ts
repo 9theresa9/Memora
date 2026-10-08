@@ -1,0 +1,321 @@
+/** Same-origin production transport. No demo state or browser persistence belongs here. */
+export type DatePrecision = 'DAY' | 'MONTH' | 'YEAR' | 'UNKNOWN';
+export type Category = 'WORK' | 'GROWTH' | 'TRAVEL' | 'RELATIONSHIPS' | 'DAILY' | 'MILESTONE';
+
+export interface Stage {
+  id: string;
+  title: string;
+  summary: string;
+  startYear: number | null;
+  endYear: number | null;
+  ongoing: boolean;
+  version: number;
+  experienceCount: number;
+  reflectionCount: number;
+}
+export interface Entry {
+  id: string;
+  stageId: string | null;
+  stageTitle: string | null;
+  title: string;
+  body: string;
+  feelings: string;
+  occurredOn: string | null;
+  precision: DatePrecision;
+  category: Category;
+  mood: string;
+  place: string;
+  tags: string;
+  highlight: boolean;
+  version: number;
+  deleted: boolean;
+  dateLabel: string;
+  categoryLabel: string;
+}
+export interface Reflection { id: string; body: string; createdAt: string }
+export interface ReflectionPreview { body: string; createdAt: string; targetTitle: string; targetPath: string }
+export interface Photo { id: string }
+export interface Count { label: string; count: number }
+export interface EntryDetail { entry: Entry; photos: Photo[]; reflections: Reflection[] }
+export interface StageDetail { stage: Stage; entries: Entry[]; reflections: Reflection[] }
+export interface EntryPage { items: EntryDetail[]; page: number; hasNext: boolean }
+export interface Home { stages: Stage[]; recentEntries: Entry[]; latestReflection: ReflectionPreview | null }
+export interface Review {
+  year: number;
+  years: number[];
+  total: number;
+  highlights: number;
+  stageCount: number;
+  categoryCounts: Count[];
+  entries: Entry[];
+}
+export interface Session { username: string }
+export interface CsrfToken { token: string; headerName: string }
+export interface EntryFilters {
+  q?: string;
+  year?: number;
+  category?: Category | '';
+  stageId?: string;
+  highlight?: boolean;
+  trash?: boolean;
+  page?: number;
+}
+export interface StageForm {
+  title: string;
+  summary: string;
+  startYear: number | null;
+  endYear: number | null;
+  ongoing: boolean;
+  version: number;
+  submissionKey: string;
+}
+export interface EntryForm {
+  stageId: string;
+  title: string;
+  body: string;
+  feelings: string;
+  occurredOn: string | null;
+  precision: DatePrecision;
+  category: Category;
+  mood: string;
+  place: string;
+  tags: string;
+  highlight: boolean;
+  version: number;
+  submissionKey: string;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly fields: Record<string, string>;
+  readonly code?: string;
+
+  constructor(status: number, message: string, fields: Record<string, string> = {}, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.fields = fields;
+    this.code = code;
+  }
+}
+
+const NETWORK_MESSAGE = '网络连接未完成。请保留当前内容，检查连接后重试。';
+const RESPONSE_MESSAGE = '服务器返回了无法读取的响应，请稍后重试。';
+const STATUS_MESSAGES: Record<number, string> = {
+  400: '请检查填写的内容后重试。',
+  401: '登录已过期，请重新登录。当前未保存的内容仍保留在此页面。',
+  403: '安全验证已过期或无权执行此操作，请重试。',
+  404: '找不到这条记录。',
+  409: '这条记录已被更新，请先查看最新内容，避免覆盖其他修改。',
+  413: '上传内容太大，请减少照片数量或大小后重试。',
+  429: '请求过于频繁，请稍后重试。',
+};
+const pathId = (id: string) => encodeURIComponent(id);
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isJson = (response: Response) => /^application\/(?:[\w.-]+\+)?json(?:\s*;|$)/i.test(response.headers.get('Content-Type') ?? '');
+
+export class ApiClient {
+  private readonly fetcher: typeof fetch;
+  private csrfValue: CsrfToken | undefined;
+  private csrfPending: Promise<CsrfToken> | undefined;
+  private confirmedUsername: string | undefined;
+  private accountEpoch = 0;
+  private csrfEpoch = 0;
+  private accountNeedsConfirmation = false;
+
+  constructor(fetcher: typeof fetch = globalThis.fetch.bind(globalThis)) {
+    this.fetcher = fetcher;
+  }
+
+  /** Explicit refresh; simultaneous token requests share one read. */
+  async csrf(): Promise<CsrfToken> {
+    if (this.csrfPending) return this.csrfPending;
+    this.csrfValue = undefined;
+    const epoch = this.csrfEpoch;
+    const pending = this.readJson<unknown>('/api/csrf').then(value => {
+      if (epoch !== this.csrfEpoch) {
+        const status = this.accountNeedsConfirmation ? 401 : 403;
+        throw new ApiError(status, STATUS_MESSAGES[status], {}, this.accountNeedsConfirmation ? 'SESSION_CHANGED' : undefined);
+      }
+      if (!isRecord(value) || typeof value.token !== 'string' || !value.token ||
+          typeof value.headerName !== 'string' || !/^[!#$%&'*+.^_`|~\da-z-]+$/i.test(value.headerName)) {
+        throw new ApiError(502, RESPONSE_MESSAGE);
+      }
+      this.csrfValue = { token: value.token, headerName: value.headerName };
+      return this.csrfValue;
+    });
+    this.csrfPending = pending;
+    try { return await pending; }
+    finally { if (this.csrfPending === pending) this.csrfPending = undefined; }
+  }
+
+  async session(): Promise<Session> {
+    const epoch = this.accountEpoch;
+    const session = await this.readJson<Session>('/api/session');
+    if (epoch !== this.accountEpoch) throw new ApiError(401, STATUS_MESSAGES[401], {}, this.accountNeedsConfirmation ? 'SESSION_CHANGED' : undefined);
+    this.confirmSession(session);
+    return session;
+  }
+
+  private confirmSession(session: Session): void {
+    if (!isRecord(session) || typeof session.username !== 'string' || !session.username) throw new ApiError(502, RESPONSE_MESSAGE);
+    this.confirmedUsername = session.username;
+    this.accountNeedsConfirmation = false;
+  }
+
+  private invalidateCsrf(): void {
+    this.csrfEpoch++;
+    this.csrfValue = undefined;
+    this.csrfPending = undefined;
+  }
+
+  private invalidateAccount(changed = false): void {
+    this.accountEpoch++;
+    this.confirmedUsername = undefined;
+    this.accountNeedsConfirmation ||= changed;
+    this.invalidateCsrf();
+  }
+
+  async login(username: string, password: string): Promise<Session> {
+    this.invalidateAccount();
+    await this.csrf();
+    const session = await this.readJson<Session>('/login', {
+      method: 'POST',
+      headers: await this.writeHeaders('application/x-www-form-urlencoded;charset=UTF-8', false),
+      body: new URLSearchParams({ username, password }),
+    });
+    this.confirmSession(session);
+    await this.refreshAfterAuthentication();
+    return session;
+  }
+
+  async logout(): Promise<void> {
+    await this.response('/logout', { method: 'POST', headers: await this.writeHeaders() });
+    this.invalidateAccount();
+    await this.refreshAfterAuthentication();
+  }
+
+  home(): Promise<Home> { return this.readJson('/api/home'); }
+  stages(): Promise<Stage[]> { return this.readJson('/api/stages'); }
+  stage(id: string): Promise<StageDetail> { return this.readJson(`/api/stages/${pathId(id)}`); }
+  entries(filters: EntryFilters = {}): Promise<EntryPage> {
+    const query = new URLSearchParams();
+    // List known fields only: never accept an owner, arbitrary path, or fetch option.
+    for (const key of ['q', 'year', 'category', 'stageId', 'highlight', 'trash', 'page'] as const) {
+      const value = filters[key];
+      if (value !== undefined && value !== null) query.set(key, String(value));
+    }
+    return this.readJson(`/api/entries${query.size ? `?${query}` : ''}`);
+  }
+  entry(id: string, trash = false): Promise<EntryDetail> {
+    return this.readJson(`/api/entries/${pathId(id)}?trash=${trash}`);
+  }
+  review(year?: number): Promise<Review> {
+    return this.readJson(`/api/review${year === undefined ? '' : `?${new URLSearchParams({ year: String(year) })}`}`);
+  }
+
+  saveStage(form: StageForm, id?: string): Promise<StageDetail> {
+    return this.postJson(`/api/stages${id === undefined ? '' : `/${pathId(id)}`}`, form);
+  }
+
+  async saveEntry(form: EntryForm, id?: string, files: readonly File[] = []): Promise<EntryDetail> {
+    const body = new FormData();
+    // Preserve precision with its canonical date; UNKNOWN remains an empty nullable date.
+    for (const key of ['stageId', 'title', 'body', 'feelings', 'occurredOn', 'precision', 'category', 'mood', 'place', 'tags', 'highlight', 'version', 'submissionKey'] as const) {
+      body.append(key, form[key] === null ? '' : String(form[key]));
+    }
+    for (const file of files) body.append('files', file, file.name);
+    return this.readJson(`/api/entries${id === undefined ? '' : `/${pathId(id)}`}`, {
+      method: 'POST', headers: await this.writeHeaders(), body,
+    });
+  }
+
+  reflectStage(id: string, body: string, submissionKey: string): Promise<StageDetail> {
+    return this.postJson(`/api/stages/${pathId(id)}/reflections`, { body, submissionKey });
+  }
+  reflectEntry(id: string, body: string, submissionKey: string): Promise<EntryDetail> {
+    return this.postJson(`/api/entries/${pathId(id)}/reflections`, { body, submissionKey });
+  }
+  trash(id: string, version: number): Promise<void> { return this.postEmpty(`/api/entries/${pathId(id)}/trash`, { version }); }
+  restore(id: string, version: number): Promise<void> { return this.postEmpty(`/api/entries/${pathId(id)}/restore`, { version }); }
+  removePhoto(entryId: string, photoId: string, version: number): Promise<void> {
+    return this.postEmpty(`/api/entries/${pathId(entryId)}/photos/${pathId(photoId)}/remove`, { version });
+  }
+
+  async export(): Promise<Blob> {
+    const headers = await this.writeHeaders();
+    headers.set('Accept', 'application/zip, application/json');
+    const response = await this.response('/api/export', { method: 'POST', headers });
+    if (!/^application\/(?:zip|x-zip-compressed)(?:\s*;|$)/i.test(response.headers.get('Content-Type') ?? '')) {
+      throw new ApiError(502, RESPONSE_MESSAGE);
+    }
+    try { return await response.blob(); }
+    catch { throw new ApiError(0, NETWORK_MESSAGE); }
+  }
+
+  private async refreshAfterAuthentication(): Promise<void> {
+    this.csrfValue = undefined;
+    // The authentication action has already succeeded. A token-read failure must
+    // not leave logged-out private content visible or misreport successful login.
+    try { await this.csrf(); }
+    catch { this.csrfValue = undefined; }
+  }
+
+  private async writeHeaders(contentType?: string, accountRequired = true): Promise<Headers> {
+    // Capture identity before any CSRF await; later session reads cannot retarget
+    // a payload that was started for the previously confirmed account.
+    let expectedAccount = this.confirmedUsername;
+    if (accountRequired && !expectedAccount) {
+      if (this.accountNeedsConfirmation) throw new ApiError(401, STATUS_MESSAGES[401], {}, 'SESSION_CHANGED');
+      expectedAccount = (await this.session()).username;
+    }
+    const csrf = this.csrfValue ?? await this.csrf();
+    const headers = new Headers({ [csrf.headerName]: csrf.token });
+    if (accountRequired) headers.set('X-Archive-Account', expectedAccount!);
+    if (contentType) headers.set('Content-Type', contentType);
+    return headers;
+  }
+
+  private async postJson<T>(path: string, value: unknown): Promise<T> {
+    return this.readJson<T>(path, {
+      method: 'POST', headers: await this.writeHeaders('application/json'), body: JSON.stringify(value),
+    });
+  }
+  private async postEmpty(path: string, value: unknown): Promise<void> {
+    await this.response(path, {
+      method: 'POST', headers: await this.writeHeaders('application/json'), body: JSON.stringify(value),
+    });
+  }
+  private async readJson<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const response = await this.response(path, options);
+    if (!isJson(response)) throw new ApiError(502, RESPONSE_MESSAGE);
+    try { return await response.json() as T; }
+    catch (error) { throw new ApiError(error instanceof SyntaxError ? 502 : 0, error instanceof SyntaxError ? RESPONSE_MESSAGE : NETWORK_MESSAGE); }
+  }
+  private async response(path: string, options: RequestInit): Promise<Response> {
+    const headers = new Headers(options.headers);
+    if (!headers.has('Accept')) headers.set('Accept', 'application/json');
+    let response: Response;
+    try {
+      response = await this.fetcher(path, { ...options, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
+    } catch { throw new ApiError(0, NETWORK_MESSAGE); }
+    if (!response.ok) {
+      if (response.status === 403) this.invalidateCsrf();
+      let value: unknown;
+      if (isJson(response)) {
+        try { value = await response.json(); }
+        catch { /* Keep the HTTP status without leaking an HTML/error body. */ }
+      }
+      const message = isRecord(value) && typeof value.message === 'string' && value.message.trim()
+        ? value.message : STATUS_MESSAGES[response.status] ?? '请求暂时未能完成，请稍后重试。';
+      const fields = isRecord(value) && isRecord(value.fields)
+        ? Object.fromEntries(Object.entries(value.fields).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : {};
+      const code = isRecord(value) && typeof value.code === 'string' ? value.code : undefined;
+      if (response.status === 401 || code === 'SESSION_CHANGED') this.invalidateAccount(code === 'SESSION_CHANGED');
+      throw new ApiError(response.status, message, fields, code);
+    }
+    return response;
+  }
+}
+
+export const api = new ApiClient();

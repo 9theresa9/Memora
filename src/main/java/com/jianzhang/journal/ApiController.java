@@ -1,0 +1,131 @@
+package com.jianzhang.journal;
+
+import static com.jianzhang.journal.Models.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.security.Principal;
+import java.time.LocalDate;
+import java.util.*;
+import org.springframework.http.*;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+
+@RestController
+@RequestMapping("/api")
+public class ApiController {
+    private final ArchiveService archive;
+    private final ExportService exports;
+    public ApiController(ArchiveService archive, ExportService exports) { this.archive = archive; this.exports = exports; }
+
+    public record EntryDetail(Entry entry, List<Photo> photos, List<Reflection> reflections) {}
+    public record StageDetail(Stage stage, List<Entry> entries, List<Reflection> reflections) {}
+    public record Page(List<EntryDetail> items, int page, boolean hasNext) {}
+    public record Home(List<Stage> stages, List<Entry> recentEntries, ReflectionPreview latestReflection) {}
+    public record Review(int year, List<Integer> years, long total, long highlights, long stageCount,
+                         List<Count> categoryCounts, List<Entry> entries) {}
+    public record ReflectionRequest(@NotBlank @Size(max=50000) String body, @NotBlank @Size(max=36) String submissionKey) {}
+    public record VersionRequest(@NotNull @Min(0) Long version) {}
+
+    @GetMapping("/csrf") Map<String,String> csrf(CsrfToken token) {
+        return Map.of("token", token.getToken(), "headerName", token.getHeaderName());
+    }
+    @GetMapping("/session") Map<String,String> session(Principal principal) { return Map.of("username", principal.getName()); }
+
+    @GetMapping("/home") Home home(Principal principal) {
+        String owner = principal.getName();
+        return new Home(archive.stages(owner), archive.entries(owner, null, null, null, null, false, false, 0).stream().limit(3).toList(),
+            archive.latestReflection(owner).orElse(null));
+    }
+    @GetMapping("/stages") List<Stage> stages(Principal principal) { return archive.stages(principal.getName()); }
+    @GetMapping("/stages/{id}") StageDetail stage(@PathVariable String id, Principal principal) { return stageDetail(principal.getName(), id); }
+
+    @GetMapping("/entries") Page entries(Principal principal, @RequestParam(defaultValue="") String q,
+        @RequestParam(required=false) Integer year, @RequestParam(defaultValue="") String category,
+        @RequestParam(defaultValue="") String stageId, @RequestParam(defaultValue="false") boolean highlight,
+        @RequestParam(defaultValue="false") boolean trash, @RequestParam(defaultValue="0") int page) {
+        String owner = principal.getName();
+        int boundedPage = Math.max(0, Math.min(page, 100000));
+        List<Entry> rows = archive.entries(owner, q, year, category, stageId, highlight, trash, boundedPage);
+        return new Page(rows.stream().limit(20).map(entry -> entryDetail(owner, entry)).toList(), boundedPage, rows.size() > 20);
+    }
+    @GetMapping("/entries/{id}") EntryDetail entry(@PathVariable String id, @RequestParam(defaultValue="false") boolean trash,
+        Principal principal) {
+        return entryDetail(principal.getName(), archive.entry(principal.getName(), id, trash));
+    }
+
+    @PostMapping(value={"/stages", "/stages/{id}"}, consumes=MediaType.APPLICATION_JSON_VALUE)
+    StageDetail saveStage(@PathVariable(required=false) String id, @Valid @RequestBody ApiSupport.StageRequest form,
+        Principal principal) {
+        form.validateIntent(id);
+        String owner = principal.getName();
+        return stageDetail(owner, archive.saveStage(owner, id, form));
+    }
+
+    @PostMapping(value={"/entries", "/entries/{id}"}, consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    EntryDetail saveEntry(@PathVariable(required=false) String id, @Valid @ModelAttribute ApiSupport.EntryRequest form,
+        BindingResult errors, @RequestParam(required=false) List<MultipartFile> files, Principal principal) {
+        ApiSupport.validate(errors);
+        form.validateIntent(id);
+        String owner = principal.getName();
+        String saved = archive.saveEntry(owner, id, form, files);
+        return entryDetail(owner, archive.entry(owner, saved, false));
+    }
+
+    @PostMapping(value="/stages/{id}/reflections", consumes=MediaType.APPLICATION_JSON_VALUE)
+    StageDetail reflectStage(@PathVariable String id, @Valid @RequestBody ReflectionRequest form, Principal principal) {
+        String owner = principal.getName();
+        archive.reflect(owner, id, null, form.body(), form.submissionKey());
+        return stageDetail(owner, id);
+    }
+    @PostMapping(value="/entries/{id}/reflections", consumes=MediaType.APPLICATION_JSON_VALUE)
+    EntryDetail reflectEntry(@PathVariable String id, @Valid @RequestBody ReflectionRequest form, Principal principal) {
+        String owner = principal.getName();
+        archive.reflect(owner, null, id, form.body(), form.submissionKey());
+        return entryDetail(owner, archive.entry(owner, id, false));
+    }
+
+    @PostMapping(value="/entries/{id}/trash", consumes=MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void trash(@PathVariable String id, @Valid @RequestBody VersionRequest form, Principal principal) {
+        archive.changeTrash(principal.getName(), id, form.version(), true);
+    }
+    @PostMapping(value="/entries/{id}/restore", consumes=MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void restore(@PathVariable String id, @Valid @RequestBody VersionRequest form, Principal principal) {
+        archive.changeTrash(principal.getName(), id, form.version(), false);
+    }
+    @PostMapping(value="/entries/{id}/photos/{photoId}/remove", consumes=MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void removePhoto(@PathVariable String id, @PathVariable String photoId, @Valid @RequestBody VersionRequest form,
+        Principal principal) {
+        archive.removePhoto(principal.getName(), id, photoId, form.version());
+    }
+
+    @GetMapping("/review") Review review(@RequestParam(required=false) Integer year, Principal principal) {
+        int selected = year == null ? LocalDate.now().getYear() : year;
+        if (selected < 1 || selected > 9999) throw new ArchiveProblem(400, "请选择有效年份。");
+        String owner = principal.getName();
+        List<Integer> years = new ArrayList<>(archive.years(owner));
+        if (!years.contains(selected)) years.add(selected);
+        years.sort(Comparator.reverseOrder());
+        return new Review(selected, years, archive.yearCount(owner, selected, false), archive.yearCount(owner, selected, true),
+            archive.yearStages(owner, selected), archive.categoryCounts(owner, selected),
+            archive.entries(owner, null, selected, null, null, true, false, 0).stream().limit(20).toList());
+    }
+    @PostMapping("/export") ResponseEntity<StreamingResponseBody> export(Principal principal) {
+        String owner = principal.getName();
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/zip"))
+            .header("Content-Disposition", "attachment; filename=jianzhang-archive.zip")
+            .header("Cache-Control", "no-store").body(output -> exports.write(owner, output));
+    }
+
+    private StageDetail stageDetail(String owner, String id) {
+        return new StageDetail(archive.stage(owner, id), archive.stageEntries(owner, id), archive.reflections(owner, id, null));
+    }
+    private EntryDetail entryDetail(String owner, Entry entry) {
+        return new EntryDetail(entry, archive.photos(owner, entry.id()), archive.reflections(owner, null, entry.id()));
+    }
+}
