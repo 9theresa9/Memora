@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head(${heading})}">
+</head>
+<body>
+<a href="#main" class="skip-link">跳到主要内容</a>
+<div class="app-shell">
+<aside th:replace="~{fragments :: sidebar('entries')}">
+</aside>
+<main id="main" class="main-content form-page">
+<div class="page-topline">
+<a th:href="@{/entries}" class="back-link">
+<svg th:replace="~{fragments :: icon('back')}">
+</svg>回到经历与感悟</a>
+<span>MAKE ROOM FOR A MEMORY</span>
+</div>
+<header class="page-heading">
+<span class="eyebrow">不用写得漂亮，写得真实就好。</span>
+<h1 th:text="${heading}">记一段经历</h1>
+<p>把发生的事和当时的感受分别留下。未来回看，也能听见那时的自己。</p>
+</header>
+<div th:replace="~{fragments :: notices}">
+</div>
+<form class="editor-form" method="post" enctype="multipart/form-data" th:action="${action}" th:object="${form}" data-dirty-form th:attr="data-unsaved=${error != null}">
+<input type="hidden" th:field="*{version}">
+<input type="hidden" th:field="*{submissionKey}">
+<section class="form-section">
+<div class="form-section-label">
+<span>01</span>
+<h2>发生了什么</h2>
+<p>先把经历留下。</p>
+</div>
+<div class="form-section-fields">
+<div class="field">
+<label for="title">经历标题 <span class="required-text">必填</span>
+</label>
+<input class="title-input" id="title" th:field="*{title}" required maxlength="120" placeholder="为这段经历写一个标题" autocomplete="off">
+</div>
+<div class="field">
+<label for="body">经历正文 <span class="required-text">必填</span>
+</label>
+<textarea class="writing-area" id="body" th:field="*{body}" maxlength="100000" rows="10" required placeholder="从一个场景、一件小事，或一句难忘的话开始……">
+</textarea>
+</div>
+<div class="field">
+<label for="feelings">当时的感受 <span class="optional-text">可选</span>
+</label>
+<textarea id="feelings" th:field="*{feelings}" maxlength="30000" rows="5" placeholder="那时候，你在想什么、感受到了什么？" aria-describedby="feelings-help">
+</textarea>
+<p class="field-hint" id="feelings-help">这是当时的你。之后有了新的理解，可以在详情页另添一则「后来的感悟」。</p>
+</div>
+</div>
+</section>
+<section class="form-section">
+<div class="form-section-label">
+<span>02</span>
+<h2>放回人生里</h2>
+<p>找到它的位置。</p>
+</div>
+<div class="form-section-fields">
+<div class="field-row">
+<div class="field">
+<label for="stageId">所属阶段 <span class="optional-text">可选</span>
+</label>
+<select id="stageId" th:field="*{stageId}">
+<option value="">暂不归入阶段</option>
+<option th:each="s : ${stages}" th:value="${s.id}" th:text="${s.title}">
+</option>
+</select>
+</div>
+<div class="field">
+<label for="category">经历类别</label>
+<select id="category" th:field="*{category}">
+<option th:each="option : ${categories}" th:value="${option.value}" th:text="${option.label}">
+</option>
+</select>
+</div>
+</div>
+<p class="field-hint" th:if="${#lists.isEmpty(stages)}">还没有人生阶段也没关系。先留下经历，以后再整理归属。</p>
+<div class="field-row">
+<div class="field">
+<label for="occurredOn">发生日期
+</label>
+<input id="occurredOn" type="date" min="0001-01-01" max="9999-12-31" th:field="*{occurredOn}" aria-describedby="date-help">
+</div>
+<div class="field">
+<label for="precision">日期准确程度</label>
+<select id="precision" th:field="*{precision}" aria-describedby="date-help">
+<option th:each="option : ${precisions}" th:value="${option.value}" th:text="${option.label}">
+</option>
+</select>
+</div>
+</div>
+<p id="date-help" class="field-hint">只记得月份或年份时，日期可选其中任意一天，展示时会隐藏未知的部分。完全记不清时，选择「时间记不清了」。</p>
+</div>
+</section>
+<section class="form-section">
+<div class="form-section-label">
+<span>03</span>
+<h2>再留一些细节</h2>
+<p>这些都可以留空。</p>
+</div>
+<div class="form-section-fields">
+<div class="field-row">
+<div class="field">
+<label for="mood">心情</label>
+<input id="mood" th:field="*{mood}" maxlength="60" placeholder="用一个词，说说当时的心情">
+</div>
+<div class="field">
+<label for="place">地点</label>
+<input id="place" th:field="*{place}" maxlength="160" placeholder="这件事发生在哪里">
+</div>
+</div>
+<div class="field">
+<label for="tags">标签</label>
+<input id="tags" th:field="*{tags}" maxlength="300" placeholder="用逗号分隔，方便以后找回来">
+</div>
+<label class="highlight-option">
+<input type="checkbox" th:field="*{highlight}">
+<span class="highlight-icon">
+<svg th:replace="~{fragments :: icon('spark')}">
+</svg>
+</span>
+<span>
+<strong>把这一刻珍藏起来</strong>
+<small>在筛选和年度回望里，更容易找到它。</small>
+</span>
+</label>
+<div class="field photo-field">
+<label for="files">留下几张照片 <span class="optional-text">可选</span>
+</label>
+<div class="upload-area">
+<svg th:replace="~{fragments :: icon('photo')}">
+</svg>
+<p>让画面，也成为记忆的一部分。</p>
+<input id="files" name="files" type="file" accept="image/jpeg,image/png" multiple aria-describedby="photo-help photo-selection" th:attr="data-existing-count=${#lists.size(photos)}">
+<span id="photo-selection" class="field-hint" aria-live="polite">
+</span>
+</div>
+<p class="field-hint" id="photo-help">JPEG / PNG，每张不超过 8 MiB，每段经历最多 6 张。保存时会移除照片的定位等元数据。若提交失败，需重新选择照片。</p>
+<div th:if="${!#lists.isEmpty(photos)}" class="existing-photos">
+<p class="field-hint" th:text="${'已保存 ' + #lists.size(photos) + ' 张照片，可在经历详情页移除。'}">
+</p>
+<div class="photo-thumbnails">
+<img th:each="photo, stat : ${photos}" th:src="@{/media/{id}(id=${photo.id})}" th:alt="${'已保存的照片 ' + stat.count}" loading="lazy">
+</div>
+</div>
+</div>
+</div>
+</section>
+<div class="editor-actions">
+<a class="button button-plain" th:href="@{/entries}">取消</a>
+<button class="button button-primary" type="submit">保存这段经历<svg th:replace="~{fragments :: icon('arrow')}">
+</svg>
+</button>
+</div>
+<p class="save-note">点击保存后才会写入档案，未保存的文字不会自动留存。</p>
+</form>
+<footer th:replace="~{fragments :: footer}">
+</footer>
+</main>
+</div>
+</body>
+</html>

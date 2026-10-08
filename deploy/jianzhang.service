@@ -1,0 +1,25 @@
+[Unit]
+Description=Jianzhang private life archive
+After=network.target
+
+[Service]
+Type=simple
+User=jianzhang
+Group=jianzhang
+WorkingDirectory=/opt/jianzhang
+Environment=JOURNAL_DATA_DIR=/var/lib/jianzhang
+Environment=JOURNAL_BIND=127.0.0.1
+Environment=JOURNAL_SECURE=true
+Environment=PORT=8080
+ExecStart=/usr/bin/java -Xms64m -Xmx512m -XX:+ExitOnOutOfMemoryError -jar /opt/jianzhang/app.jar
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/jianzhang
+
+[Install]
+WantedBy=multi-user.target

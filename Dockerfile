@@ -1,14 +1,16 @@
-FROM python:3.12-slim
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+FROM maven:3.9.16-eclipse-temurin-21 AS build
+WORKDIR /build
+COPY pom.xml ./
+RUN mvn -B -ntp dependency:go-offline
+COPY src ./src
+RUN mvn -B -ntp verify
+
+FROM eclipse-temurin:21-jre-jammy
+RUN groupadd --gid 10001 journal && useradd --uid 10001 --gid journal --no-create-home journal && mkdir /data /app && chown journal:journal /data /app
 WORKDIR /app
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt \
-    && groupadd --gid 10001 journal \
-    && useradd --uid 10001 --gid journal --no-create-home journal \
-    && mkdir -p /data /app/staticfiles \
-    && chown -R journal:journal /data /app
-COPY --chown=journal:journal . .
-USER 10001:10001
-ENV DJANGO_DATA_DIR=/data
-EXPOSE 8000
-CMD ["sh", "./entrypoint.sh"]
+COPY --from=build /build/target/personal-journal-2.0.0.jar /app/app.jar
+USER journal
+ENV JOURNAL_DATA_DIR=/data JOURNAL_BIND=0.0.0.0 PORT=8080 JOURNAL_SECURE=true JAVA_TOOL_OPTIONS="-Xms64m -Xmx512m -XX:+ExitOnOutOfMemoryError"
+VOLUME ["/data"]
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

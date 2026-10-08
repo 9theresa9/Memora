@@ -1,158 +1,156 @@
-# 简章 · 私人日记
+# 简章 · 我的人生档案
 
-把日子，慢慢写下来。一个中文、手机优先、自托管的私人日记本，使用 Django、SQLite 和服务端模板，不需要付费 API、Node 构建、Redis 或第三方字体。
+一个真正的 Java 网站，围绕「人生阶段 → 经历 → 当时的感受 → 后来的感悟」展开。纸张与深蓝的安静界面，适配手机与电脑。它不是某段关系的专用日记，也不会替你编写人生。
 
-## 已有功能
+本仓库是 Java 21 / Spring Boot 版本。运行不需要 Python、Node、Redis、邮件服务或外部 AI API。源码和可运行 JAR 不等于已经上线；仓库没有预置真实账号、日记、照片或可访问的公网地址。
 
-- 登录后创建、阅读、修改日记；日期、标题、自定义心情、照片
-- 按日期排列，全文关键词、月份、心情筛选与分页
-- 回收站与恢复，不自动清理，不提供永久删除按钮
-- 每篇最多 6 张照片，每张最大 8 MiB、2400 万像素；JPEG / PNG / WebP
-- 图片验证实际内容，校正方向、删除 EXIF 等元数据，重新编码为 JPEG。透明区域变白，原图不会保留；不支持 HEIC、动图
-- 账号隔离，图片经登录和归属检查后提供，无公开媒体目录
-- 保存成功反馈、离开页面前的未保存提示、重复提交去重、多窗口编辑冲突保护
-- ZIP 内容导出（Markdown、JSON、照片，包含回收站）及整站备份命令
-- 无公开注册、默认账号、广告、追踪、连续打卡或情绪评分
+## 能做什么
 
-当前版本支持追加照片，不支持删除单张照片；可把整篇日记移到回收站。浏览器不自动保存草稿，关闭浏览器、系统终止或网络故障可能丢失未保存文字。导出文件可阅读，但没有内容导入界面。
+- 自己命名人生阶段，可记录大致起止年份，或标记仍在继续
+- 每个阶段写经历，也可先记下尚未归入阶段的日常
+- 分开保存事件正文与当时的感受；阶段或经历均能追加带日期的新感悟，旧感悟保留
+- 工作、成长、旅行、人与关系、日常、重要转折六种经历类别；可补充地点、心情、标签与珍藏标记
+- 日期可精确到日、月、年，也可以完全不确定；旧回忆无需编造具体日期
+- 搜索正文、感受、标题、标签和地点；按年份、类别、阶段、珍藏筛选，完整列表每页 20 条
+- 每段经历最多 6 张 JPEG/PNG 照片，每张 8 MiB、2000 万像素以内。自动应用拍摄方向（含镜像），重新编码并去掉定位等元数据
+- 经历回收站与恢复；年度回望仅展示中性数量，不推断情绪或心理状态
+- 私人 ZIP 内容导出；本地完整数据库备份和恢复
 
-## 本机运行（Python 3.12）
+阶段详情展示最早的 20 段经历，有完整列表入口，超过时会明确提示。人生阶段目前可编辑但不能删除/归档；已保存的感悟目前只能追加，不能编辑/删除。照片移除会直接删除该照片，移除前界面会确认。经历放入回收站会连同照片、感悟一起保留，恢复经历后可再查看。
 
-以下命令只绑定本机，不应把开发服务器暴露到公网。
+## 技术与隐私边界
 
-```sh
-python3.12 -m venv .venv
-. .venv/bin/activate
-pip install -r requirements.txt
-export DJANGO_DEBUG=1
-export DJANGO_DATA_DIR="$HOME/.local/share/jianzhang"
-umask 077
-mkdir -p "$DJANGO_DATA_DIR"
-python manage.py migrate
-python manage.py createsuperuser
-python manage.py runserver 127.0.0.1:8000
-```
+Java 21、Spring Boot 4.1.1、Spring MVC、Thymeleaf、Spring Security、JDBC、Flyway 和 H2 文件数据库。照片保存在数据库中，避免文本与上传文件在备份时不一致。只运行一个实例，不要让两个进程或多个副本同时打开同一数据库，也不要把 H2 文件放到网络文件系统。
 
-访问 http://127.0.0.1:8000 。通过交互式 `createsuperuser` 自己设置用户名和密码，不存在预置密码。密码至少 12 位并经过 Django 校验。应用不开放 Django 管理站点；superuser 只用于方便首次交互式创建账号，访问日记仍按当前用户隔离。
+没有公开注册、默认密码、第三方统计、远程字体、社交分享或公开媒体目录。正文按纯文本转义。每条记录、感悟、照片和导出均按登录账号校验归属；修改需要 POST 和 CSRF。密码使用 BCrypt；登录按账号与来源地址限速（8 次 / 15 分钟，成功登录清除相关计数；计数在进程内，重启会清空）。默认安全 Cookie、HttpOnly、SameSite=Lax、30 分钟会话、CSP，以及私人页面和照片 no-store。
 
-本机开发时 `DJANGO_DEBUG=1` 使用明确的开发密钥，仅适用于可信本机。生产环境必须 `DJANGO_DEBUG=0` 并提供自己的强随机密钥。测试环境只创建隔离的合成账号，不要把测试设置用于部署。
+这不是端到端加密系统，数据库也未做应用层静态加密。拥有服务器文件权限的人可能读取内容；请使用可信主机、严格目录权限、HTTPS、受控备份和主机磁盘加密。没有把「需登录」宣传为绝对保密。服务、内容导出与备份均不自动发送到第三方。
 
-应用不自动加载 `.env`；非 Docker 部署请由服务管理器注入变量，或在可信 shell 中 `set -a; . ./.env; set +a`。不要把不可信文件当 shell 配置执行。
+## 最快运行：JAR
 
-## Docker Compose
-
-1. 复制 `.env.example` 为 `.env`，填写自己的域名、HTTPS 来源和随机 `DJANGO_SECRET_KEY`（至少 50 字符）。可在自己的终端使用 Python `secrets.token_urlsafe(64)` 生成；不要提交或发给别人。
-2. `docker compose up -d --build`
-3. `docker compose exec web python manage.py createsuperuser`，交互式创建自己的账号。
-4. 在可信 HTTPS 反向代理后访问。容器端口只发布到 `127.0.0.1:8000`。
-
-数据位于命名卷 `journal_data` 的 `/data`，镜像不包含日记、数据库或密钥。容器以 UID/GID 10001 非 root 运行。不要执行 `docker compose down -v`，它会删除数据卷。升级前做备份，再构建并启动；启动脚本自动迁移和收集静态文件。不要同时启动多个迁移实例。
-
-如只在本机试运行 Docker，可临时把 `.env` 里的 `DJANGO_DEBUG=1`、`DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1`、`DJANGO_CSRF_TRUSTED_ORIGINS=http://localhost:8000,http://127.0.0.1:8000`；保持端口仅绑定回环地址。公网必须恢复生产配置并启用 HTTPS。
-
-## 生产与隐私
-
-生产默认关闭 debug，缺少密钥、密钥过短或缺少明确主机名会拒绝启动。会启用 HTTPS 重定向、Secure/HttpOnly 会话 Cookie、CSRF、HSTS、禁止嵌入、安全内容策略、私密响应 no-store 和 django-axes 登录限速。每个用户名和每个 IP 分别累计失败，5 次后锁定 30 分钟；共享网络可能一起受到限速。必要时部署者可在核实后运行 `python manage.py axes_reset` 解锁。
-
-- `DJANGO_ALLOWED_HOSTS`：仅填写实际域名，逗号分隔，不支持 `*`
-- `DJANGO_CSRF_TRUSTED_ORIGINS`：实际 HTTPS 来源，例如 `https://diary.example.com`
-- `DJANGO_TIME_ZONE`：默认 `Asia/Shanghai`，可设置有效 IANA 时区
-- `DJANGO_TRUST_PROXY=1`：只在可信代理覆盖 `X-Forwarded-Proto`，并且外部用户无法绕过代理直连应用时使用。否则保留 `0`
-- 代理须设置请求体上限 52 MiB、合理超时、HTTPS 证书，并拒绝直接公开 `/data` 或照片目录
-- HSTS 会影响浏览器后续访问；只在可持续提供 HTTPS 的域名启用生产部署。默认不启用长期浏览器 preload 注册，相应可选提示 security.W021 已有意静默
-- 保护主机、数据目录和备份权限，使用磁盘加密并定期更新依赖。服务管理员能读取数据库和照片；本应用不是端到端加密，也不提供数据库静态加密
-- 默认没有外部资源或追踪服务。代理/应用访问日志仍可能含路径、搜索词与 IP，需按自己的隐私要求限制访问、保留期限和日志字段
-
-最小 Nginx 代理示意（证书路径按实际设置）：
-
-```nginx
-server {
-    listen 443 ssl;
-    server_name diary.example.com;
-    ssl_certificate /your/cert/fullchain.pem;
-    ssl_certificate_key /your/cert/privkey.pem;
-    client_max_body_size 52m;
-    location / {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_read_timeout 150s;
-    }
-}
-```
-
-同时将 HTTP 80 跳转到 HTTPS。该代理示意没有改变 Axes 的 IP 解析：默认使用直连 IP，在代理后可能把访问者视为同一个 IP。这对个人部署是保守限速；不要盲目信任客户端提供的转发头。用户名仍单独限速。
-
-非 Docker 生产启动，在设置环境并建立私有数据目录后：
+构建需要 JDK 21 和 Maven 3.9+；运行仅需要 Java 21。也可从此仓库 GitHub Actions 的 Java website verification 下载 personal-journal-java21 构建产物，里面是同名 JAR。
 
 ```sh
-python manage.py migrate
-python manage.py collectstatic --noinput
-python manage.py check --deploy --fail-level WARNING
-gunicorn config.wsgi:application --bind 127.0.0.1:8000 --workers 2 --timeout 120
+mvn -B -ntp verify
 ```
 
-忘记密码时，部署者在服务器交互运行 `python manage.py changepassword 用户名`。没有邮件重置或公开注册流程。
-
-## 内容导出与整站备份
-
-登录后使用「导出」下载当前账号的内容 ZIP，包含回收站、JSON 元信息和处理后的照片，不包含账号密码。它是可阅读的数据副本，不能直接作为整站恢复包。
-
-完整备份含所有账号（包括密码哈希）、全部记录、回收站及其照片；部署者应限制此命令的使用权限。备份和导出都未加密，不要传到公开仓库、公开链接或共享目录。
+产物：target/personal-journal-2.0.0.jar。先在自己的可信终端创建唯一账号，密码会隐藏输入，不要放在命令行参数、环境变量或聊天里：
 
 ```sh
 umask 077
-mkdir -p "$HOME/private-journal-backups"
-python manage.py backup_journal --output "$HOME/private-journal-backups/backup-$(date +%Y%m%d-%H%M%S).zip"
+export JOURNAL_DATA_DIR="$HOME/.local/share/jianzhang"
+mkdir -p "$JOURNAL_DATA_DIR"
+chmod 700 "$JOURNAL_DATA_DIR"
+java -jar target/personal-journal-2.0.0.jar --journal.command=create-owner
 ```
 
-命令使用 SQLite 在线备份 API 创建一致性快照并检查完整性，然后从快照读取照片清单。应用照片文件不可变且不做自动物理清理，因此仍能复制快照引用的照片。备份期间不要由外部脚本删除、修改照片或数据库。缺少照片会使备份失败；已有目标文件不会被覆盖，输出权限为 0600。备份写入成功不等于已在另一台设备安全保存：请自行加密、离线留存并定期演练恢复。
+账号名 3–80 位字母、数字、点、下划线或短横线；密码至少 14 个字符且最多 72 个 UTF-8 字节。无交互终端、已有账号或不符合要求时会拒绝创建。账号初始化与密码重置都必须在网站停止时运行。
 
-Docker 备份示例：
+本机体验：
 
 ```sh
-docker compose exec web python manage.py backup_journal --output /data/full-backup.zip
+java -Xms64m -Xmx512m -jar target/personal-journal-2.0.0.jar --spring.profiles.active=dev
+```
+
+浏览器打开 http://127.0.0.1:8080 。dev 仅允许绑定回环地址；它放宽 Cookie Secure 以便本机 HTTP 测试，不能用于公网。生产默认 Secure Cookie，若在非 dev 模式显式关闭会拒绝启动。**公网必须先配置 HTTPS。** 不要因为 HTTP 登录无法保持会话就关闭生产安全 Cookie。
+
+主要配置：
+
+| 环境变量 | 默认值 | 用途 |
+| --- | --- | --- |
+| JOURNAL_DATA_DIR | ./data | 持久数据目录；请用绝对路径 |
+| JOURNAL_BIND | 127.0.0.1 | JAR 默认只监听本机；Docker 内使用 0.0.0.0 |
+| PORT | 8080 | HTTP 端口 |
+| JOURNAL_SECURE | true | 生产保持 true |
+
+数据库首次启动自动迁移，文件名 journal.mv.db；日志、数据库、ZIP 和临时文件已排除出 Git 与 Docker 构建上下文。不要手工提交自定义目录里的真实数据。
+
+## 部署到已有 Linux / Debian 服务器
+
+不需要购买指定云服务。已有主机只要可以运行 Java 21 和 HTTPS 反向代理即可。建议给 JVM 预留至少 1 GiB 总内存，照片处理会增加峰值；小内存主机应先实测，不能仅凭空载启动认为足够。应用为个人低并发设计，尚未做大规模压力测试。
+
+1. 从可信软件源安装 Java 21。建立专用系统账号 jianzhang，将 JAR 放在 /opt/jianzhang/app.jar，数据目录 /var/lib/jianzhang 仅该账号可读写，权限 0700。不要以 root 长期运行应用。
+2. 停止服务，以该账号在交互终端执行 create-owner。为 JOURNAL_DATA_DIR 指定同一个目录。
+3. 按实际路径审阅 deploy/jianzhang.service，再安装并启动 systemd 服务。模板默认仅监听 127.0.0.1:8080，重启自动恢复，数据不随 JAR 更新消失。
+4. 为自己的真实域名配置 HTTPS，参考 deploy/nginx.conf.example。替换占位域名与证书路径；不要直接照搬占位地址。HTTP 跳转 HTTPS，上游仅回环访问，请求限制 50 MiB。Nginx 不直接映射任何数据库/照片目录。
+5. 先验证本机 /healthz 返回 ok，再通过自己的 HTTPS 地址验证登录、创建阶段/经历/感悟、照片、导出、退出和重启持久性。/healthz 只返回无敏感内容的就绪标记。
+
+域名、备案、证书、主机权限和备份存储要根据自己的服务器确定。已有业务同机部署时，先检查端口、资源和反向代理配置，不要覆盖其它网站。
+
+## Docker（可选）
+
+```sh
+docker compose build
+docker compose run --rm web --journal.command=create-owner
+docker compose up -d
+```
+
+create-owner 需要交互终端；不要加 -T。Compose 仅将端口发布在 127.0.0.1:8080，数据在 journal-data 命名卷里，容器以 UID/GID 10001 运行。通过主机 HTTPS 反向代理访问。生产 Cookie 保持安全；直接访问 HTTP 不是上线验收。不要执行 docker compose down -v，除非明确要删除整个数据卷且已验证备份。
+
+镜像为多阶段构建，构建时运行测试。Docker 构建是否已实际执行见 docs/verification.md，不能把文件存在视为已部署。
+
+## 导出、备份与恢复
+
+### 内容导出
+
+登录后的「整理与备份」可以下载 ZIP：包含当前账号的阶段、经历、感悟、照片，以及回收站内容；JSON 保留结构化字段，Markdown 便于阅读。逐条流式写入 ZIP，照片通过数据库流读取，不先将整个档案装入内存。导出不包含密码哈希，不依赖客户端 JavaScript。
+
+内容导出不是整站恢复包。目前没有自动导入功能。请将 ZIP 保存在私人位置，分享前检查其中的照片和文字。
+
+### 完整数据库备份（Linux / POSIX 文件系统）
+
+完整备份包含账号密码哈希、所有文字与照片。先停止网站，用同版本 JAR 在同一数据目录运行：
+
+```sh
 umask 077
-docker compose cp web:/data/full-backup.zip ./full-backup.zip
-# 核实本地副本后，按自己的保留策略处理容器内的备份；下一次使用不同文件名。
+export JOURNAL_DATA_DIR=/var/lib/jianzhang
+java -jar /opt/jianzhang/app.jar --journal.command=backup \
+  --journal.backup-path=/var/lib/jianzhang/backups/jianzhang-2026-10-08.zip
 ```
 
-### 恢复整站（停止服务后，保留原数据）
+示例日期只是文件名，请自己换成当前日期或唯一名称。备份拒绝覆盖已有文件；先在 0700 私有临时目录内预建 0600 文件，完成后通过同一文件系统硬链接原子发布。文件系统不支持 POSIX 权限或硬链接时会失败，不会降级生成公开可读的备份。断电留下的临时目录仍是私人目录；下次维护时可核查清理。H2 的 BACKUP TO 生成一致快照。不要直接复制正在写入的 journal.mv.db。
 
-1. 确认 ZIP 来自自己可信的 `backup_journal` 输出，不要解压不可信归档。先验证副本可以打开且含 `database.sqlite3`、`manifest.json`、`photos/`。
-2. 停止 Web 服务，记录当前应用版本和数据路径。将现有整个数据目录另行备份，避免覆盖唯一副本；不要把运行中的 WAL 文件与新数据库混用。
-3. 解压到一个新的私有目录（权限 0700），把 `database.sqlite3` 重命名为 `journal.sqlite3`，保留 `photos/` 相对结构。整个目录仅授权运行服务的系统账号访问。备份没有照片时可以没有 `photos/`，应用会在首次上传时创建。
-4. 将 `DJANGO_DATA_DIR` 指向这个新目录。使用与备份匹配的应用版本先运行 `python manage.py check` 和 `python manage.py migrate`，然后启动，登录核实记录数量、照片、回收站和抽样导出。确认后再考虑清理旧副本。
-5. Docker 可先 `docker compose stop web`，将恢复目录绑定到 `/data` 并给 UID/GID 10001 访问权，再启动。可用单独的 Compose override 指定该目录；不要直接向正在使用的数据卷覆盖文件。
+Docker 备份：先 docker compose stop web，再 docker compose run --rm web --journal.command=backup --journal.backup-path=/data/backups/唯一文件名.zip。文件在持久卷里，请另行安全复制到不同设备，不能把同一块磁盘上的副本当作灾难恢复。
 
-备份不包含 `.env`、HTTPS 证书或源代码。需在安全位置另存这些部署信息。更换 `DJANGO_SECRET_KEY` 会使旧会话失效，账号密码仍可登录。内容导出不含密码哈希；整站备份含有，两者不要混淆。
+### 恢复
 
-## 开发与验证
+1. 只使用自己可信、完整的备份；不解压陌生 ZIP。停止网站，记录当前应用版本、数据目录与运行账号。
+2. 另存现有完整数据目录，保留一个可回退副本；不要覆盖唯一副本。建立新的私有目录（0700）。
+3. H2 备份 ZIP 包含 journal.mv.db。将其恢复到新目录，并设为运行账号所有、0600。只把预期数据库文件放回去，别覆盖 JAR、系统配置或任意路径。
+4. 使用备份对应版本的 JAR，令 JOURNAL_DATA_DIR 指向新目录后启动。确认登录、阶段数量、经历、感悟、照片和回收站均正确，再考虑清理旧副本。
+5. 证书、服务配置与源代码不在数据库备份里，需要单独保存。升级前做完整备份；不要把较新 H2 文件直接交给较旧版本读取。
+
+自动化测试验证了账号、阶段、感悟、照片的备份与还原，也验证了已有数据的 Flyway 迁移。
+
+## 忘记密码
+
+没有邮箱恢复链接和后门密码。拥有主机管理权限时，停止网站，在可信交互终端使用相同数据目录：
 
 ```sh
-DJANGO_SETTINGS_MODULE=config.test_settings python manage.py test -v 2
-DJANGO_SETTINGS_MODULE=config.test_settings python manage.py makemigrations --check --dry-run
-DJANGO_SETTINGS_MODULE=config.test_settings python manage.py check
-DJANGO_SETTINGS_MODULE=config.test_settings python manage.py collectstatic --noinput
+export JOURNAL_DATA_DIR=/var/lib/jianzhang
+java -jar /opt/jianzhang/app.jar --journal.command=reset-password
 ```
 
-测试使用临时数据库和合成账号，覆盖认证、跨账号对象/照片/导出隔离、CSRF、XSS 转义、记录生命周期、筛选分页、照片格式/大小/像素/数量/EXIF、重复保存、编辑冲突、登录限速以及 ZIP 和 SQLite 备份可恢复性。生产参数检查也在 GitHub Actions 中执行。CI 文件已配置，远程执行结果以仓库 Actions 页面为准。
+输入已有账号和两次新密码；不会显示密码，也不会创建新账号。完成后重新启动网站。旧会话随原进程结束失效。Docker 使用 docker compose stop web 后执行 docker compose run --rm web --journal.command=reset-password。
 
-不要将真实数据用于测试。`.gitignore` 和 `.dockerignore` 排除 `.env`、数据库、照片、备份和临时测试产物；自定义路径仍需要自己检查。提交前运行 `git status --short`。
+## 开发、测试和已知边界
 
-## 开源许可与依赖
+```sh
+mvn -B -ntp verify
+```
 
-应用代码采用 [MIT License](LICENSE)。使用已有框架的标准认证、CSRF、模板转义和成熟登录限速，没有自制密码系统。
+测试使用内存/临时文件数据库和明确的合成账号，不使用真实人生信息。覆盖完整阶段—经历—感悟链路、跨账号隔离、CSRF、认证、限速、安全启动参数、HTML 转义、重复提交、并发重试、过期编辑草稿、筛选分页、照片校验/EXIF 方向/元数据移除、私人媒体、ZIP 和数据库备份恢复。详细结果与未验证项见 docs/verification.md。
 
-| 依赖 | 版本 | 许可证 | 项目 |
-| --- | --- | --- | --- |
-| Django | 5.2.18 | BSD-3-Clause | https://www.djangoproject.com/ |
-| Pillow | 12.3.0 | HPND | https://python-pillow.github.io/ |
-| django-axes | 8.3.1 | MIT | https://github.com/jazzband/django-axes |
-| WhiteNoise | 6.12.0 | MIT | https://github.com/evansd/whitenoise |
-| Gunicorn | 26.2.0 | MIT | https://gunicorn.org/ |
-| asgiref | 3.12.1 | BSD-3-Clause | https://github.com/django/asgiref |
-| sqlparse | 0.6.0 | BSD-3-Clause | https://github.com/andialbrecht/sqlparse |
+- 人生阶段不能删除/归档，感悟不能编辑/删除；需要修正时可追加说明
+- 没有全文搜索引擎、自动导入、照片裁剪、视频、WebP/HEIC、账号管理或多人协作
+- 图片最大 2000 万像素，超大手机原图需要先缩小；重新编码会改变原文件并可能降低画质，原图应另行保存
+- 标签是自由文本，不会自动理解人物、阶段或感情关系
+- 搜索、列表与阶段按已保存信息展示，不自动回忆、不做情绪分析或催打卡
+- 会话与登录限速状态在内存中；重启需重新登录，限速计数重置。反向代理默认不信任传入 X-Forwarded-For，多人同代理可能共享 IP 限额；个人站足够，扩容需重新设计
+- 当前没有云同步或自动备份计划，备份应由服务器管理员另行安排并定期验证恢复
 
-准确许可文本以各发行包的 LICENSE 为准，安装时保留上游版权声明。当前部署目标为个人或小规模使用；SQLite 单实例写入并发有限。ZIP 导出的文本元信息暂时汇总在内存中，超大日记库可能达到内存或请求超时限制，此时应使用整站备份。尚未做大规模负载或外部渗透测试。仓库源码可运行，不代表已经对公网部署。
+## 开源依赖
+
+本项目 MIT（见 LICENSE）。Spring、Thymeleaf、Flyway 和 metadata-extractor 采用 Apache-2.0；H2 使用其 EPL/MPL 双许可证，具体以上游发行包许可证为准。运行时与容器镜像保留各自许可证。Spring Boot 管理依赖版本，metadata-extractor 固定 2.21.0。
+
+官方资料：[Spring Boot](https://docs.spring.io/spring-boot/)、[Spring Security](https://docs.spring.io/spring-security/reference/)、[H2](https://h2database.com/html/main.html)、[metadata-extractor](https://github.com/drewnoakes/metadata-extractor)。Java 版与先前 Python 版数据库不兼容，本版本没有自动迁移真实历史的步骤。

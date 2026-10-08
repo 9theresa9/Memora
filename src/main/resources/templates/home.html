@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('人生阶段')}">
+</head>
+<body>
+<a href="#main" class="skip-link">跳到主要内容</a>
+<div class="app-shell">
+<aside th:replace="~{fragments :: sidebar('home')}">
+</aside>
+<main id="main" class="main-content">
+<div class="page-topline">
+<span>PERSONAL ARCHIVE</span>
+<span class="privacy-label">
+<svg th:replace="~{fragments :: icon('lock')}">
+</svg>只属于自己的记录</span>
+</div>
+<div th:replace="~{fragments :: notices}">
+</div>
+<header class="home-hero">
+<div class="hero-copy">
+<p class="eyebrow">人生很长，慢慢写。</p>
+<h1>把走过的路，<br>写成自己的<span class="title-accent">篇章。</span>
+</h1>
+<p class="hero-description">记下每个阶段的经历、当时的感受，<br class="desktop-break">也为后来生长出的理解，留一页空白。</p>
+<div class="hero-actions">
+<a class="button button-primary" th:href="@{/entries/new}">
+<svg th:replace="~{fragments :: icon('plus')}">
+</svg>记一段经历</a>
+<a class="text-link" th:href="@{/stages/new}">开启一个阶段<svg th:replace="~{fragments :: icon('arrow')}">
+</svg>
+</a>
+</div>
+</div>
+<div class="hero-art" aria-hidden="true">
+<div class="art-caption">THE STORY<br>IS STILL UNFOLDING.</div>
+<div class="art-orbit">
+</div>
+<div class="art-window">
+<div class="art-sun">
+</div>
+<div class="art-hill art-hill-back">
+</div>
+<div class="art-hill art-hill-front">
+</div>
+<div class="art-path">
+</div>
+</div>
+<div class="art-letter">章</div>
+<span class="art-small">一页一页，成为自己。</span>
+</div>
+</header>
+<div class="stats-strip" aria-label="档案概览">
+<div>
+<strong th:text="${#lists.size(stages)}">0</strong>
+<span>人生阶段</span>
+</div>
+<div>
+<strong th:text="${entryCount}">0</strong>
+<span>段经历</span>
+</div>
+<div>
+<strong th:text="${reflectionCount}">0</strong>
+<span>则后来感悟</span>
+</div>
+<div>
+<strong th:text="${highlightCount}">0</strong>
+<span>个珍藏时刻</span>
+</div>
+</div>
+<section class="page-section" aria-labelledby="stages-heading">
+<div class="section-heading">
+<div>
+<span class="eyebrow">CHAPTERS OF MY LIFE</span>
+<h2 id="stages-heading">人生的不同章节</h2>
+</div>
+<a class="text-link" th:href="@{/stages/new}">
+<svg th:replace="~{fragments :: icon('plus')}">
+</svg>新建阶段</a>
+</div>
+<div th:if="${#lists.isEmpty(stages)}" class="empty-stage">
+<div class="empty-book" aria-hidden="true">
+<span>
+</span>
+<span>
+</span>
+</div>
+<div>
+<span class="eyebrow">第一章，从你命名开始</span>
+<h3>不必先想清楚整个人生。</h3>
+<p>给一段日子起个名字，再慢慢放进属于它的经历。<br>它可以是某几年，也可以是你正在走过的一个阶段。</p>
+<a class="button button-outline" th:href="@{/stages/new}">写下第一个阶段<svg th:replace="~{fragments :: icon('arrow')}">
+</svg>
+</a>
+</div>
+</div>
+<div th:if="${!#lists.isEmpty(stages)}" class="stage-grid">
+<article th:each="stage, stat : ${stages}" class="stage-card">
+<div class="stage-card-top">
+<span class="chapter-index" th:text="${#numbers.formatInteger(stat.count, 2)}">01</span>
+<span class="badge badge-live" th:if="${stage.ongoing}">
+<span class="status-dot">
+</span>正在经历</span>
+</div>
+<div class="stage-years">
+<span th:text="${stage.startYear ?: '起点待补充'}">
+</span>
+<span aria-hidden="true"> — </span>
+<span th:text="${stage.ongoing ? '至今' : (stage.endYear ?: '时间待补充')}">
+</span>
+</div>
+<h3>
+<a th:href="@{/stages/{id}(id=${stage.id})}" th:text="${stage.title}">
+</a>
+</h3>
+<p class="stage-summary" th:text="${#strings.isEmpty(stage.summary) ? '为这一章留几句话，或者先从一段经历写起。' : stage.summary}">
+</p>
+<div class="stage-card-bottom">
+<span th:text="${stage.experienceCount + ' 段经历 · ' + stage.reflectionCount + ' 则感悟'}">
+</span>
+<a th:href="@{/stages/{id}(id=${stage.id})}" th:attr="aria-label=${'打开阶段：' + stage.title}">
+<svg th:replace="~{fragments :: icon('arrow')}">
+</svg>
+</a>
+</div>
+</article>
+</div>
+</section>
+<section class="page-section" aria-labelledby="recent-heading">
+<div class="section-heading">
+<div>
+<span class="eyebrow">MOMENTS WORTH KEEPING</span>
+<h2 id="recent-heading">最近写下的经历</h2>
+</div>
+<a class="text-link" th:href="@{/entries}">全部经历<svg th:replace="~{fragments :: icon('arrow')}">
+</svg>
+</a>
+</div>
+<div class="empty-inline" th:if="${#lists.isEmpty(recentEntries)}">
+<span class="empty-inline-icon">
+<svg th:replace="~{fragments :: icon('book')}">
+</svg>
+</span>
+<div>
+<h3>那些值得留下的，都可以从这里开始。</h3>
+<p>一次转折、一段平常的日子，或一个还没答案的念头。</p>
+</div>
+<a class="text-link" th:href="@{/entries/new}">写下第一段<svg th:replace="~{fragments :: icon('arrow')}">
+</svg>
+</a>
+</div>
+<div th:if="${!#lists.isEmpty(recentEntries)}" class="entry-list">
+<th:block th:each="item : ${recentEntries}">
+<article th:replace="~{fragments :: entryCard(${item})}">
+</article>
+</th:block>
+</div>
+</section>
+<footer th:replace="~{fragments :: footer}">
+</footer>
+</main>
+</div>
+</body>
+</html>

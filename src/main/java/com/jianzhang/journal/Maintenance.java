@@ -1,0 +1,51 @@
+package com.jianzhang.journal;
+
+import java.io.Console;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.Arrays;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class Maintenance implements ApplicationRunner {
+    private final Environment env;private final JdbcTemplate db;private final PasswordEncoder encoder;
+    public Maintenance(Environment env,JdbcTemplate db,PasswordEncoder encoder){this.env=env;this.db=db;this.encoder=encoder;}
+    @Override public void run(ApplicationArguments args)throws Exception{
+        String command=env.getProperty("journal.command","");if(command.isBlank())return;
+        switch(command){case "create-owner"->owner(false);case "reset-password"->owner(true);case "backup"->backup();default->throw new IllegalArgumentException("Unknown maintenance command");}
+    }
+    private void owner(boolean reset){
+        Console console=System.console();if(console==null)throw new IllegalStateException("Owner setup requires an interactive terminal. Do not pass passwords through arguments or environment variables.");
+        if(!reset&&db.queryForObject("SELECT COUNT(*) FROM users",Integer.class)>0)throw new IllegalStateException("An owner already exists. Public signup and repeated bootstrap are disabled.");
+        String username=console.readLine("账号名（3–80 位字母、数字、点、下划线或短横线）: ");if(username==null||!username.matches("[a-zA-Z0-9_.-]{3,80}"))throw new IllegalArgumentException("Invalid username");
+        if(reset&&db.queryForObject("SELECT COUNT(*) FROM users WHERE username=?",Integer.class,username)!=1)throw new IllegalArgumentException("This owner account does not exist.");
+        char[] password=console.readPassword("密码（至少 14 个字符；不会显示）: "),confirm=console.readPassword("再次输入密码: ");
+        try{if(password==null||confirm==null||password.length<14||new String(password).getBytes(StandardCharsets.UTF_8).length>72||!Arrays.equals(password,confirm))throw new IllegalArgumentException("Passwords must match, contain at least 14 characters and no more than 72 UTF-8 bytes.");String hash=encoder.encode(java.nio.CharBuffer.wrap(password));if(reset)db.update("UPDATE users SET password_hash=? WHERE username=?",hash,username);else db.update("INSERT INTO users(username,password_hash) VALUES(?,?)",username,hash);console.printf(reset?"密码已更新。请重新启动网站后登录，旧会话已随停服失效。%n":"账号已创建。请重新启动网站后登录。%n");}finally{if(password!=null)Arrays.fill(password,'\0');if(confirm!=null)Arrays.fill(confirm,'\0');}
+    }
+    private void backup()throws Exception{
+        String destination=env.getProperty("journal.backup-path","");if(destination.isBlank())throw new IllegalArgumentException("Set --journal.backup-path to a new local .zip file");Path target=Path.of(destination).toAbsolutePath().normalize();if(!target.toString().endsWith(".zip")||Files.exists(target))throw new IllegalArgumentException("Backup must be a new .zip path; existing files are never overwritten");
+        Path parent=target.getParent();Files.createDirectories(parent);
+        if(!Files.getFileStore(parent).supportsFileAttributeView("posix"))throw new IllegalStateException("Private backup creation requires a POSIX filesystem; use a private Linux server directory.");
+        var directoryPermissions=java.nio.file.attribute.PosixFilePermissions.asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+        var filePermissions=java.nio.file.attribute.PosixFilePermissions.asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+        Path privateDirectory=Files.createTempDirectory(parent,".jianzhang-backup-",directoryPermissions);
+        Path temporary=null;
+        try{
+            temporary=Files.createTempFile(privateDirectory,"snapshot-",".zip",filePermissions);
+            db.execute("BACKUP TO '"+temporary.toString().replace("'","''")+"'");
+            Files.setPosixFilePermissions(temporary,java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+            // Hard-link publication is atomic and fails if the destination already exists.
+            // A plain ATOMIC_MOVE is allowed to replace an existing target on some platforms.
+            Files.createLink(target,temporary);
+        }finally{
+            if(temporary!=null)Files.deleteIfExists(temporary);
+            Files.deleteIfExists(privateDirectory);
+        }
+        System.out.println("Backup written. This private archive includes password hashes and photos: "+target);
+    }
+}

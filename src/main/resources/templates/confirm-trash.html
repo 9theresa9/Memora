@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('暂时收起这段经历')}">
+</head>
+<body>
+<a href="#main" class="skip-link">跳到主要内容</a>
+<div class="app-shell">
+<aside th:replace="~{fragments :: sidebar('entries')}">
+</aside>
+<main id="main" class="main-content">
+<div class="page-topline">
+<a th:href="@{/entries/{id}(id=${entry.id})}" class="back-link">
+<svg th:replace="~{fragments :: icon('back')}">
+</svg>回到这段经历</a>
+</div>
+<div th:replace="~{fragments :: notices}">
+</div>
+<section class="confirmation-card">
+<span class="confirmation-icon">
+<svg th:replace="~{fragments :: icon('trash')}">
+</svg>
+</span>
+<span class="eyebrow">PUT THIS PAGE ASIDE</span>
+<h1>暂时收起这段经历？</h1>
+<p>它会移入回收站，不再出现在经历列表和年度回望中。<br>照片和感悟都会保留，之后可以一起恢复。</p>
+<div class="confirmation-entry">
+<span th:text="${entry.dateLabel}">
+</span>
+<h2 th:text="${entry.title}">
+</h2>
+</div>
+<form method="post" th:action="@{/entries/{id}/trash(id=${entry.id})}">
+<input type="hidden" name="version" th:value="${entry.version}">
+<div class="confirmation-actions">
+<a class="button button-outline" th:href="@{/entries/{id}(id=${entry.id})}">再想想</a>
+<button class="button button-primary" type="submit">移入回收站</button>
+</div>
+</form>
+</section>
+<footer th:replace="~{fragments :: footer}">
+</footer>
+</main>
+</div>
+</body>
+</html>

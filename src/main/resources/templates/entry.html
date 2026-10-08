@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head(${entry.title})}">
+</head>
+<body>
+<a href="#main" class="skip-link">跳到主要内容</a>
+<div class="app-shell">
+<aside th:replace="~{fragments :: sidebar('entries')}">
+</aside>
+<main id="main" class="main-content reading-page">
+<div class="page-topline">
+<a th:href="${entry.deleted ? '/trash' : '/entries'}" class="back-link">
+<svg th:replace="~{fragments :: icon('back')}">
+</svg>
+<span th:text="${entry.deleted ? '回到回收站' : '经历与感悟'}">
+</span>
+</a>
+<a th:unless="${entry.deleted}" class="text-link" th:href="@{/entries/{id}/edit(id=${entry.id})}">编辑这段经历</a>
+</div>
+<div th:replace="~{fragments :: notices}">
+</div>
+<div class="notice notice-warm" th:if="${entry.deleted}">
+<span>这段经历已收起。恢复后可以继续编辑、补充感悟。</span>
+<form method="post" th:action="@{/entries/{id}/restore(id=${entry.id})}">
+<input type="hidden" name="version" th:value="${entry.version}">
+<button class="button button-outline button-small" type="submit">恢复这段经历</button>
+</form>
+</div>
+<article class="entry-detail">
+<header class="detail-header">
+<div class="detail-eyebrow">
+<span class="category-label" th:text="${entry.categoryLabel}">
+</span>
+<span th:if="${entry.highlight}" class="highlight-label">
+<svg th:replace="~{fragments :: icon('spark')}">
+</svg>珍藏时刻</span>
+</div>
+<h1 th:text="${entry.title}">
+</h1>
+<div class="detail-meta">
+<time th:text="${entry.dateLabel}">
+</time>
+<span th:if="${!#strings.isEmpty(entry.place)}" th:text="${entry.place}">
+</span>
+<span th:if="${!#strings.isEmpty(entry.mood)}" th:text="${'心情 · ' + entry.mood}">
+</span>
+</div>
+<a th:if="${entry.stageId != null}" class="stage-reference" th:href="@{/stages/{id}(id=${entry.stageId})}">
+<svg th:replace="~{fragments :: icon('book')}">
+</svg>
+<span>收录于</span>
+<strong th:text="${entry.stageTitle}">
+</strong>
+<svg th:replace="~{fragments :: icon('arrow')}">
+</svg>
+</a>
+</header>
+<section class="reading-section">
+<h2 class="reading-label">发生的事</h2>
+<div class="prose entry-prose" th:text="${entry.body}">
+</div>
+</section>
+<section class="feelings-section" th:if="${!#strings.isEmpty(entry.feelings)}">
+<span class="eyebrow">HOW I FELT THEN</span>
+<h2>当时的感受</h2>
+<div class="prose" th:text="${entry.feelings}">
+</div>
+<span class="feelings-decoration" aria-hidden="true">“</span>
+</section>
+<div class="entry-tags" th:if="${!#strings.isEmpty(entry.tags)}">
+<span>标签</span>
+<p th:text="${entry.tags}">
+</p>
+</div>
+<section class="photos-section" th:if="${!#lists.isEmpty(photos)}">
+<div class="section-heading">
+<div>
+<span class="eyebrow">PIECES OF THE MOMENT</span>
+<h2>留下的画面</h2>
+</div>
+<span class="small muted" th:text="${#lists.size(photos) + ' 张照片'}">
+</span>
+</div>
+<div class="photo-grid">
+<figure th:each="photo, stat : ${photos}">
+<a th:href="@{/media/{id}(id=${photo.id})}" target="_blank" rel="noopener" th:attr="aria-label=${'打开照片 ' + stat.count + '（新窗口）'}">
+<img th:src="@{/media/{id}(id=${photo.id})}" th:alt="${entry.title + ' · 照片 ' + stat.count}" loading="lazy">
+</a>
+<figcaption>
+<span th:text="${'照片 ' + stat.count}">
+</span>
+<form th:unless="${entry.deleted}" method="post" th:action="@{/entries/{id}/photos/{photoId}/remove(id=${entry.id},photoId=${photo.id})}" data-confirm="移除这张照片？保存后无法从页面恢复。建议先导出备份。">
+<input type="hidden" name="version" th:value="${entry.version}">
+<button class="text-button danger-text" type="submit" th:attr="aria-label=${'移除照片 ' + stat.count}">移除</button>
+</form>
+</figcaption>
+</figure>
+</div>
+</section>
+</article>
+<div th:unless="${entry.deleted}">
+<section th:replace="~{fragments :: reflections(${reflections}, @{/entries/{id}/reflections(id=${entry.id})}, ${reflectionKey})}">
+</section>
+</div>
+<section th:if="${entry.deleted and !#lists.isEmpty(reflections)}" class="reflection-section">
+<div class="section-heading">
+<h2>后来的感悟</h2>
+</div>
+<ol class="reflection-list">
+<li th:each="reflection : ${reflections}">
+<time th:text="${reflection.createdAt}">
+</time>
+<p class="prose" th:text="${reflection.body}">
+</p>
+</li>
+</ol>
+</section>
+<div class="entry-end-actions" th:unless="${entry.deleted}">
+<a class="text-link" th:href="@{/entries/{id}/edit(id=${entry.id})}">编辑这段经历</a>
+<a class="text-link muted" th:href="@{/entries/{id}/trash(id=${entry.id})}">
+<svg th:replace="~{fragments :: icon('trash')}">
+</svg>移入回收站</a>
+</div>
+<footer th:replace="~{fragments :: footer}">
+</footer>
+</main>
+</div>
+</body>
+</html>

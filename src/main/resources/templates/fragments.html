@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#20384a">
+  <title th:text="${title + ' · 简章'}">简章</title>
+  <link rel="icon" th:href="@{/favicon.svg}" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" th:href="@{/journal.css}" href="/journal.css">
+  <script defer th:src="@{/journal.js}" src="/journal.js">
+</script>
+</head>
+<body>
+<svg th:fragment="icon(name)" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <g th:if="${name == 'book'}">
+<path d="M4 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-2H4z"/>
+<path d="M13 7a3 3 0 0 1 3-3h5v15h-4a4 4 0 0 0-4 2"/>
+</g>
+  <g th:if="${name == 'stages'}">
+<rect x="4" y="4" width="7" height="7" rx="1"/>
+<rect x="14" y="4" width="6" height="16" rx="1"/>
+<rect x="4" y="14" width="7" height="6" rx="1"/>
+</g>
+  <g th:if="${name == 'timeline'}">
+<path d="M6 4v16M11 5h9M11 12h7M11 19h9"/>
+<circle cx="6" cy="5" r="1.5" fill="currentColor" stroke="none"/>
+<circle cx="6" cy="12" r="1.5" fill="currentColor" stroke="none"/>
+<circle cx="6" cy="19" r="1.5" fill="currentColor" stroke="none"/>
+</g>
+  <g th:if="${name == 'review'}">
+<path d="M4 20h17M6 15v-4M12 15V5M18 15V8"/>
+</g>
+  <g th:if="${name == 'settings'}">
+<rect x="4" y="4" width="16" height="16" rx="3"/>
+<path d="M8 9h8M8 15h8"/>
+<circle cx="10" cy="9" r="2" fill="#f5f3ec"/>
+<circle cx="14" cy="15" r="2" fill="#f5f3ec"/>
+</g>
+  <g th:if="${name == 'plus'}">
+<path d="M12 5v14M5 12h14"/>
+</g>
+  <g th:if="${name == 'arrow'}">
+<path d="M4 12h15M13 6l6 6-6 6"/>
+</g>
+  <g th:if="${name == 'back'}">
+<path d="M20 12H5M11 6l-6 6 6 6"/>
+</g>
+  <g th:if="${name == 'spark'}">
+<path d="m12 3 2.3 6.7L21 12l-6.7 2.3L12 21l-2.3-6.7L3 12l6.7-2.3z"/>
+</g>
+  <g th:if="${name == 'lock'}">
+<rect x="5" y="10" width="14" height="11" rx="2"/>
+<path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>
+</g>
+  <g th:if="${name == 'exit'}">
+<path d="M10 4H5v16h5M10 12h11M17 8l4 4-4 4"/>
+</g>
+  <g th:if="${name == 'search'}">
+<circle cx="10" cy="10" r="6"/>
+<path d="m15 15 5 5"/>
+</g>
+  <g th:if="${name == 'photo'}">
+<rect x="3" y="4" width="18" height="16" rx="2"/>
+<circle cx="8" cy="9" r="1.5"/>
+<path d="m4 18 6-6 4 4 3-3 4 4"/>
+</g>
+  <g th:if="${name == 'download'}">
+<path d="M12 3v12M7 10l5 5 5-5M4 17v4h16v-4"/>
+</g>
+  <g th:if="${name == 'trash'}">
+<path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/>
+</g>
+</svg>
+<aside th:fragment="sidebar(active)" class="sidebar">
+  <a class="brand" th:href="@{/}" aria-label="简章首页">
+<span class="brand-mark" aria-hidden="true">简</span>
+<span class="brand-name">简章<small>我的人生档案</small>
+</span>
+</a>
+  <div class="sidebar-rule">
+</div>
+  <p class="nav-caption">我的书写</p>
+  <nav class="main-nav" aria-label="主导航">
+    <a th:href="@{/}" th:classappend="${active == 'home' ? 'is-active' : ''}" th:attr="aria-current=${active == 'home' ? 'page' : null}">
+<svg th:replace="~{fragments :: icon('stages')}">
+</svg>
+<span>人生阶段</span>
+<span class="nav-index">01</span>
+</a>
+    <a th:href="@{/entries}" th:classappend="${active == 'entries' ? 'is-active' : ''}" th:attr="aria-current=${active == 'entries' ? 'page' : null}">
+<svg th:replace="~{fragments :: icon('timeline')}">
+</svg>
+<span>经历与感悟</span>
+<span class="nav-index">02</span>
+</a>
+    <a th:href="@{/review}" th:classappend="${active == 'review' ? 'is-active' : ''}" th:attr="aria-current=${active == 'review' ? 'page' : null}">
+<svg th:replace="~{fragments :: icon('review')}">
+</svg>
+<span>年度回望</span>
+<span class="nav-index">03</span>
+</a>
+    <a th:href="@{/settings}" th:classappend="${active == 'settings' ? 'is-active' : ''}" th:attr="aria-current=${active == 'settings' ? 'page' : null}">
+<svg th:replace="~{fragments :: icon('settings')}">
+</svg>
+<span>整理与备份</span>
+<span class="nav-index">04</span>
+</a>
+  </nav>
+  <a class="button button-primary sidebar-write" th:href="@{/entries/new}">
+<svg th:replace="~{fragments :: icon('plus')}">
+</svg>记一段经历</a>
+  <div class="sidebar-bottom">
+<div class="quiet-note">
+<span class="small-line">
+</span>
+<p>每一段路，<br>都有它的意义。</p>
+</div>
+<div class="account">
+<span class="account-avatar" aria-hidden="true">我</span>
+<span class="account-name" th:text="${username ?: '我的档案'}">我的档案</span>
+<form method="post" th:action="@{/logout}">
+<button class="icon-button" aria-label="退出登录" title="退出登录">
+<svg th:replace="~{fragments :: icon('exit')}">
+</svg>
+</button>
+</form>
+</div>
+</div>
+</aside>
+<div th:fragment="notices" class="notices">
+<p th:if="${notice != null}" class="notice" role="status" th:text="${notice}">
+</p>
+<p th:if="${error != null}" class="notice notice-error" role="alert" th:text="${error}">
+</p>
+</div>
+<footer th:fragment="footer" class="page-footer">
+<span>简章 · 写给自己的长篇</span>
+<span>留存经历，允许感悟生长。</span>
+</footer>
+<article th:fragment="entryCard(item)" class="entry-card">
+  <div class="entry-date">
+<span th:text="${item.dateLabel}">日期待补充</span>
+<span th:if="${item.highlight}">
+<span class="sr-only">珍藏时刻</span>
+<svg th:replace="~{fragments :: icon('spark')}">
+</svg>
+</span>
+</div>
+  <div class="entry-card-body">
+<div class="entry-card-meta">
+<span class="category-label" th:text="${item.categoryLabel}">经历</span>
+<span th:if="${item.stageTitle != null and !#strings.isEmpty(item.stageTitle)}" class="muted" th:text="${item.stageTitle}">
+</span>
+</div>
+<h3>
+<a th:unless="${item.deleted}" th:href="@{/entries/{id}(id=${item.id})}" th:text="${item.title}">经历标题</a>
+<span th:if="${item.deleted}" th:text="${item.title}">
+</span>
+</h3>
+<p class="entry-excerpt" th:text="${item.body}">
+</p>
+<div class="entry-card-bottom">
+<span th:if="${item.place != null and !#strings.isEmpty(item.place)}" th:text="${item.place}">
+</span>
+<span th:if="${item.mood != null and !#strings.isEmpty(item.mood)}" th:text="${'心情 · ' + item.mood}">
+</span>
+</div>
+</div>
+  <a th:unless="${item.deleted}" class="entry-open" th:href="@{/entries/{id}(id=${item.id})}" th:attr="aria-label=${'阅读：' + item.title}">
+<svg th:replace="~{fragments :: icon('arrow')}">
+</svg>
+</a>
+</article>
+<section th:fragment="reflections(items, action, token)" class="reflection-section" aria-labelledby="reflections-heading">
+  <div class="section-heading">
+<div>
+<span class="eyebrow">THOUGHTS, OVER TIME</span>
+<h2 id="reflections-heading">后来的感悟</h2>
+</div>
+<span class="small muted" th:text="${#lists.size(items) + ' 次回看'}">
+</span>
+</div>
+  <p class="section-intro">当时的感受值得保留，今天的理解也有它的位置。每次补充，都会留下新的时间印记。</p>
+  <div th:if="${#lists.isEmpty(items)}" class="reflection-empty">
+<svg th:replace="~{fragments :: icon('spark')}">
+</svg>
+<p>还没有后来的感悟。<br>
+<span>不急着总结，等你愿意回看时再写。</span>
+</p>
+</div>
+  <ol th:if="${!#lists.isEmpty(items)}" class="reflection-list">
+<li th:each="reflection : ${items}">
+<time th:text="${reflection.createdAt}">
+</time>
+<p class="prose" th:text="${reflection.body}">
+</p>
+</li>
+</ol>
+  <form class="reflection-form" method="post" th:action="${action}" data-dirty-form th:attr="data-unsaved=${error != null and !#strings.isEmpty(reflectionBody)}">
+    <input type="hidden" name="submissionKey" th:value="${token}">
+    <label for="reflection-body">此刻再看，你想补充什么？</label>
+<textarea id="reflection-body" name="body" rows="5" maxlength="50000" required placeholder="写下现在的理解，或一个尚未想明白的问题……" aria-describedby="reflection-help" th:text="${reflectionBody ?: ''}">
+</textarea>
+<div class="form-bottom">
+<p class="field-hint" id="reflection-help">感悟保存后会保留原文，不覆盖过去的想法。</p>
+<button class="button button-primary" type="submit">添一则感悟<svg th:replace="~{fragments :: icon('plus')}">
+</svg>
+</button>
+</div>
+  </form>
+</section>
+</body>
+</html>
