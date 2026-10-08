@@ -1,4 +1,4 @@
-import type {Category, DatePrecision, Entry, EntryForm, Stage, StageForm, Home, EntryDetail, StageDetail, EntryPage, Review} from '../services/api';
+import type {Category, DatePrecision, Entry, EntryForm, Stage, StageForm, Home, EntryDetail, StageDetail, EntryPage, Review, FragmentDetail, FragmentForm, FragmentConversionForm, Topic, TopicDetail, TopicForm, Reflection} from '../services/api';
 
 export const categories: readonly {value: Category; label: string}[] = [
   {value:'WORK',label:'工作与事业'},{value:'GROWTH',label:'学习与成长'},
@@ -13,7 +13,8 @@ export interface Filters {q?:string;year?:number;category?:Category;stageId?:str
 export type ListKind='entries'|'timeline'|'trash';
 export type Route = {kind:'home'|'settings'|'notFound'} | {kind:'review';year?:number} |
   {kind:ListKind;filters:Filters} | {kind:'chapter';id:string} | {kind:'entry';id:string;trash:boolean} |
-  {kind:'chapterEditor';id?:string} | {kind:'entryEditor';id?:string;stageId?:string};
+  {kind:'chapterEditor';id?:string} | {kind:'entryEditor';id?:string;stageId?:string} |
+  {kind:'fragments';trash:boolean} | {kind:'topics';id?:string} | {kind:'compare';entryId?:string;reflectionId?:string};
 function integer(value:string|null,min:number,max:number):number|undefined {
   if(!value||!/^\d+$/.test(value))return undefined;
   const parsed=Number(value);return Number.isSafeInteger(parsed)&&parsed>=min&&parsed<=max?parsed:undefined;
@@ -22,6 +23,9 @@ export function parseRoute(hash:string):Route {
   const [path,query='']=hash.replace(/^#/,'').split('?');
   const parts=(path||'/').split('/').filter(Boolean);const p=new URLSearchParams(query);
   if(!parts.length)return {kind:'home'};
+  if(parts[0]==='fragments'&&parts.length===1)return {kind:'fragments',trash:p.get('trash')==='true'};
+  if(parts[0]==='topics'&&parts.length<=2)return {kind:'topics',id:parts[1]};
+  if(parts[0]==='compare'&&parts.length===1)return {kind:'compare',entryId:p.get('entry')||undefined,reflectionId:p.get('reflection')||undefined};
   if(parts[0]==='write'&&parts.length===1)return {kind:'entryEditor',id:p.get('id')||undefined,stageId:p.get('chapter')||undefined};
   if(parts[0]==='chapters'){
     if(parts[1]==='new'&&parts.length===2)return {kind:'chapterEditor'};
@@ -81,17 +85,19 @@ export function stagePayload(draft:StageDraft):StageForm {
 }
 export interface ReflectionAttempt {payload:Readonly<{kind:'entry'|'chapter';id:string;body:string;submissionKey:string}>;uncertain:boolean}
 export interface ReflectionDraft {kind:'entry'|'chapter';id:string;title:string;body:string;submissionKey:string;attempt?:ReflectionAttempt}
-export interface PrivateState {username:string|null;home:Home|null;stages:Stage[];entry:EntryDetail|null;chapter:StageDetail|null;page:EntryPage|null;review:Review|null;draft:Draft|null;reflection:ReflectionDraft|null;draftOwner:string|null}
-export function createPrivateState():PrivateState {return {username:null,home:null,stages:[],entry:null,chapter:null,page:null,review:null,draft:null,reflection:null,draftOwner:null};}
+export interface PrivateState {username:string|null;home:Home|null;stages:Stage[];entry:EntryDetail|null;chapter:StageDetail|null;page:EntryPage|null;review:Review|null;draft:Draft|null;reflection:ReflectionDraft|null;draftOwner:string|null;fragments:FragmentDetail[];topics:Topic[];topic:TopicDetail|null;memoryDraft:MemoryDraft|null;conversion:ConversionDraft|null;candidates:EntryPage|null;memoryConflict:FragmentDetail|TopicDetail|null}
+export function createPrivateState():PrivateState {return {username:null,home:null,stages:[],entry:null,chapter:null,page:null,review:null,draft:null,reflection:null,draftOwner:null,fragments:[],topics:[],topic:null,memoryDraft:null,conversion:null,candidates:null,memoryConflict:null};}
 export function clearPrivateState(state:PrivateState,retainDraft:boolean):void {
   state.draftOwner=retainDraft?(state.username||state.draftOwner):null;
-  state.username=null;state.home=null;state.stages=[];state.entry=null;state.chapter=null;state.page=null;state.review=null;
+  state.username=null;state.home=null;state.stages=[];state.entry=null;state.chapter=null;state.page=null;state.review=null;state.fragments=[];state.topics=[];state.topic=null;state.candidates=null;state.memoryConflict=null;
   if(!retainDraft||!isDraftDirty(state.draft))state.draft=null;
   if(!retainDraft||!hasReflectionDraft(state.reflection))state.reflection=null;
-  if(!state.draft&&!state.reflection)state.draftOwner=null;
+  if(!retainDraft||!isMemoryDirty(state.memoryDraft))state.memoryDraft=null;
+  if(!retainDraft||!isMemoryDirty(state.conversion))state.conversion=null;
+  if(!state.draft&&!state.reflection&&!state.memoryDraft&&!state.conversion)state.draftOwner=null;
 }
 export function resumeForUser(state:PrivateState,username:string):void {
-  if(state.draftOwner&&state.draftOwner!==username){state.draft=null;state.reflection=null;}
+  if(state.draftOwner&&state.draftOwner!==username){state.draft=null;state.reflection=null;state.memoryDraft=null;state.conversion=null;}
   state.username=username;state.draftOwner=username;
 }
 export function reflectionTargetHash(path:string):string {const match=/^\/(stages|entries)\/([^/#?]+)(?:#reflections-heading)?$/.exec(path);return match?`#/${match[1]==='stages'?'chapters':'entries'}/${match[2]}`:'#/';}
@@ -157,3 +163,49 @@ export function reflectionChangedSinceAttempt(draft:ReflectionDraft,attempt:Refl
  const sent=attempt.payload;return draft.kind!==sent.kind||draft.id!==sent.id||draft.body!==sent.body||draft.submissionKey!==sent.submissionKey;
 }
 export function confirmReflectionChanges(draft:ReflectionDraft):void {delete draft.attempt;draft.submissionKey=crypto.randomUUID();}
+
+export interface FragmentAttempt {kind:'fragment';id?:string;form:Readonly<FragmentForm>;files:readonly File[];fingerprint:string;uncertain:boolean}
+export interface TopicAttempt {kind:'topic';id?:string;form:Readonly<TopicForm>;fingerprint:string;uncertain:boolean}
+export interface ConversionAttempt {kind:'conversion';id:string;form:Readonly<FragmentConversionForm>;fingerprint:string;uncertain:boolean}
+export type MemoryAttempt=FragmentAttempt|TopicAttempt;
+export interface FragmentDraft {kind:'fragment';id?:string;form:FragmentForm;date:string;files:File[];existingPhotos:number;heldFiles:File[];initial:string;attempt?:FragmentAttempt}
+export interface TopicDraft {kind:'topic';id?:string;form:TopicForm;initial:string;attempt?:TopicAttempt}
+export interface ConversionDraft {kind:'conversion';id:string;form:FragmentConversionForm;initial:string;attempt?:ConversionAttempt}
+export type MemoryDraft=FragmentDraft|TopicDraft;
+function memorySnapshot(draft:MemoryDraft|ConversionDraft):string {return JSON.stringify(draft.kind==='fragment'?{form:draft.form,date:draft.date}:draft.form);}
+export function createFragmentDraft(detail?:FragmentDetail,submissionKey=crypto.randomUUID()):FragmentDraft {
+ const f=detail?.fragment,form:FragmentForm={body:f?.body||'',occurredOn:f?.occurredOn??null,precision:f?.precision||'UNKNOWN',version:f?.version??0,submissionKey};
+ const draft:FragmentDraft={kind:'fragment',id:f?.id,form,date:dateInput(form.occurredOn,form.precision),files:[],existingPhotos:detail?.photos.length||0,heldFiles:[],initial:''};
+ draft.initial=memorySnapshot(draft);return draft;
+}
+export function createTopicDraft(detail?:TopicDetail,submissionKey=crypto.randomUUID()):TopicDraft {
+ const t=detail?.topic,draft:TopicDraft={kind:'topic',id:t?.id,form:{title:t?.title||'',description:t?.description||'',entryIds:detail?.entries.map(e=>e.entryId)||[],version:t?.version??0,submissionKey},initial:''};
+ draft.initial=memorySnapshot(draft);return draft;
+}
+export function createConversionDraft(detail:FragmentDetail,submissionKey=crypto.randomUUID()):ConversionDraft {
+ const draft:ConversionDraft={kind:'conversion',id:detail.fragment.id,form:{version:detail.fragment.version,submissionKey,stageId:'',title:'',feelings:''},initial:''};draft.initial=memorySnapshot(draft);return draft;
+}
+export function isMemoryDirty(draft:MemoryDraft|ConversionDraft|null):boolean {return !!draft&&(!!draft.attempt?.uncertain||memorySnapshot(draft)!==draft.initial||(draft.kind==='fragment'&&(draft.files.length>0||draft.heldFiles.length>0)));}
+export function captureMemoryAttempt(draft:MemoryDraft):MemoryAttempt {
+ if(draft.attempt)return draft.attempt;
+ if(draft.kind==='fragment')return draft.attempt={kind:'fragment',id:draft.id,form:Object.freeze({...draft.form,occurredOn:canonicalDate(draft.date,draft.form.precision)}),files:Object.freeze([...draft.files]),fingerprint:memorySnapshot(draft),uncertain:false};
+ const form={...draft.form,entryIds:[...draft.form.entryIds]};Object.freeze(form.entryIds);
+ return draft.attempt={kind:'topic',id:draft.id,form:Object.freeze(form),fingerprint:memorySnapshot(draft),uncertain:false};
+}
+export function captureConversionAttempt(draft:ConversionDraft):ConversionAttempt {
+ return draft.attempt??(draft.attempt={kind:'conversion',id:draft.id,form:Object.freeze({...draft.form}),fingerprint:memorySnapshot(draft),uncertain:false});
+}
+export function failMemoryAttempt(draft:MemoryDraft|ConversionDraft,status?:number):void {
+ if(!draft.attempt)return;if(ambiguousOutcome(status))draft.attempt.uncertain=true;else if(!draft.attempt.uncertain)delete draft.attempt;
+}
+export function memoryChangedSinceAttempt(draft:MemoryDraft|ConversionDraft,attempt:MemoryAttempt|ConversionAttempt):boolean {
+ return draft.kind!==attempt.kind||draft.id!==attempt.id||memorySnapshot(draft)!==attempt.fingerprint||
+  (draft.kind==='fragment'&&attempt.kind==='fragment'&&(draft.files.length!==attempt.files.length||draft.files.some((f,i)=>f!==attempt.files[i])));
+}
+export function retainMemoryChanges(draft:MemoryDraft,attempt:MemoryAttempt,result:FragmentDetail|TopicDetail):void {
+ if(draft.kind==='fragment'&&attempt.kind==='fragment'&&'fragment' in result){const fresh=createFragmentDraft(result);draft.id=result.fragment.id;draft.form.version=result.fragment.version;draft.form.submissionKey=fresh.form.submissionKey;draft.existingPhotos=result.photos.length;draft.files=draft.files.filter(f=>!attempt.files.includes(f));draft.initial=fresh.initial;delete draft.attempt;}
+ if(draft.kind==='topic'&&attempt.kind==='topic'&&'topic' in result){const fresh=createTopicDraft(result);draft.id=result.topic.id;draft.form.version=result.topic.version;draft.form.submissionKey=fresh.form.submissionKey;draft.initial=fresh.initial;delete draft.attempt;}
+}
+export function selectComparisonReflection(reflections:readonly Reflection[],id?:string):Reflection|null {
+ return id?reflections.find(r=>r.id===id)||null:reflections.at(-1)||null;
+}

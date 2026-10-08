@@ -182,3 +182,8 @@ mvn -B -ntp clean verify
 Vue 生产与演示的依赖由 `frontend/package-lock.json` 固定；前端依赖与装饰封面说明见 [前端 README](frontend/README.md)。
 
 官方资料：[Spring Boot](https://docs.spring.io/spring-boot/)、[Spring Security](https://docs.spring.io/spring-security/reference/)、[H2](https://h2database.com/html/main.html)、[metadata-extractor](https://github.com/drewnoakes/metadata-extractor)。Java 版与先前 Python 版数据库不兼容，本版本提供明确的 H2→MySQL 只读副本迁移流程，但不会自动迁移任何真实历史。
+
+
+## 片段与人生专题
+
+正式 Vue 界面新增片段箱、跨章节人生专题和当时与现在对照。说明见 [功能与恢复流程](docs/memory-features.md)、[备份格式兼容性](docs/memory-backup-format.md) 和 [验证记录](docs/memory-feature-verification.md)。

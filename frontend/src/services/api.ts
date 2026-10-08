@@ -37,6 +37,24 @@ export interface ReflectionPreview { body: string; createdAt: string; targetTitl
 export interface Photo { id: string }
 export interface Count { label: string; count: number }
 export interface EntryDetail { entry: Entry; photos: Photo[]; reflections: Reflection[] }
+export interface Fragment {
+  id: string; body: string; occurredOn: string | null; precision: DatePrecision;
+  version: number; deleted: boolean; convertedEntryId: string | null;
+  convertedEntryUnavailable: boolean; dateLabel: string; createdAt: string; updatedAt: string;
+}
+export interface FragmentDetail { fragment: Fragment; photos: Photo[] }
+export interface FragmentForm {
+  body: string; occurredOn: string | null; precision: DatePrecision; version: number; submissionKey: string;
+}
+export interface FragmentConversionForm {
+  version: number; submissionKey: string; stageId: string; title: string; feelings: string;
+}
+export interface Topic {
+  id: string; title: string; description: string; version: number; entryCount: number; createdAt: string; updatedAt: string;
+}
+export interface TopicReference { entryId: string; unavailable: boolean; entry?: Entry }
+export interface TopicDetail { topic: Topic; entries: TopicReference[] }
+export interface TopicForm { title: string; description: string; entryIds: string[]; version: number; submissionKey: string }
 export interface StageDetail { stage: Stage; entries: Entry[]; reflections: Reflection[] }
 export interface EntryPage { items: EntryDetail[]; page: number; hasNext: boolean }
 export interface Home { stages: Stage[]; recentEntries: Entry[]; latestReflection: ReflectionPreview | null }
@@ -213,6 +231,21 @@ export class ApiClient {
   review(year?: number): Promise<Review> {
     return this.readJson(`/api/review${year === undefined ? '' : `?${new URLSearchParams({ year: String(year) })}`}`);
   }
+
+  fragments(trash = false): Promise<FragmentDetail[]> { return this.readJson(`/api/fragments?trash=${trash}`); }
+  fragment(id: string, trash = false): Promise<FragmentDetail> { return this.readJson(`/api/fragments/${pathId(id)}?trash=${trash}`); }
+  async saveFragment(form: FragmentForm, id?: string, files: readonly File[] = []): Promise<FragmentDetail> {
+    const body = new FormData();
+    for (const key of ['body', 'occurredOn', 'precision', 'version', 'submissionKey'] as const) body.append(key, form[key] === null ? '' : String(form[key]));
+    for (const file of files) body.append('files', file, file.name);
+    return this.readJson(`/api/fragments${id === undefined ? '' : `/${pathId(id)}`}`, {method:'POST', headers:await this.writeHeaders(), body});
+  }
+  convertFragment(id: string, form: FragmentConversionForm): Promise<FragmentDetail> { return this.postJson(`/api/fragments/${pathId(id)}/convert`, form); }
+  trashFragment(id: string, version: number): Promise<void> { return this.postEmpty(`/api/fragments/${pathId(id)}/trash`, {version}); }
+  restoreFragment(id: string, version: number): Promise<void> { return this.postEmpty(`/api/fragments/${pathId(id)}/restore`, {version}); }
+  topics(): Promise<Topic[]> { return this.readJson('/api/topics'); }
+  topic(id: string): Promise<TopicDetail> { return this.readJson(`/api/topics/${pathId(id)}`); }
+  saveTopic(form: TopicForm, id?: string): Promise<TopicDetail> { return this.postJson(`/api/topics${id === undefined ? '' : `/${pathId(id)}`}`, form); }
 
   saveStage(form: StageForm, id?: string): Promise<StageDetail> {
     return this.postJson(`/api/stages${id === undefined ? '' : `/${pathId(id)}`}`, form);

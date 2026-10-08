@@ -33,14 +33,15 @@ final class DatabaseSnapshot {
             try(Connection connection=Objects.requireNonNull(db.getDataSource()).getConnection()) {
                 connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
                 connection.setReadOnly(true);connection.setAutoCommit(false);
+                int version=databaseVersion(connection);List<Table> tables=tables(version);
                 try(var zip=new ZipOutputStream(Files.newOutputStream(temporary))) {
-                    Properties manifest=new Properties();manifest.setProperty("format",FORMAT);manifest.setProperty("version","1");manifest.setProperty("schema","1");
+                    Properties manifest=new Properties();manifest.setProperty("format",FORMAT);manifest.setProperty("version",Integer.toString(version));manifest.setProperty("schema",Integer.toString(version));
                     manifest.setProperty("createdAt",Instant.now().toString());manifest.setProperty("database",connection.getMetaData().getDatabaseProductName());
                     MessageDigest digest=MessageDigest.getInstance("SHA-256");
                     zip.putNextEntry(new ZipEntry("snapshot.bin"));
                     var data=new DataOutputStream(new DigestOutputStream(zip,digest));
-                    data.writeUTF(FORMAT);data.writeInt(1);data.writeInt(TABLES.size());
-                    for(Table table:TABLES) {
+                    data.writeUTF(FORMAT);data.writeInt(version);data.writeInt(tables.size());
+                    for(Table table:tables) {
                         data.writeUTF(table.name());data.writeInt(table.columns().size());
                         for(Column column:table.columns()) { data.writeUTF(column.name());data.writeUTF(column.kind().name()); }
                         long count;try(var statement=connection.createStatement();var rows=statement.executeQuery("SELECT COUNT(*) FROM "+table.name())) {rows.next();count=rows.getLong(1);}
@@ -75,14 +76,16 @@ final class DatabaseSnapshot {
                 byte[] buffer=new byte[65536];long total=0;int size;
                 while((size=input.read(buffer))!=-1) {total+=size;if(total>MAX_BYTES)throw new IOException("Snapshot exceeds 20 GiB restore limit");output.write(buffer,0,size);}
             }
-            inspect(copy,null); // All structure, row counts, types, relationships and checksum checked before writes.
+            int sourceVersion=inspect(copy,null); // All structure, row counts, types, relationships and checksum checked before writes.
             try(Connection connection=Objects.requireNonNull(db.getDataSource()).getConnection()) {
                 connection.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);connection.setAutoCommit(false);
                 try {
                     try(var statement=connection.createStatement();var lock=statement.executeQuery("SELECT id FROM submission_lock WHERE id=1 FOR UPDATE")) {
                         if(!lock.next())throw new IllegalStateException("Target schema is not initialized");
                     }
-                    for(Table table:TABLES) {
+                    int targetVersion=databaseVersion(connection);
+                    if(sourceVersion>targetVersion)throw new IOException("Target schema cannot hold this snapshot version");
+                    for(Table table:tables(targetVersion)) {
                         try(var statement=connection.createStatement();var rows=statement.executeQuery("SELECT COUNT(*) FROM "+table.name())) {
                             rows.next();if(rows.getLong(1)!=(table.name().equals("submission_lock")?1:0))throw new IllegalStateException("Restore requires an empty target database; existing data is never overwritten");
                         }
@@ -92,6 +95,20 @@ final class DatabaseSnapshot {
                 } catch(Exception error) {connection.rollback();throw error;}
             }
         } finally {Files.deleteIfExists(copy);Files.deleteIfExists(directory);}
+    }
+
+    private static List<Table> tables(int version)throws IOException {
+        return switch(version){case 1->V1_TABLES;case 2->TABLES;default->throw new IOException("Unsupported snapshot format or schema");};
+    }
+    private static int databaseVersion(Connection connection)throws SQLException,IOException {
+        Set<String> names=new HashSet<>();
+        try(var rows=connection.getMetaData().getTables(connection.getCatalog(),connection.getSchema(),null,null)) {
+            while(rows.next())names.add(rows.getString("TABLE_NAME").toLowerCase(Locale.ROOT));
+        }
+        long present=MEMORY_TABLES.stream().filter(table->names.contains(table.name())).count();
+        if(present==0)return 1;
+        if(present!=MEMORY_TABLES.size())throw new IOException("Incomplete memory schema; refusing a partial snapshot");
+        return 2;
     }
 
     private static Path privateDirectory(Path parent) throws IOException {
@@ -133,19 +150,22 @@ final class DatabaseSnapshot {
     }
     private static String decode(byte[] bytes)throws IOException {return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();}
 
-    private static void inspect(Path path,Connection destination)throws Exception {
+    private static int inspect(Path path,Connection destination)throws Exception {
         try(var zip=new ZipFile(path.toFile())) {
             var entries=Collections.list(zip.entries());
             if(entries.size()!=2||entries.stream().map(ZipEntry::getName).distinct().count()!=2||zip.getEntry("manifest.properties")==null||zip.getEntry("snapshot.bin")==null)throw new IOException("Unexpected snapshot entries");
             Properties manifest=new Properties();
             try(var stream=zip.getInputStream(zip.getEntry("manifest.properties"))) {byte[] bytes=stream.readNBytes(16385);if(bytes.length>16384)throw new IOException("Manifest too large");manifest.load(new ByteArrayInputStream(bytes));}
-            if(!FORMAT.equals(manifest.getProperty("format"))||!"1".equals(manifest.getProperty("version"))||!"1".equals(manifest.getProperty("schema")))throw new IOException("Unsupported snapshot format or schema");
+            String declaredVersion=manifest.getProperty("version");
+            if(!FORMAT.equals(manifest.getProperty("format"))||!Set.of("1","2").contains(Objects.toString(declaredVersion,""))||!declaredVersion.equals(manifest.getProperty("schema")))throw new IOException("Unsupported snapshot format or schema");
+            int version=Integer.parseInt(declaredVersion);List<Table> tables=tables(version);
+            if(destination!=null&&databaseVersion(destination)<version)throw new IOException("Target schema cannot hold this snapshot version");
             String expected=manifest.getProperty("sha256","");if(!expected.matches("[0-9a-f]{64}"))throw new IOException("Missing snapshot checksum");
             MessageDigest digest=MessageDigest.getInstance("SHA-256");
             var validation=new Relationships();
             try(var raw=zip.getInputStream(zip.getEntry("snapshot.bin"));var input=new DataInputStream(new DigestInputStream(new LimitedInputStream(raw),digest))) {
-                if(!FORMAT.equals(input.readUTF())||input.readInt()!=1||input.readInt()!=TABLES.size())throw new IOException("Invalid snapshot header");
-                for(Table table:TABLES) {
+                if(!FORMAT.equals(input.readUTF())||input.readInt()!=version||input.readInt()!=tables.size())throw new IOException("Invalid snapshot header");
+                for(Table table:tables) {
                     if(!table.name().equals(input.readUTF())||input.readInt()!=table.columns().size())throw new IOException("Unexpected snapshot table");
                     for(Column column:table.columns())if(!column.name().equals(input.readUTF())||!column.kind().name().equals(input.readUTF()))throw new IOException("Unexpected snapshot columns");
                     long count=input.readLong();if(count<0||count>MAX_ROWS||!Long.toString(count).equals(manifest.getProperty("rows."+table.name())))throw new IOException("Invalid snapshot row count");
@@ -163,9 +183,11 @@ final class DatabaseSnapshot {
                     }
                     if(table.name().equals("submission_lock")&&count!=1)throw new IOException("Invalid submission lock");
                 }
+                validation.finish();
                 if(input.read()!=-1)throw new IOException("Trailing snapshot data");
             }
             if(!MessageDigest.isEqual(HexFormat.of().parseHex(expected),digest.digest()))throw new IOException("Snapshot checksum mismatch");
+            return version;
         }
     }
     private static final class LimitedInputStream extends FilterInputStream {
@@ -176,17 +198,69 @@ final class DatabaseSnapshot {
         @Override public int read(byte[] buffer,int offset,int length)throws IOException{int size=in.read(buffer,offset,length);if(size>0)count(size);return size;}
     }
     private static final class Relationships {
-        final Map<Object,Object> stages=new HashMap<>(),entries=new HashMap<>();final Map<Object,Integer> photos=new HashMap<>();
+        final Set<Object> users=new HashSet<>();
+        final Map<Object,Object> stages=new HashMap<>(),entries=new HashMap<>(),fragments=new HashMap<>(),topics=new HashMap<>();
+        final Map<Object,Integer> photos=new HashMap<>(),fragmentPhotos=new HashMap<>();
+        final Set<List<Object>> conversions=new HashSet<>(),conversionTargets=new HashSet<>(),topicReferences=new HashSet<>();
+        final Map<Object,Set<Integer>> topicPositions=new HashMap<>();
+
+        void finish()throws IOException {
+            for(Set<Integer> positions:topicPositions.values())
+                for(int index=0;index<positions.size();index++)
+                    if(!positions.contains(index))throw new IOException("Non-contiguous topic ordering");
+        }
         void check(Table table,Map<String,Object> row)throws IOException {
             if(row.get("version") instanceof Long version&&version<0)throw new IOException("Negative snapshot version");
+            if(Set.of("fragments","fragment_photos","topics","topic_entries").contains(table.name())) {
+                uuid(row.get("id"));
+                if(row.containsKey("submission_key"))uuid(row.get("submission_key"));
+                if(row.containsKey("owner")&&!users.contains(row.get("owner")))throw new IOException("Unknown memory owner");
+            }
             switch(table.name()) {
+                case "users"->users.add(row.get("username"));
                 case "stages"->stages.put(row.get("id"),row.get("owner"));
                 case "entries"->{if(row.get("stage_id")!=null&&!Objects.equals(stages.get(row.get("stage_id")),row.get("owner")))throw new IOException("Invalid stage owner");entries.put(row.get("id"),row.get("owner"));}
                 case "reflections"->{Object stage=row.get("stage_id"),entry=row.get("entry_id");if((stage==null)==(entry==null)||!Objects.equals((stage!=null?stages:entries).get(stage!=null?stage:entry),row.get("owner")))throw new IOException("Invalid reflection target");}
                 case "photos"->{if(!entries.containsKey(row.get("entry_id"))||!Set.of("image/png","image/jpeg").contains(row.get("content_type"))||photos.merge(row.get("entry_id"),1,Integer::sum)>6)throw new IOException("Invalid photo relation");}
                 case "submission_lock"->{if(!Integer.valueOf(1).equals(row.get("id")))throw new IOException("Invalid submission lock");}
+                case "fragments"->{
+                    textLength(row,"body",10000,true);fragmentDate(row);
+                    Object target=row.get("converted_entry_id"),key=row.get("conversion_key"),owner=row.get("owner");
+                    if((target==null)!=(key==null))throw new IOException("Unpaired fragment conversion linkage");
+                    if(target!=null) {
+                        uuid(key);
+                        if(!Objects.equals(entries.get(target),owner))throw new IOException("Invalid fragment conversion owner");
+                        if(!conversions.add(List.of(owner,key))||!conversionTargets.add(List.of(owner,target)))throw new IOException("Duplicate fragment conversion linkage");
+                    }
+                    fragments.put(row.get("id"),owner);
+                }
+                case "fragment_photos"->{
+                    if(!fragments.containsKey(row.get("fragment_id"))||!Set.of("image/png","image/jpeg").contains(row.get("content_type"))||((byte[])row.get("image_data")).length==0||fragmentPhotos.merge(row.get("fragment_id"),1,Integer::sum)>6)throw new IOException("Invalid fragment photo relation");
+                }
+                case "topics"->{textLength(row,"title",120,true);textLength(row,"description",10000,false);topics.put(row.get("id"),row.get("owner"));}
+                case "topic_entries"->{
+                    Object topic=row.get("topic_id"),entry=row.get("entry_id"),owner=row.get("owner");
+                    if(!Objects.equals(topics.get(topic),owner)||!Objects.equals(entries.get(entry),owner))throw new IOException("Invalid topic entry owner");
+                    int position=(Integer)row.get("position_index");
+                    Set<Integer> positions=topicPositions.computeIfAbsent(topic,unused->new HashSet<>());
+                    if(position<0||position>=200||!positions.add(position)||positions.size()>200||!topicReferences.add(List.of(topic,entry)))throw new IOException("Invalid topic ordering or duplicate reference");
+                }
                 default->{}
             }
+        }
+        private static void uuid(Object value)throws IOException {
+            if(!(value instanceof String text))throw new IOException("Invalid memory identifier or submission key");
+            try {if(!UUID.fromString(text).toString().equals(text))throw new IllegalArgumentException();}
+            catch(IllegalArgumentException error){throw new IOException("Invalid memory identifier or submission key",error);}
+        }
+        private static void textLength(Map<String,Object> row,String field,int maximum,boolean required)throws IOException {
+            String text=(String)row.get(field);
+            if(text.length()>maximum||(required&&text.isBlank()))throw new IOException("Invalid memory text length");
+        }
+        private static void fragmentDate(Map<String,Object> row)throws IOException {
+            String precision=(String)row.get("date_precision");LocalDate date=(LocalDate)row.get("occurred_on");
+            if(!Set.of("DAY","MONTH","YEAR","UNKNOWN").contains(precision)||("UNKNOWN".equals(precision)!=(date==null)))throw new IOException("Invalid fragment date precision");
+            if(date!=null&&(("MONTH".equals(precision)&&date.getDayOfMonth()!=1)||("YEAR".equals(precision)&&date.getDayOfYear()!=1)))throw new IOException("Unnormalized fragment date");
         }
     }
 }

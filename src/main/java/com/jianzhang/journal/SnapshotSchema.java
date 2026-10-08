@@ -15,7 +15,8 @@ final class SnapshotSchema {
     static Column text(String name,int bytes) { return new Column(name,Kind.TEXT,false,bytes); }
     static Column nullableText(String name,int bytes) { return new Column(name,Kind.TEXT,true,bytes); }
     static Column col(String name,Kind kind,boolean nullable) { return new Column(name,kind,nullable,64); }
-    static final List<Table> TABLES=List.of(
+    // Immutable layout of snapshots emitted before memory features. Never append columns here.
+    static final List<Table> V1_TABLES=List.of(
         new Table("users",List.of(text("username",320),text("password_hash",400),col("created_at",Kind.INSTANT,false))),
         new Table("stages",List.of(text("id",144),text("owner",320),text("title",320),text("summary",40000),col("start_year",Kind.INTEGER,true),col("end_year",Kind.INTEGER,true),col("ongoing",Kind.BOOLEAN,false),col("version",Kind.LONG,false),text("submission_key",144),col("created_at",Kind.INSTANT,false))),
         new Table("entries",List.of(text("id",144),text("owner",320),nullableText("stage_id",144),text("title",480),text("body",400000),text("feelings",120000),col("occurred_on",Kind.DATE,true),text("date_precision",40),text("category",80),text("mood",240),text("place",640),text("tags",1200),col("highlight",Kind.BOOLEAN,false),col("version",Kind.LONG,false),text("submission_key",144),col("deleted_at",Kind.INSTANT,true),col("created_at",Kind.INSTANT,false),col("updated_at",Kind.INSTANT,false))),
@@ -23,4 +24,11 @@ final class SnapshotSchema {
         new Table("photos",List.of(text("id",144),text("entry_id",144),text("content_type",120),new Column("image_data",Kind.BYTES,false,8*1024*1024),col("created_at",Kind.INSTANT,false))),
         new Table("submission_lock",List.of(col("id",Kind.INTEGER,false)))
     );
+    static final List<Table> MEMORY_TABLES=List.of(
+        new Table("fragments",List.of(text("id",144),text("owner",320),text("body",40000),col("occurred_on",Kind.DATE,true),text("date_precision",40),col("version",Kind.LONG,false),text("submission_key",144),nullableText("converted_entry_id",144),nullableText("conversion_key",144),col("deleted_at",Kind.INSTANT,true),col("created_at",Kind.INSTANT,false),col("updated_at",Kind.INSTANT,false))),
+        new Table("fragment_photos",List.of(text("id",144),text("fragment_id",144),text("content_type",120),new Column("image_data",Kind.BYTES,false,8*1024*1024),col("created_at",Kind.INSTANT,false))),
+        new Table("topics",List.of(text("id",144),text("owner",320),text("title",480),text("description",40000),col("version",Kind.LONG,false),text("submission_key",144),col("created_at",Kind.INSTANT,false),col("updated_at",Kind.INSTANT,false))),
+        new Table("topic_entries",List.of(text("id",144),text("owner",320),text("topic_id",144),text("entry_id",144),col("position_index",Kind.INTEGER,false)))
+    );
+    static final List<Table> TABLES=java.util.stream.Stream.concat(V1_TABLES.stream(),MEMORY_TABLES.stream()).toList();
 }

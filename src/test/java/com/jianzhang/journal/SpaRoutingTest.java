@@ -24,4 +24,9 @@ class SpaRoutingTest {
         for(String path:new String[]{"/app/unknown-route","/app/api/session","/app/assets/missing.js"})
             mvc().perform(get(path).with(user("synthetic-spa"))).andExpect(status().isNotFound());
     }
+    @Test void memoryToolsHaveReloadableRoutesWithoutOpeningUnknownPaths()throws Exception{
+        for(String path:new String[]{"/app/fragments","/app/topics","/app/topics/valid-id","/app/compare"})
+            mvc().perform(get(path).with(user("synthetic-spa"))).andExpect(status().isOk()).andExpect(forwardedUrl("/app/index.html"));
+        mvc().perform(get("/app/fragments/unrecognized-action").with(user("synthetic-spa"))).andExpect(status().isNotFound());
+    }
 }

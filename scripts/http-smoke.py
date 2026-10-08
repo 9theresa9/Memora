@@ -152,9 +152,59 @@ def main():
             unknown_entry = call('/api/entries', 'POST', payload, content_type)['entry']
             assert unknown_entry['occurredOn'] is None
             review = call('/api/review?year=2026'); assert review['total'] == 1 and review['highlights'] == 1
+            # Fragment/topic operations use the same authenticated session and guards.
+            fragment_form = dict(body='Original fragment source 🌱', occurredOn='2015-09-23', precision='YEAR', version=0, submissionKey=str(uuid.uuid4()))
+            fragment_payload, fragment_type = multipart(fragment_form, png())
+            call('/api/fragments', 'POST', fragment_payload, fragment_type, token=False, expected=403)
+            call('/api/fragments', 'POST', fragment_payload, fragment_type, identity='different-owner', expected=401)
+            fragment = call('/api/fragments', 'POST', fragment_payload, fragment_type)
+            fid = fragment['fragment']['id']; fphoto = fragment['photos'][0]['id']
+            assert fragment['fragment']['occurredOn'] == '2015-01-01'
+            assert call('/api/fragments', 'POST', fragment_payload, fragment_type)['fragment']['id'] == fid
+            original_photo = call('/api/fragments/photos/' + fphoto)
+            conversion = dict(version=0, submissionKey=str(uuid.uuid4()), stageId=stage['id'], title='From a fragment', feelings='Then feeling')
+            converted = call('/api/fragments/' + fid + '/convert', 'POST', conversion)
+            converted_id = converted['fragment']['convertedEntryId']
+            conversion_retry = dict(conversion, submissionKey=str(uuid.uuid4()))
+            assert call('/api/fragments/' + fid + '/convert', 'POST', conversion_retry)['fragment']['convertedEntryId'] == converted_id
+            converted_entry = call('/api/entries/' + converted_id)
+            assert converted_entry['entry']['body'] == fragment_form['body']
+            assert converted_entry['entry']['stageId'] == stage['id'] and converted_entry['entry']['occurredOn'] == '2015-01-01'
+            assert call('/media/' + converted_entry['photos'][0]['id']) == original_photo
+            call('/api/fragments/' + fid, 'POST', fragment_payload, fragment_type, expected=409)
+            assert call('/api/fragments/' + fid)['fragment']['body'] == fragment_form['body']
+            now_reflection = dict(body='A real later reflection', submissionKey=str(uuid.uuid4()))
+            compared = call('/api/entries/' + converted_id + '/reflections', 'POST', now_reflection)
+            assert compared['entry']['feelings'] == 'Then feeling' and compared['reflections'][0]['body'] == now_reflection['body']
+            assert len(compared['reflections'][0]['createdAt']) == 10
+            topic_form = dict(title='Across stages', description='Curated references', entryIds=[converted_id, eid], version=0, submissionKey=str(uuid.uuid4()))
+            topic = call('/api/topics', 'POST', topic_form); tid = topic['topic']['id']
+            assert call('/api/topics', 'POST', topic_form)['topic']['id'] == tid
+            second_topic = call('/api/topics', 'POST', dict(topic_form, title='Another view', submissionKey=str(uuid.uuid4())))
+            assert len(second_topic['entries']) == 2
+            reordered = dict(topic_form, entryIds=[eid, converted_id])
+            topic = call('/api/topics/' + tid, 'POST', reordered)
+            assert [ref['entryId'] for ref in topic['entries']] == [eid, converted_id]
+            call('/api/topics/' + tid, 'POST', topic_form, expected=409)
+            call('/api/entries/' + converted_id + '/trash', 'POST', {'version': 0}, expected=204)
+            hidden_reference = call('/api/topics/' + tid)['entries'][1]
+            assert hidden_reference['unavailable'] and 'entry' not in hidden_reference
+            call('/api/entries/' + converted_id, expected=404)
+            assert call('/api/fragments/' + fid)['fragment']['convertedEntryUnavailable']
+            assert call('/api/fragments/' + fid + '/convert', 'POST', conversion)['fragment']['convertedEntryId'] == converted_id
+            call('/api/entries/' + converted_id + '/restore', 'POST', {'version': 1}, expected=204)
+            assert not call('/api/topics/' + tid)['entries'][1]['unavailable']
+            call('/api/fragments/' + fid + '/trash', 'POST', {'version': 1}, expected=204)
+            call('/api/fragments/photos/' + fphoto, expected=404)
+            assert call('/api/entries/' + converted_id)['entry']['body'] == fragment_form['body']
+            call('/api/fragments/' + fid + '/restore', 'POST', {'version': 2}, expected=204)
+            assert call('/api/fragments/photos/' + fphoto) == original_photo
             archive = call('/api/export', 'POST', b'')
             with zipfile.ZipFile(io.BytesIO(archive)) as exported:
-                assert 'manifest.json' in exported.namelist()
+                assert json.loads(exported.read('manifest.json'))['version'] == 2
+                assert 'fragments/' + fid + '.json' in exported.namelist()
+                assert 'topics/' + tid + '.json' in exported.namelist()
+                assert any(name.startswith('fragment_photos/' + fid + '/') for name in exported.namelist())
                 content = b'\n'.join(exported.read(name) for name in exported.namelist())
                 assert b'Updated synthetic body.' in content
                 assert b'password_hash' not in content and password.encode() not in content
@@ -165,7 +215,12 @@ def main():
             assert persisted['entry']['body'] == 'Updated synthetic body.'
             assert len(persisted['reflections']) == 1 and persisted['photos'] == []
             assert call('/api/entries/' + unknown_entry['id'])['entry']['occurredOn'] is None
-            print('PASS (' + options.database + '): real HTTP login/rotated session/CSRF, expected-account mutation/logout guard, production shell, create retry, date precision, feelings/reflections, multipart photo, filters, stale edits, trash/restore/media isolation, photo removal, year review, ZIP, logout, JVM restart persistence.')
+            assert call('/api/fragments/' + fid)['fragment']['convertedEntryId'] == converted_id
+            assert call('/api/fragments/photos/' + fphoto) == original_photo
+            assert [ref['entryId'] for ref in call('/api/topics/' + tid)['entries']] == [eid, converted_id]
+            persisted_comparison = call('/api/entries/' + converted_id)
+            assert persisted_comparison['entry']['feelings'] == 'Then feeling' and persisted_comparison['reflections'][0]['body'] == now_reflection['body']
+            print('PASS (' + options.database + '): real HTTP login/rotated session/CSRF, expected-account mutation/logout guard, production shell, create retry, date precision, feelings/reflections, multipart photo, filters, stale edits, trash/restore/media isolation, photo removal, year review, ZIP v2, fragments/photos/conversion retry/source preservation, curated topic order/trash references, original/later reflection mapping, logout, JVM restart persistence.')
         finally:
             stop(); log.close()
 

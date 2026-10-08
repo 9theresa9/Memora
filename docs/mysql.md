@@ -62,7 +62,7 @@ Flyway may create/validate empty schema tables during startup, including the sub
 
 Check login, complete counts, representative text and photos, date precision, trash, reflections and restart persistence on the restored installation before switching traffic. Keep the original database unchanged for rollback. Switching back after accepting new writes on MySQL would omit those new writes from the old H2 copy; reconcile/export them explicitly rather than silently discarding them.
 
-The portable format currently supports schema version 1, at most 1,000,000 rows per table and a 20 GiB uncompressed payload. These limits fail closed. Restore uses temporary disk space approximately the size of the ZIP and bounded per-row photo memory; allow adequate free disk. Stop writing applications during restore even though the submission lock serializes application inserts.
+Current databases write portable schema version 2, including fragments, fragment photos, topics and ordered references. Exact version-1 snapshots remain supported for non-destructive restore into an empty current database; read-only old H2 databases without the four new tables still export version 1. A partially upgraded schema and version-2 restore into an old schema fail closed. See [memory backup format](memory-backup-format.md). Limits remain at most 1,000,000 rows per table and a 20 GiB uncompressed payload. These limits fail closed. Restore uses temporary disk space approximately the size of the ZIP and bounded per-row photo memory; allow adequate free disk. Stop writing applications during restore even though the submission lock serializes application inserts.
 
 ## Explicit H2 → MySQL migration (separate from routine backup)
 
