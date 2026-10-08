@@ -121,19 +121,23 @@ test('actual compiled template retains the mounted editor and file input during 
  const app=makeApp({session:async()=>({username:'alice'})});await app.mount();app.route.value={kind:'entryEditor'};app.state.draft=stateFns.createEntryDraft();
  const template=readFileSync(new URL('../src/ProductionApp.vue',import.meta.url),'utf8').match(/<template>([\s\S]*)<\/template>/)![1];
  const render=new Function('Vue',compile(template,{mode:'function',prefixIdentifiers:true}).code)(vue);
- type Node={tag:string;props:Record<string,any>;children:Node[];parent:Node|null;tagName:string;addEventListener:Function;removeEventListener:Function};
- const node=(tag:string):Node=>({tag,props:{},children:[],parent:null,tagName:tag.toUpperCase(),addEventListener(){},removeEventListener(){}});
+ type Node={tag:string;props:Record<string,any>;children:Node[];options:any[];parent:Node|null;tagName:string;addEventListener:Function;removeEventListener:Function};
+ const node=(tag:string):Node=>({tag,props:{},children:[],options:[],parent:null,tagName:tag.toUpperCase(),addEventListener(){},removeEventListener(){}});
  function insert(child:Node,parent:Node,anchor?:Node|null){if(child.parent)child.parent.children.splice(child.parent.children.indexOf(child),1);child.parent=parent;const index=anchor?parent.children.indexOf(anchor):-1;if(index<0)parent.children.push(child);else parent.children.splice(index,0,child);}
  const renderer=vue.createRenderer<Node,Node>({createElement:tag=>node(tag),createText:()=>node('text'),createComment:()=>node('comment'),setText(){},setElementText(){},parentNode:child=>child.parent,nextSibling:child=>child.parent?.children[child.parent.children.indexOf(child)+1]||null,insert,remove(child){if(child.parent)child.parent.children.splice(child.parent.children.indexOf(child),1);child.parent=null;},patchProp(element,key,_old,value){element.props[key]=value;},insertStaticContent(_content,parent,anchor){const child=node('static');insert(child,parent,anchor);return [child,child];}});
  let mounts=0,unmounts=0;const Editor=vue.defineComponent({setup(){vue.onMounted(()=>mounts++);vue.onUnmounted(()=>unmounts++);return ()=>vue.h('input',{type:'file','data-test-picker':true});}});
- const view=renderer.createApp({setup:()=>app,render});view.component('EditorForm',Editor);for(const name of ['ReflectionSection','EntryCollection','PhotoGallery','FragmentInbox','TopicEditor','ReflectionComparison','SafetySettings','DraftRecovery'])view.component(name,{render:()=>null});
+ const view=renderer.createApp({setup:()=>({...app,categories:stateFns.categories}),render});view.component('EditorForm',Editor);view.component('AlbumCollection',{props:['active'],setup:(props:any)=>()=>props.active?vue.h('img',{'data-private-album-photo':true}):null});for(const name of ['AlbumIcon','AlbumHome','ReflectionSection','EntryCollection','PhotoGallery','FragmentInbox','TopicEditor','ReflectionComparison','SafetySettings','DraftRecovery'])view.component(name,{render:()=>null});
  const root=node('root');view.mount(root);await vue.nextTick();
  const find=(target:Node,predicate:(node:Node)=>boolean):Node|undefined=>predicate(target)?target:target.children.map(child=>find(child,predicate)).find(Boolean);
  const picker=find(root,item=>item.props['data-test-picker']);assert.ok(picker);assert.equal(mounts,1);
  app.window.dispatch('blur');await vue.nextTick();assert.equal(unmounts,0,'temporary privacy gating must not destroy a file chooser target');assert.equal(find(root,item=>item.props['data-test-picker']),picker);
  const region=find(root,item=>item.props.class==='j-private-region');assert.ok(region);assert.equal(region.props.hidden,true);assert.equal(region.props.inert,true);
  app.window.dispatch('focus');await flush();await vue.nextTick();assert.equal(find(root,item=>item.props['data-test-picker']),picker);assert.equal(mounts,1);
- app.state.username=null;await vue.nextTick();assert.equal(unmounts,1,'actual logout still destroys the private editor');view.unmount();app.unmount();
+ app.route.value={kind:'entries',filters:{}};app.state.draft=null;app.state.page={items:[{entry:{id:'album-private'},photos:[{id:'private-photo'}],reflections:[]}],page:0,hasNext:false};await vue.nextTick();
+ assert.ok(find(root,item=>item.props['data-private-album-photo']),'verified album receives an active media binding');
+ app.window.dispatch('blur');await vue.nextTick();assert.equal(find(root,item=>item.props['data-private-album-photo']),undefined,'the new album cannot render private media during a temporary lock');
+ app.window.dispatch('focus');await flush();await vue.nextTick();assert.ok(find(root,item=>item.props['data-private-album-photo']));
+ app.state.username=null;await vue.nextTick();assert.equal(find(root,item=>item.props['data-private-album-photo']),undefined,'account clearing destroys the album');assert.equal(unmounts,1,'leaving the editor destroys it once');view.unmount();app.unmount();
 });
 
 test('server draft recovery is explicit, uses target version, and blocks photo-less uncertain retry',async()=>{
@@ -168,4 +172,12 @@ test('delayed recovery preserves text and photo choices made after replacement c
 });
 test('delayed discard preserves local edits made after confirmation instead of clearing the editor',async()=>{
  let release!:()=>void,started!:()=>void;const deleting=new Promise<void>(resolve=>{started=resolve;});const stored={id:'remote',kind:'entry',revision:1,targetId:null,targetVersion:null,submissionKey:'key',form:{body:'saved draft',precision:'UNKNOWN',date:''},attempt:null,expiresAt:'2026-10-15T00:00:00Z',target:{status:'NEW',currentVersion:null,currentId:null}};const app=makeApp({session:async()=>({username:'alice'}),recoverServerDraft:async()=>stored,discardServerDraft:async()=>{started();await new Promise<void>(resolve=>release=resolve);},stages:async()=>[]});await app.mount();await app.recoverPrivateDraft(stored);const original=app.state.draft;const discarding=app.discardPrivateDraft(stored);await deleting;app.state.draft.form.body='later unsaved text';release();await discarding;assert.equal(app.state.draft,original);assert.equal(app.state.draft.form.body,'later unsaved text');app.unmount();
+});
+
+
+test('album view and focus-reading are page-local presentation state that cannot survive route or account clearing',async()=>{
+ const app=makeApp({session:async()=>({username:'alice'}),home:async()=>emptyHome()});await app.mount();
+ assert.equal(app.collectionMode?.value,'album');assert.equal(app.focusedReading?.value,false);
+ app.focusedReading.value=true;app.applyRoute('#/entries');assert.equal(app.focusedReading.value,false);
+ app.collectionMode.value='list';app.focusedReading.value=true;app.clearLoaded();assert.equal(app.focusedReading.value,false);assert.equal(app.collectionMode.value,'list');app.state.username=null;assert.equal(app.collectionMode.value,'album');app.unmount();
 });
