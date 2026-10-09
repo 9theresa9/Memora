@@ -261,23 +261,36 @@ async function main() {
       const chapterTitle = `Synthetic ${label} chapter response recovery`;
       await page.locator('#stage-title').fill(chapterTitle);
       let droppedChapterResponse = false;
+      let resolveDroppedReply, rejectDroppedReply;
+      const droppedReply = new Promise((resolve, reject) => {
+        resolveDroppedReply = resolve; rejectDroppedReply = reject;
+      });
       const dropCommittedReply = async route => {
         if (!droppedChapterResponse && route.request().method() === 'POST') {
           droppedChapterResponse = true;
           // The real server commits the actual protected request. Only delivery
           // of its real response is interrupted; no synthetic response is used.
-          const committed = await route.fetch();
-          await assertStatus(committed, 200, 'chapter committed before response loss');
-          const saved = await committed.json();
-          assert.equal(saved.stage.version, chapterBefore.stage.version + 1);
-          assert.equal(saved.stage.title, chapterTitle);
-          await route.abort('failed');
+          try {
+            const committed = await route.fetch();
+            await assertStatus(committed, 200, 'chapter committed before response loss');
+            const saved = await committed.json();
+            assert.equal(saved.stage.version, chapterBefore.stage.version + 1);
+            assert.equal(saved.stage.title, chapterTitle);
+            await route.abort('failed');
+            resolveDroppedReply();
+          } catch (error) { rejectDroppedReply(error); }
         } else await route.continue();
       };
       await page.route(config.base + chapterPath, dropCommittedReply);
       try {
-        await page.getByRole('button', {name: '保存到私人档案', exact: true}).click();
+        // The recovery region appears as soon as an attempt exists, including
+        // while its POST is pending. Wait for abort completion before unroute.
+        await Promise.all([droppedReply,
+          page.waitForEvent('requestfailed', {predicate: request =>
+            request.url() === config.base + chapterPath && request.method() === 'POST', timeout: 20000}),
+          page.getByRole('button', {name: '保存到私人档案', exact: true}).click()]);
         await page.getByRole('region', {name: '章节保存结果核对', exact: true}).waitFor();
+        await page.locator('.j-outcome-unknown').waitFor();
       } finally { await page.unroute(config.base + chapterPath, dropCommittedReply); }
       assert.equal(droppedChapterResponse, true);
       assert.equal(await page.locator('#stage-title').isDisabled(), true);

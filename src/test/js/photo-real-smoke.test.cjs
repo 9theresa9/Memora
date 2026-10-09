@@ -7,6 +7,53 @@ const runnerPath = path.resolve(__dirname, '../../../scripts/ui/photo-real-smoke
 const implemented = fs.existsSync(runnerPath);
 const runner = implemented ? require(runnerPath) : {};
 
+test('lost-response probe waits for the committed route before removing interception', async () => {
+  const source = fs.readFileSync(runnerPath, 'utf8');
+  const block = source.slice(source.indexOf('      let droppedChapterResponse = false;'),
+    source.indexOf('      const chapterWrites ='));
+  const run = new (Object.getPrototypeOf(async function() {}).constructor)(
+    'page', 'config', 'chapterPath', 'assertStatus', 'assert', 'chapterBefore', 'chapterTitle', block);
+  let resolveFetch, resolveFailed, resolveAbort, handler, handling, removed = false, aborted = false;
+  const pendingFetch = new Promise(resolve => { resolveFetch = resolve; });
+  const pendingFailed = new Promise(resolve => { resolveFailed = resolve; });
+  const pendingAbort = new Promise(resolve => { resolveAbort = resolve; });
+  const fakeRoute = {request: () => ({method: () => 'POST'}), fetch: () => pendingFetch,
+    abort: async () => { assert.equal(removed, false); aborted = true; resolveFailed({}); await pendingAbort; }};
+  const page = {route: async (_url, callback) => { handler = callback; },
+    unroute: async () => { removed = true; }, waitForEvent: () => pendingFailed,
+    getByRole: () => ({click: async () => { handling = handler(fakeRoute); handling.catch(() => {}); },
+      waitFor: async () => {}}), locator: () => ({waitFor: async () => {}, isDisabled: async () => true})};
+  const running = run(page, {base: 'http://127.0.0.1:1234'}, '/api/stages/example',
+    async () => {}, assert, {stage: {version: 4}}, 'Synthetic title');
+  running.catch(() => {});
+  await new Promise(resolve => setImmediate(resolve));
+  try { assert.equal(removed, false, 'A visible recovery panel does not mean the pending request has settled'); }
+  finally { resolveFetch({json: async () => ({stage: {version: 5, title: 'Synthetic title'}})}); }
+  await new Promise(resolve => setImmediate(resolve));
+  try { assert.equal(aborted, true); assert.equal(removed, false, 'Do not unroute before abort finishes'); }
+  finally { resolveAbort(); }
+  await running; await handling;
+  assert.equal(aborted, true); assert.equal(removed, true);
+});
+
+test('lost-response handler failures reject the main flow and remove interception', async () => {
+  const source = fs.readFileSync(runnerPath, 'utf8');
+  const block = source.slice(source.indexOf('      let droppedChapterResponse = false;'),
+    source.indexOf('      const chapterWrites ='));
+  const run = new (Object.getPrototypeOf(async function() {}).constructor)(
+    'page', 'config', 'chapterPath', 'assertStatus', 'assert', 'chapterBefore', 'chapterTitle', block);
+  let handler, handling, removed = false, aborted = false;
+  const page = {route: async (_url, callback) => { handler = callback; },
+    unroute: async () => { removed = true; }, waitForEvent: async () => ({}),
+    getByRole: () => ({click: async () => { handling = handler({request: () => ({method: () => 'POST'}),
+      fetch: async () => ({}), abort: async () => { aborted = true; }}); }, waitFor: async () => {}})};
+  await assert.rejects(run(page, {base: 'http://127.0.0.1:1234'}, '/api/stages/example',
+    async () => { throw new Error('Commit response mismatch'); }, assert, {stage: {version: 4}}, 'Synthetic title'),
+  /Commit response mismatch/);
+  await handling;
+  assert.equal(removed, true); assert.equal(aborted, false);
+});
+
 test('real browser runner exists without launching Chromium when imported', () => {
   assert.ok(implemented, 'The real-server Playwright smoke script must exist');
 });
