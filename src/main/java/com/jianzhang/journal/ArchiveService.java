@@ -15,8 +15,8 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class ArchiveService {
     private final JdbcTemplate db;
-    private final PhotoSanitizer sanitizer;
-    public ArchiveService(JdbcTemplate db,PhotoSanitizer sanitizer){this.db=db;this.sanitizer=sanitizer;}
+    private final PhotoAssets assets;
+    public ArchiveService(JdbcTemplate db,PhotoAssets assets){this.db=db;this.assets=assets;}
     private static final String STAGES="SELECT s.*, (SELECT COUNT(*) FROM entries e WHERE e.stage_id=s.id AND e.owner=s.owner AND e.deleted_at IS NULL) experience_count, (SELECT COUNT(*) FROM reflections r WHERE r.stage_id=s.id AND r.owner=s.owner) reflection_count FROM stages s ";
     private static final String ENTRIES="SELECT e.*,s.title stage_title FROM entries e LEFT JOIN stages s ON s.id=e.stage_id AND s.owner=e.owner ";
     private static final RowMapper<Stage> STAGE=(r,n)->new Stage(r.getString("id"),r.getString("title"),r.getString("summary"),(Integer)r.getObject("start_year"),(Integer)r.getObject("end_year"),r.getBoolean("ongoing"),r.getLong("version"),r.getLong("experience_count"),r.getLong("reflection_count"));
@@ -55,7 +55,9 @@ public class ArchiveService {
             DatabaseTime.date(r,"created_at"),
             r.getString("target_title"),(r.getString("stage_id")!=null?"/stages/"+r.getString("stage_id"):"/entries/"+r.getString("entry_id"))+"#reflections-heading"),owner).stream().findFirst();
     }
-    public List<Photo> photos(String owner,String entryId){entry(owner,entryId,true);return db.query("SELECT id FROM photos WHERE entry_id=? ORDER BY created_at,id",(r,n)->new Photo(r.getString(1)),entryId);}
+    public List<Photo> photos(String owner,String entryId){return photos(owner,entryId,false);}
+    public List<Photo> removedPhotos(String owner,String entryId){return photos(owner,entryId,true);}
+    private List<Photo> photos(String owner,String entryId,boolean removed){entry(owner,entryId,true);return db.query("SELECT id FROM photos WHERE entry_id=? AND deleted_at IS "+(removed?"NOT ":"")+"NULL ORDER BY created_at,id",(r,n)->new Photo(r.getString(1)),entryId);}
     public long count(String owner,String what){return switch(what){case "reflections"->db.queryForObject("SELECT COUNT(*) FROM reflections WHERE owner=?",Long.class,owner);case "highlights"->db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL AND highlight=TRUE",Long.class,owner);default->db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL",Long.class,owner);};}
     @Transactional
     public String saveStage(String owner,String id,StageForm f){
@@ -68,18 +70,18 @@ public class ArchiveService {
     @Transactional
     public String saveEntry(String owner,String id,EntryForm f,List<MultipartFile> files){
         if(id==null){submissionLock();validateKey(f.getSubmissionKey());String existing=existing("entries",owner,f.getSubmissionKey());if(existing!=null)return existing;}
-        else entry(owner,id,true);
+        else {lockEntry(owner,id,f.getVersion());entry(owner,id,true);}
         validateOption(f.getCategory(),CATEGORIES);validateOption(f.getPrecision(),PRECISIONS);
         String stageId=safe(f.getStageId()).isBlank()?null:f.getStageId();if(stageId!=null)stage(owner,stageId);
         LocalDate date=f.getOccurredOn();if("UNKNOWN".equals(f.getPrecision()))date=null;
         else if(date==null||date.getYear()<1||date.getYear()>9999)throw new ArchiveProblem(400,"请填写回忆的时间，或选择「时间记不清了」。");
         else if("YEAR".equals(f.getPrecision()))date=date.withDayOfYear(1);else if("MONTH".equals(f.getPrecision()))date=date.withDayOfMonth(1);
-        List<PhotoSanitizer.CleanPhoto> clean=new ArrayList<>();if(files!=null)for(MultipartFile file:files)if(!file.isEmpty()){if(clean.size()>=6)throw new ArchiveProblem(400,"每段经历最多放 6 张照片。");clean.add(sanitizer.clean(file));}
+        List<MultipartFile> clean=new ArrayList<>();if(files!=null)for(MultipartFile file:files)if(!file.isEmpty()){if(clean.size()>=6)throw new ArchiveProblem(400,"每段经历最多放 6 张照片。");clean.add(file);}
         String title=safe(f.getTitle()).trim();if(title.isBlank())title="未命名的经历";
         if(id==null){id=UUID.randomUUID().toString();db.update("INSERT INTO entries(id,owner,stage_id,title,body,feelings,occurred_on,date_precision,category,mood,place,tags,highlight,submission_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",id,owner,stageId,title,f.getBody(),safe(f.getFeelings()),date,f.getPrecision(),f.getCategory(),safe(f.getMood()),safe(f.getPlace()),safe(f.getTags()),f.getHighlight(),f.getSubmissionKey());}
         else {int changed=db.update("UPDATE entries SET stage_id=?,title=?,body=?,feelings=?,occurred_on=?,date_precision=?,category=?,mood=?,place=?,tags=?,highlight=?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=? AND owner=? AND version=? AND deleted_at IS NULL",stageId,title,f.getBody(),safe(f.getFeelings()),date,f.getPrecision(),f.getCategory(),safe(f.getMood()),safe(f.getPlace()),safe(f.getTags()),f.getHighlight(),id,owner,f.getVersion());if(changed!=1)throw ArchiveProblem.conflict();}
-        int count=db.queryForObject("SELECT COUNT(*) FROM photos WHERE entry_id=?",Integer.class,id);if(count+clean.size()>6)throw new ArchiveProblem(400,"每段经历最多放 6 张照片，请先移除一些再添加。");
-        for(PhotoSanitizer.CleanPhoto photo:clean)db.update("INSERT INTO photos(id,entry_id,content_type,image_data) VALUES(?,?,?,?)",UUID.randomUUID().toString(),id,photo.contentType(),photo.bytes());
+        int count=db.queryForObject("SELECT COUNT(*) FROM photos WHERE entry_id=? AND deleted_at IS NULL",Integer.class,id);if(count+clean.size()>6)throw new ArchiveProblem(400,"每段经历最多放 6 张照片，请先移除一些再添加。");
+        for(MultipartFile file:clean){PhotoStorage.Asset photo=assets.save(file);db.update("INSERT INTO photos(id,entry_id,content_type,asset_id) VALUES(?,?,?,?)",UUID.randomUUID().toString(),id,photo.contentType(),photo.id());}
         return id;
     }
     @Transactional
@@ -96,17 +98,27 @@ public class ArchiveService {
         db.update("INSERT INTO reflections(id,owner,stage_id,entry_id,body,submission_key) VALUES(?,?,?,?,?,?)",UUID.randomUUID().toString(),owner,stageId,entryId,body,token);
     }
     @Transactional
-    public void removePhoto(String owner,String id,String photo,long version){
-        entry(owner,id,false);
-        if(db.queryForObject("SELECT COUNT(*) FROM photos WHERE id=? AND entry_id=?",Integer.class,photo,id)==0)throw ArchiveProblem.missing();
+    public void removePhoto(String owner,String id,String photo,long version){changePhoto(owner,id,photo,version,true);}
+    @Transactional
+    public void restorePhoto(String owner,String id,String photo,long version){changePhoto(owner,id,photo,version,false);}
+    private void changePhoto(String owner,String id,String photo,long version,boolean remove){
+        lockEntry(owner,id,version);entry(owner,id,false);
+        if(db.queryForObject("SELECT COUNT(*) FROM photos WHERE id=? AND entry_id=? AND deleted_at IS "+(remove?"":"NOT ")+"NULL",Integer.class,photo,id)==0)throw ArchiveProblem.missing();
         int changed=db.update("UPDATE entries SET version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=? AND owner=? AND version=? AND deleted_at IS NULL",id,owner,version);if(changed!=1)throw ArchiveProblem.conflict();
-        db.update("DELETE FROM photos WHERE id=? AND entry_id=?",photo,id);
+        if(!remove&&db.queryForObject("SELECT COUNT(*) FROM photos WHERE entry_id=? AND deleted_at IS NULL",Integer.class,id)>=6)throw new ArchiveProblem(400,"每段经历最多放 6 张照片，请先移除一些再恢复。");
+        db.update("UPDATE photos SET deleted_at="+(remove?"CURRENT_TIMESTAMP(6)":"NULL")+" WHERE id=? AND entry_id=?",photo,id);
     }
-    public PhotoSanitizer.CleanPhoto photo(String owner,String id){return db.query("SELECT p.image_data,p.content_type FROM photos p JOIN entries e ON p.entry_id=e.id WHERE p.id=? AND e.owner=? AND e.deleted_at IS NULL",(r,n)->new PhotoSanitizer.CleanPhoto(r.getBytes(1),r.getString(2)),id,owner).stream().findFirst().orElseThrow(ArchiveProblem::missing);}
+    public PhotoSanitizer.CleanPhoto photo(String owner,String id){return photo(owner,id,false);}
+    public PhotoSanitizer.CleanPhoto photo(String owner,String id,boolean thumbnail){return assets.read(owner,id,false,thumbnail);}
     public List<Integer> years(String owner){return db.query("SELECT DISTINCT EXTRACT(YEAR FROM occurred_on) y FROM entries WHERE owner=? AND occurred_on IS NOT NULL AND deleted_at IS NULL ORDER BY y DESC",(r,n)->r.getInt(1),owner);}
     public long yearCount(String owner,int year,boolean highlights){return db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL AND EXTRACT(YEAR FROM occurred_on)=?"+(highlights?" AND highlight=TRUE":""),Long.class,owner,year);}
     public long yearStages(String owner,int year){return db.queryForObject("SELECT COUNT(DISTINCT stage_id) FROM entries WHERE owner=? AND deleted_at IS NULL AND EXTRACT(YEAR FROM occurred_on)=?",Long.class,owner,year);}
     public List<Count> categoryCounts(String owner,int year){return CATEGORIES.stream().map(c->new Count(c.label(),db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL AND EXTRACT(YEAR FROM occurred_on)=? AND category=?",Long.class,owner,year,c.value()))).toList();}
+    private void lockEntry(String owner,String id,long version){
+        // A locking first read avoids a stale repeatable-read photo-count snapshot after waiting for another writer.
+        Long current=db.query("SELECT version FROM entries WHERE owner=? AND id=? FOR UPDATE",(r,n)->r.getLong(1),owner,id).stream().findFirst().orElseThrow(ArchiveProblem::missing);
+        if(current!=version)throw ArchiveProblem.conflict();
+    }
     private void submissionLock(){db.queryForObject("SELECT id FROM submission_lock WHERE id=1 FOR UPDATE",Integer.class);}
     private String existing(String table,String owner,String key){return db.query("SELECT id FROM "+table+" WHERE owner=? AND submission_key=?",(r,n)->r.getString(1),owner,key).stream().findFirst().orElse(null);}
     static void validateKey(String key){try{if(!UUID.fromString(key).toString().equals(key))throw new IllegalArgumentException();}catch(Exception e){throw new ArchiveProblem(400,"表单已失效，请重新打开后再保存。");}}

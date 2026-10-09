@@ -132,7 +132,7 @@ class MemoryBackupTest {
         source.update("UPDATE entries SET deleted_at=CURRENT_TIMESTAMP WHERE id=?",ENTRY);
         source.execute("SET REFERENTIAL_INTEGRITY FALSE");source.update("INSERT INTO fragments(id,owner,body,date_precision,submission_key,converted_entry_id,conversion_key) VALUES(?,?,'Owned corrupt source','UNKNOWN',?,?,?)",id("foreign-linked-fragment"),OWNER,id("foreign-linked-key"),OTHER_ENTRY,id("foreign-conversion-key"));source.update("INSERT INTO topic_entries(id,owner,topic_id,entry_id,position_index) VALUES(?,?,?,?,1)",id("foreign-reference"),OWNER,TOPIC,OTHER_ENTRY);source.execute("SET REFERENTIAL_INTEGRITY TRUE");
         var output=new ByteArrayOutputStream();new ExportService(source).write(OWNER,output);var files=unzip(output.toByteArray());
-        assertThat(new String(files.get("manifest.json"),StandardCharsets.UTF_8)).contains("\"version\":3");
+        assertThat(new String(files.get("manifest.json"),StandardCharsets.UTF_8)).contains("\"version\":4");
         assertThat(files).containsKeys("fragments/"+FRAGMENT+".json","fragments/"+FRAGMENT+".md","fragment_photos/"+FRAGMENT+"/"+PHOTO+".png","topics/"+TOPIC+".json","topic_entries/"+TOPIC+"/"+REF+".json");
         assertThat(new String(files.get("fragments/"+FRAGMENT+".json"),StandardCharsets.UTF_8)).contains("原始片段 🌱",ENTRY,"deleted_at");
         assertThat(files.get("fragment_photos/"+FRAGMENT+"/"+PHOTO+".png")).containsExactly(1,2,3,4);

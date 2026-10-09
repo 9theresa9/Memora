@@ -18,7 +18,7 @@ RUN groupadd --gid 10001 journal && useradd --uid 10001 --gid journal --no-creat
 WORKDIR /app
 COPY --from=build /build/target/personal-journal-2.0.0.jar /app/app.jar
 USER journal
-ENV JOURNAL_DATA_DIR=/data JOURNAL_BIND=0.0.0.0 PORT=8080 JOURNAL_SECURE=true JAVA_TOOL_OPTIONS="-Xms64m -Xmx512m -XX:+ExitOnOutOfMemoryError"
+ENV JOURNAL_PHOTO_DIR=/data/photos JOURNAL_DATA_DIR=/data JOURNAL_BIND=0.0.0.0 PORT=8080 JOURNAL_SECURE=true JAVA_TOOL_OPTIONS="-Xms64m -Xmx512m -XX:+ExitOnOutOfMemoryError"
 VOLUME ["/data"]
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

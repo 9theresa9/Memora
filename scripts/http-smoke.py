@@ -45,7 +45,7 @@ def main():
         root = Path(directory)
         frozen = root / 'immutable-app.jar'
         shutil.copyfile(jar_source, frozen)
-        env = dict(os.environ, JOURNAL_DATA_DIR=str(root / 'data'))
+        env = dict(os.environ, JOURNAL_DATA_DIR=str(root / 'data'), JOURNAL_PHOTO_DIR=str(root / 'photos'))
         username, password = 'synthetic-' + uuid.uuid4().hex[:12], secrets.token_urlsafe(24)
         child = pexpect.spawn('java', ['-jar', str(frozen), '--journal.command=create-owner', '--spring.profiles.active=' + profiles], env=env, encoding='utf-8', timeout=60)
         child.expect('账号名.*: '); child.sendline(username)
@@ -159,7 +159,7 @@ def main():
             eid = entry['id']
             assert entry['occurredOn'] == '2026-09-01' and entry['precision'] == 'MONTH'
             assert len(call('/api/entries', 'POST', payload, content_type)['photos']) == 1
-            assert call('/media/' + photo).startswith((b'\x89PNG', b'\xff\xd8')), 'Sanitized PNG/JPEG bytes expected'
+            assert call('/media/' + photo) == png(), 'Original bytes must be preserved'
             reflection = dict(body='Later synthetic reflection', submissionKey=str(uuid.uuid4()))
             for _ in range(2): detail = call('/api/entries/' + eid + '/reflections', 'POST', reflection)
             assert len(detail['reflections']) == 1
@@ -178,7 +178,7 @@ def main():
             trash = call('/api/entries?trash=true')['items']; assert len(trash) == 1
             call('/api/entries/' + eid + '/restore', 'POST', {'version': trash[0]['entry']['version']}, expected=204)
             detail = call('/api/entries/' + eid)
-            assert call('/media/' + photo).startswith((b'\x89PNG', b'\xff\xd8')), 'Sanitized PNG/JPEG bytes expected'
+            assert call('/media/' + photo) == png(), 'Original bytes must be preserved'
             call('/api/entries/' + eid + '/photos/' + photo + '/remove', 'POST', {'version': detail['entry']['version']}, expected=204)
             call('/media/' + photo, expected=404)
             unknown = dict(entry_form, title='Unknown date fixture', occurredOn=None, precision='UNKNOWN', submissionKey=str(uuid.uuid4()), highlight=False)
@@ -196,7 +196,14 @@ def main():
             assert fragment['fragment']['occurredOn'] == '2015-01-01'
             assert call('/api/fragments', 'POST', fragment_payload, fragment_type)['fragment']['id'] == fid
             original_photo = call('/api/fragments/photos/' + fphoto)
-            conversion = dict(version=0, submissionKey=str(uuid.uuid4()), stageId=stage['id'], title='From a fragment', feelings='Then feeling')
+            call('/api/fragments/' + fid + '/photos/' + fphoto + '/remove', 'POST', {'version': fragment['fragment']['version']}, expected=204)
+            call('/api/fragments/photos/' + fphoto, expected=404)
+            removed_fragment = call('/api/fragments/' + fid)
+            assert removed_fragment['removedPhotos'][0]['id'] == fphoto
+            call('/api/fragments/' + fid + '/photos/' + fphoto + '/restore', 'POST', {'version': removed_fragment['fragment']['version']}, expected=204)
+            fragment = call('/api/fragments/' + fid)
+            assert call('/api/fragments/photos/' + fphoto) == original_photo
+            conversion = dict(version=fragment['fragment']['version'], submissionKey=str(uuid.uuid4()), stageId=stage['id'], title='From a fragment', feelings='Then feeling')
             converted = call('/api/fragments/' + fid + '/convert', 'POST', conversion)
             converted_id = converted['fragment']['convertedEntryId']
             conversion_retry = dict(conversion, submissionKey=str(uuid.uuid4()))
@@ -228,14 +235,14 @@ def main():
             assert call('/api/fragments/' + fid + '/convert', 'POST', conversion)['fragment']['convertedEntryId'] == converted_id
             call('/api/entries/' + converted_id + '/restore', 'POST', {'version': 1}, expected=204)
             assert not call('/api/topics/' + tid)['entries'][1]['unavailable']
-            call('/api/fragments/' + fid + '/trash', 'POST', {'version': 1}, expected=204)
+            call('/api/fragments/' + fid + '/trash', 'POST', {'version': converted['fragment']['version']}, expected=204)
             call('/api/fragments/photos/' + fphoto, expected=404)
             assert call('/api/entries/' + converted_id)['entry']['body'] == fragment_form['body']
-            call('/api/fragments/' + fid + '/restore', 'POST', {'version': 2}, expected=204)
+            call('/api/fragments/' + fid + '/restore', 'POST', {'version': converted['fragment']['version'] + 1}, expected=204)
             assert call('/api/fragments/photos/' + fphoto) == original_photo
             archive = call('/api/export', 'POST', b'')
             with zipfile.ZipFile(io.BytesIO(archive)) as exported:
-                assert json.loads(exported.read('manifest.json'))['version'] == 3
+                assert json.loads(exported.read('manifest.json'))['version'] == 4
                 assert 'fragments/' + fid + '.json' in exported.namelist()
                 assert 'topics/' + tid + '.json' in exported.namelist()
                 assert 'drafts/' + draft_id + '.json' in exported.namelist()
@@ -254,6 +261,10 @@ def main():
             persisted = call('/api/entries/' + eid)
             assert persisted['entry']['body'] == 'Updated synthetic body.'
             assert len(persisted['reflections']) == 1 and persisted['photos'] == []
+            assert persisted['removedPhotos'][0]['id'] == photo
+            call('/api/entries/' + eid + '/photos/' + photo + '/restore', 'POST', {'version': persisted['entry']['version']}, expected=204)
+            assert call('/media/' + photo) == png()
+            assert call('/media/' + photo + '?thumbnail=true').startswith((b'\x89PNG', b'\xff\xd8'))
             assert call('/api/entries/' + unknown_entry['id'])['entry']['occurredOn'] is None
             assert call('/api/fragments/' + fid)['fragment']['convertedEntryId'] == converted_id
             assert call('/api/fragments/photos/' + fphoto) == original_photo
@@ -270,7 +281,7 @@ def main():
             current_handle = next(item['handle'] for item in call('/api/security/sessions')['items'] if item['current'])
             assert call('/api/security/sessions/' + current_handle + '/revoke', 'POST', {})['loggedOut']
             call('/api/session', expected=401)
-            print('PASS (' + options.database + '): real HTTP login/rotated session/CSRF, expected-account mutation/logout guard, production shell, create retry, date precision, feelings/reflections, multipart photo, filters, stale edits, trash/restore/media isolation, photo removal, year review, ZIP v3, opaque session listing/actual other and current revocation, truthful export history, server draft idempotence/conflict/recovery/discard, security redaction, fragments/photos/conversion retry/source preservation, curated topic order/trash references, original/later reflection mapping, logout, JVM restart persistence.')
+            print('PASS (' + options.database + '): real HTTP login/rotated session/CSRF, expected-account mutation/logout guard, production shell, create retry, date precision, feelings/reflections, multipart photo, filters, stale edits, trash/restore/media isolation, photo removal, year review, ZIP v4, opaque session listing/actual other and current revocation, truthful export history, server draft idempotence/conflict/recovery/discard, security redaction, fragments/photos/conversion retry/source preservation, curated topic order/trash references, original/later reflection mapping, logout, JVM restart persistence.')
         finally:
             stop(); log.close()
 

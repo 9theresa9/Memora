@@ -20,7 +20,7 @@ class MySqlSafetySnapshotTest {
     @AfterEach void cleanup(){if(source!=null)MySqlMemorySnapshotTest.clear(source);if(target!=null)MySqlMemorySnapshotTest.clear(target);}
     @Test void preservesDurableDraftsEventsAndHistoryWithNoSessionOrRateState()throws Exception {
         SafetySnapshotTest.seed(source);Path file=directory.resolve("mysql-safety-v3.zip");new DatabaseSnapshot(source).write(file);
-        assertThat(MemoryBackupTest.Archive.read(file).version).isEqualTo(3);
+        assertThat(MemoryBackupTest.Archive.read(file).version).isEqualTo(4);
         new DatabaseSnapshot(target).restore(file,true);SafetySnapshotTest.assertEmpty(target);
         new DatabaseSnapshot(target).restore(file,false);SafetySnapshotTest.assertSafetySame(source,target);
         assertThat(target.queryForObject("SELECT COUNT(*) FROM draft_write_limits",Integer.class)).isZero();

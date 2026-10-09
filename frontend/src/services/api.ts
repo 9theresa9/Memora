@@ -36,13 +36,13 @@ export interface Reflection { id: string; body: string; createdAt: string }
 export interface ReflectionPreview { body: string; createdAt: string; targetTitle: string; targetPath: string }
 export interface Photo { id: string }
 export interface Count { label: string; count: number }
-export interface EntryDetail { entry: Entry; photos: Photo[]; reflections: Reflection[] }
+export interface EntryDetail { entry: Entry; photos: Photo[]; removedPhotos: Photo[]; reflections: Reflection[] }
 export interface Fragment {
   id: string; body: string; occurredOn: string | null; precision: DatePrecision;
   version: number; deleted: boolean; convertedEntryId: string | null;
   convertedEntryUnavailable: boolean; dateLabel: string; createdAt: string; updatedAt: string;
 }
-export interface FragmentDetail { fragment: Fragment; photos: Photo[] }
+export interface FragmentDetail { fragment: Fragment; photos: Photo[]; removedPhotos: Photo[] }
 export interface FragmentForm {
   body: string; occurredOn: string | null; precision: DatePrecision; version: number; submissionKey: string;
 }
@@ -275,6 +275,12 @@ export class ApiClient {
   convertFragment(id: string, form: FragmentConversionForm): Promise<FragmentDetail> { return this.postJson(`/api/fragments/${pathId(id)}/convert`, form); }
   trashFragment(id: string, version: number): Promise<void> { return this.postEmpty(`/api/fragments/${pathId(id)}/trash`, {version}); }
   restoreFragment(id: string, version: number): Promise<void> { return this.postEmpty(`/api/fragments/${pathId(id)}/restore`, {version}); }
+  removeFragmentPhoto(fragmentId: string, photoId: string, version: number): Promise<void> {
+    return this.postEmpty(`/api/fragments/${pathId(fragmentId)}/photos/${pathId(photoId)}/remove`, { version });
+  }
+  restoreFragmentPhoto(fragmentId: string, photoId: string, version: number): Promise<void> {
+    return this.postEmpty(`/api/fragments/${pathId(fragmentId)}/photos/${pathId(photoId)}/restore`, { version });
+  }
   topics(): Promise<Topic[]> { return this.readJson('/api/topics'); }
   topic(id: string): Promise<TopicDetail> { return this.readJson(`/api/topics/${pathId(id)}`); }
   saveTopic(form: TopicForm, id?: string): Promise<TopicDetail> { return this.postJson(`/api/topics${id === undefined ? '' : `/${pathId(id)}`}`, form); }
@@ -305,6 +311,10 @@ export class ApiClient {
   restore(id: string, version: number): Promise<void> { return this.postEmpty(`/api/entries/${pathId(id)}/restore`, { version }); }
   removePhoto(entryId: string, photoId: string, version: number): Promise<void> {
     return this.postEmpty(`/api/entries/${pathId(entryId)}/photos/${pathId(photoId)}/remove`, { version });
+  }
+
+  restorePhoto(entryId: string, photoId: string, version: number): Promise<void> {
+    return this.postEmpty(`/api/entries/${pathId(entryId)}/photos/${pathId(photoId)}/restore`, { version });
   }
 
   async export(): Promise<Blob> {

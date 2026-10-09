@@ -84,12 +84,12 @@
 <div class="photo-grid">
 <figure th:each="photo, stat : ${photos}">
 <a th:href="@{/media/{id}(id=${photo.id})}" target="_blank" rel="noopener" th:attr="aria-label=${'打开照片 ' + stat.count + '（新窗口）'}">
-<img th:src="@{/media/{id}(id=${photo.id})}" th:alt="${entry.title + ' · 照片 ' + stat.count}" loading="lazy">
+<img th:src="@{/media/{id}(id=${photo.id},thumbnail=true)}" th:alt="${entry.title + ' · 照片 ' + stat.count}" loading="lazy">
 </a>
 <figcaption>
 <span th:text="${'照片 ' + stat.count}">
 </span>
-<form th:unless="${entry.deleted}" method="post" th:action="@{/entries/{id}/photos/{photoId}/remove(id=${entry.id},photoId=${photo.id})}" data-confirm="移除这张照片？保存后无法从页面恢复。建议先导出备份。">
+<form th:unless="${entry.deleted}" method="post" th:action="@{/entries/{id}/photos/{photoId}/remove(id=${entry.id},photoId=${photo.id})}" data-confirm="移除这张照片？照片原片会保留，可在本页恢复。">
 <input type="hidden" name="version" th:value="${entry.version}">
 <button class="text-button danger-text" type="submit" th:attr="aria-label=${'移除照片 ' + stat.count}">移除</button>
 </form>
@@ -97,6 +97,11 @@
 </figure>
 </div>
 </section>
+<section th:if="${!entry.deleted and !#lists.isEmpty(removedPhotos)}" class="photos-section">
+<h2>已移除的照片</h2><p class="small muted">原片仍私密保留。恢复后重新出现在相册中；每段经历最多 6 张。</p>
+<form th:each="photo,stat : ${removedPhotos}" method="post" th:action="@{/entries/{id}/photos/{photoId}/restore(id=${entry.id},photoId=${photo.id})}">
+<input type="hidden" name="version" th:value="${entry.version}"><button class="text-button" type="submit" th:text="${'恢复已移除照片 ' + stat.count}">恢复照片</button>
+</form></section>
 </article>
 <div th:unless="${entry.deleted}">
 <section th:replace="~{fragments :: reflections(${reflections}, @{/entries/{id}/reflections(id=${entry.id})}, ${reflectionKey})}">

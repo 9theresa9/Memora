@@ -1,0 +1,27 @@
+package com.jianzhang.journal;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.web.multipart.MultipartFile;
+
+/** Application boundary joining owner-scoped associations to immutable private byte storage. */
+@Component
+public final class PhotoAssets {
+    private final JdbcTemplate db;private final PhotoStorage storage;private final PhotoSanitizer sanitizer;
+    public PhotoAssets(JdbcTemplate db,PhotoStorage storage,PhotoSanitizer sanitizer){this.db=db;this.storage=storage;this.sanitizer=sanitizer;}
+    PhotoStorage.Asset save(MultipartFile file){
+        PhotoStorage.Asset asset=storage.store(file);
+        db.update("INSERT INTO photo_assets(id,content_type,byte_length,sha256,thumbnail_length,thumbnail_sha256) VALUES(?,?,?,?,?,?)",asset.id(),asset.contentType(),asset.byteLength(),asset.sha256(),asset.thumbnailLength(),asset.thumbnailSha256());
+        return asset;
+    }
+    PhotoSanitizer.CleanPhoto read(String owner,String id,boolean fragment,boolean thumbnail){
+        String table=fragment?"fragment_photos":"photos",parent=fragment?"fragments":"entries",relation=fragment?"fragment_id":"entry_id";
+        var photo=db.query("SELECT p.content_type,p.image_data,p.asset_id,a.byte_length,a.sha256,a.thumbnail_length,a.thumbnail_sha256 FROM "+table+" p JOIN "+parent+" e ON e.id=p."+relation+" LEFT JOIN photo_assets a ON a.id=p.asset_id WHERE p.id=? AND e.owner=? AND e.deleted_at IS NULL AND p.deleted_at IS NULL",(r,n)->new Stored(r.getString("content_type"),r.getBytes("image_data"),r.getString("asset_id")==null?null:asset(r)),id,owner).stream().findFirst().orElseThrow(ArchiveProblem::missing);
+        if(photo.asset()!=null)return new PhotoSanitizer.CleanPhoto(storage.read(photo.asset(),thumbnail),photo.contentType());
+        return thumbnail?sanitizer.thumbnail(photo.bytes()):new PhotoSanitizer.CleanPhoto(photo.bytes(),photo.contentType());
+    }
+    private static PhotoStorage.Asset asset(ResultSet r)throws SQLException{return new PhotoStorage.Asset(r.getString("asset_id"),r.getString("content_type"),r.getLong("byte_length"),r.getString("sha256"),r.getLong("thumbnail_length"),r.getString("thumbnail_sha256"));}
+    private record Stored(String contentType,byte[] bytes,PhotoStorage.Asset asset){}
+}

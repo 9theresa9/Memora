@@ -14,10 +14,16 @@ import org.springframework.web.multipart.MultipartFile;
 
 @Component
 public class PhotoSanitizer {
+    private static final Object PIXELS=new Object();
     private static final int MAX_BYTES=8*1024*1024;
     public record CleanPhoto(byte[] bytes,String contentType) {}
     // Personal-site workload: only one large pixel decode runs at a time.
-    public synchronized CleanPhoto clean(MultipartFile file){
+    public CleanPhoto clean(MultipartFile file){ synchronized(PIXELS){return process(file,false);} }
+    public CleanPhoto thumbnail(java.nio.file.Path path){
+        synchronized(PIXELS){try { return process(new StoredFile(path),true); } catch(IOException e){throw invalid();}}
+    }
+    public CleanPhoto thumbnail(byte[] bytes){ synchronized(PIXELS){return process(new StoredFile(bytes),true);} }
+    private CleanPhoto process(MultipartFile file,boolean thumbnail){
         if(file.getSize()>MAX_BYTES)throw new ArchiveProblem(400,"单张照片不能超过 8 MiB。");
         try(InputStream input=file.getInputStream()){
             byte[] source=input.readNBytes(MAX_BYTES+1);if(source.length>MAX_BYTES)throw new ArchiveProblem(400,"单张照片不能超过 8 MiB。");
@@ -39,10 +45,18 @@ public class PhotoSanitizer {
                         default->new AffineTransform();
                     };
                     Graphics2D graphics=output.createGraphics();graphics.drawImage(decoded,transform,null);graphics.dispose();decoded.flush();
-                    ByteArrayOutputStream bytes=new ByteArrayOutputStream();String outFormat=alpha?"png":"jpg";if(!ImageIO.write(output,outFormat,bytes))throw invalid();output.flush();if(bytes.size()>MAX_BYTES)throw new ArchiveProblem(400,"处理后的照片超过 8 MiB，请缩小后重试。");return new CleanPhoto(bytes.toByteArray(),alpha?"image/png":"image/jpeg");
+                    if(thumbnail&&Math.max(output.getWidth(),output.getHeight())>480){
+                        double scale=480.0/Math.max(output.getWidth(),output.getHeight());BufferedImage small=new BufferedImage(Math.max(1,(int)Math.round(output.getWidth()*scale)),Math.max(1,(int)Math.round(output.getHeight()*scale)),alpha?BufferedImage.TYPE_INT_ARGB:BufferedImage.TYPE_INT_RGB);
+                        Graphics2D g=small.createGraphics();g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);g.drawImage(output,0,0,small.getWidth(),small.getHeight(),null);g.dispose();output.flush();output=small;
+                    }
+                    ByteArrayOutputStream bytes=new ByteArrayOutputStream();String outFormat=thumbnail?(format.equals("png")?"png":"jpg"):(alpha?"png":"jpg");if(!ImageIO.write(output,outFormat,bytes))throw invalid();output.flush();if(bytes.size()>MAX_BYTES)throw new ArchiveProblem(400,"处理后的照片超过 8 MiB，请缩小后重试。");return new CleanPhoto(bytes.toByteArray(),outFormat.equals("png")?"image/png":"image/jpeg");
                 }finally{reader.dispose();}
             }
         }catch(ArchiveProblem e){throw e;}catch(IOException|RuntimeException e){throw invalid();}
+    }
+    private record StoredFile(byte[] bytes) implements MultipartFile {
+        StoredFile(java.nio.file.Path path)throws IOException{this(java.nio.file.Files.readAllBytes(path));}
+        public String getName(){return "files";}public String getOriginalFilename(){return "photo";}public String getContentType(){return "application/octet-stream";}public boolean isEmpty(){return bytes.length==0;}public long getSize(){return bytes.length;}public byte[] getBytes(){return bytes;}public InputStream getInputStream(){return new ByteArrayInputStream(bytes);}public void transferTo(java.io.File target)throws IOException{java.nio.file.Files.write(target.toPath(),bytes);}
     }
     private int orientation(byte[] source){
         try{var metadata=ImageMetadataReader.readMetadata(new ByteArrayInputStream(source));var directory=metadata.getFirstDirectoryOfType(ExifIFD0Directory.class);Integer value=directory==null?null:directory.getInteger(ExifIFD0Directory.TAG_ORIENTATION);return value!=null&&value>=1&&value<=8?value:1;}catch(Exception ignored){return 1;}

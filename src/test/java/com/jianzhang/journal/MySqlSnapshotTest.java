@@ -27,20 +27,23 @@ class MySqlSnapshotTest {
         // Tests may clear only the two explicitly named disposable schemas, never an arbitrary database.
         assertThat(target.queryForObject("SELECT DATABASE()",String.class)).isEqualTo(expectedSchema);
         Flyway.configure().dataSource(url,username,password).locations("classpath:db/mysql").load().migrate();
-        for(String table:java.util.List.of("draft_write_limits","draft_tombstones","server_drafts","security_events","export_generations","topic_entries","fragment_photos","fragments","topics","photos","reflections","entries","stages","users"))target.update("DELETE FROM "+table);
+        for(String table:java.util.List.of("draft_write_limits","draft_tombstones","server_drafts","security_events","export_generations","topic_entries","fragment_photos","fragments","topics","photos","photo_assets","reflections","entries","stages","users"))target.update("DELETE FROM "+table);
         return target;
     }
     @Test void mysqlBackupRestoresEveryColumnAndPhotoAndNeverOverwritesOccupiedTarget()throws Exception {
         var target=emptySyntheticTarget("MYSQL_RESTORE_URL","journal_restore");
-        if(db.queryForObject("SELECT COUNT(*) FROM users WHERE username='synthetic-owner'",Integer.class)==0)LogicalBackupTest.seed(db);
+        // This snapshot owns an isolated source schema, not the shared integration database
+        // whose test contexts intentionally use separate temporary photo directories.
+        var source=emptySyntheticTarget("MYSQL_MIGRATION_TEST_URL","journal_migration_test");
+        LogicalBackupTest.seed(source);
         Path file=directory.resolve("mysql-full.zip");
-        LogicalBackupTest.command(db,"backup",file,false);
+        LogicalBackupTest.command(source,"backup",file,false);
         LogicalBackupTest.command(target,"restore",file,false);
         assertThat(target.queryForObject("SELECT COUNT(*) FROM entries",Integer.class)).isZero();
         LogicalBackupTest.command(target,"restore",file,true);
-        LogicalBackupTest.assertSame(db,target);
+        LogicalBackupTest.assertSame(source,target);
         assertThatThrownBy(()->LogicalBackupTest.command(target,"restore",file,true)).isInstanceOf(IllegalStateException.class).hasMessageContaining("empty");
-        LogicalBackupTest.assertSame(db,target);
+        LogicalBackupTest.assertSame(source,target);
     }
     @Test void explicitLegacyH2SnapshotTransfersIntoEmptyMysqlAndKeepsOriginal()throws Exception {
         var target=emptySyntheticTarget("MYSQL_MIGRATION_TEST_URL","journal_migration_test");

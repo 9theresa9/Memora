@@ -15,8 +15,8 @@ import static org.assertj.core.api.Assertions.*;
 
 class BackupTest {
     @TempDir Path directory;
-    @Test void fullBackupRestoresUsersStagesReflectionsAndPhotoBytes()throws Exception{
-        String url="jdbc:h2:file:"+directory.resolve("original/journal");Flyway.configure().dataSource(url,"journal","").load().migrate();
+    @Test void legacyH2BackupRestoresUsersStagesReflectionsAndPhotoBytes()throws Exception{
+        String url="jdbc:h2:file:"+directory.resolve("original/journal");Flyway.configure().dataSource(url,"journal","").target("6").load().migrate();
         Path backup=directory.resolve("private-backup.zip");
         try(Connection connection=DriverManager.getConnection(url,"journal","")){
             JdbcTemplate db=new JdbcTemplate(new SingleConnectionDataSource(connection,true));
@@ -35,7 +35,7 @@ class BackupTest {
         }
     }
     @Test void backupFileAndTemporaryDirectoryArePrivateBeforeDatabaseWrites()throws Exception{
-        String url="jdbc:h2:file:"+directory.resolve("permissions/journal");Flyway.configure().dataSource(url,"journal","").load().migrate();
+        String url="jdbc:h2:file:"+directory.resolve("permissions/journal");Flyway.configure().dataSource(url,"journal","").target("6").load().migrate();
         Path target=directory.resolve("sensitive.zip");
         try(Connection connection=DriverManager.getConnection(url,"journal","")){
             JdbcTemplate db=new JdbcTemplate(new SingleConnectionDataSource(connection,true)){

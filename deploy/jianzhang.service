@@ -8,6 +8,7 @@ User=jianzhang
 Group=jianzhang
 WorkingDirectory=/opt/jianzhang
 EnvironmentFile=/etc/jianzhang/database.env
+Environment=JOURNAL_PHOTO_DIR=/var/lib/jianzhang/photos
 Environment=JOURNAL_BIND=127.0.0.1
 Environment=JOURNAL_SECURE=true
 Environment=PORT=8080

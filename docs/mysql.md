@@ -4,7 +4,7 @@ MySQL is the production default. H2 remains only for automated compatibility tes
 
 ## Connection and database
 
-Use MySQL **8.4 LTS**, InnoDB, utf8mb4, UTC and `max_allowed_packet >= 64 MiB`. `deploy/mysql.cnf` provides the local container configuration. Production tables have binary collation so owner names and submission keys cannot become case-insensitive. Application text uses TEXT/MEDIUMTEXT; photo bytes use MEDIUMBLOB (up to 8 MiB per sanitized photo, six per entry). All recorded timestamps use UTC DATETIME(6), preserving microseconds without the TIMESTAMP 2038 ceiling.
+Use MySQL **8.4 LTS**, InnoDB, utf8mb4, UTC and `max_allowed_packet >= 64 MiB`. `deploy/mysql.cnf` provides the local container configuration. Production tables have binary collation so owner names and submission keys cannot become case-insensitive. Application text uses TEXT/MEDIUMTEXT; legacy photo bytes remain in MEDIUMBLOB; new originals and thumbnails use the private configured disk root with metadata in `photo_assets` (up to 8 MiB per original, six active associations per entry/fragment). All recorded timestamps use UTC DATETIME(6), preserving microseconds without the TIMESTAMP 2038 ceiling.
 
 The administrator must provision a new, private database and an account restricted to that database. The application requires SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX and REFERENCES for Flyway/bootstrap. It does not need server-wide administration or access to other databases. Do not publish port 3306 to the internet. For separate hosts use firewall restrictions and `sslMode=VERIFY_IDENTITY` with your trusted CA; the local Compose network uses encrypted `sslMode=REQUIRED` with MySQL's automatically generated certificate.
 
@@ -32,7 +32,7 @@ The Compose/Docker files are configuration deliverables. See verification below 
 
 ## Administrator backup (complete application database)
 
-Stop the website before maintenance for an unambiguous recovery point. Retain the matching application version. Use the same protected MySQL connection settings as the application:
+Stop the website before maintenance for an unambiguous recovery point. Retain the matching application version. Use the same protected MySQL connection settings and `JOURNAL_PHOTO_DIR` as the application:
 
 ```sh
 umask 077
@@ -41,7 +41,7 @@ chmod 700 "$HOME/private-journal-backups"
 java -jar app.jar --journal.command=backup --journal.backup-path="$HOME/private-journal-backups/journal-2026-10-08.zip"
 ```
 
-The MySQL backup is a versioned logical ZIP containing every application column and row: users and password hashes, stages, entries including trash, every reflection, sanitized photo bytes, UTC timestamps, optimistic versions, submission tokens and the submission lock marker. It is different from the per-user content ZIP downloaded in the website, which excludes account credentials and cannot be used for database restore. There is no web endpoint for administrator snapshots.
+The MySQL backup is a versioned logical ZIP containing every application column and row: users and password hashes, stages, entries including trash, every reflection, retained legacy BLOBs, original/thumbnail assets and removed photo associations, UTC timestamps, optimistic versions, submission tokens and the submission lock marker. It is different from the per-user content ZIP downloaded in the website, which excludes account credentials and cannot be used for database restore. There is no web endpoint for administrator snapshots.
 
 The snapshot uses a repeatable-read transaction, records per-table counts and a SHA-256 checksum, validates before publication, creates temporary directories as 0700 and files as 0600, and never replaces an existing destination. It contains `snapshot.bin` plus `manifest.properties`; it is intentionally not executable SQL. SHA-256 detects corruption; it does not authenticate a file supplied by an adversary. Backups are **not encrypted**: restrict access and use an encrypted private backup destination. They are not uploaded anywhere.
 
@@ -49,7 +49,7 @@ This is a full **application-data** backup, not a MySQL server/physical backup. 
 
 ## Validate and restore into a separate empty database
 
-Have your administrator provision a separate database and restricted account, then point `JOURNAL_DB_*` at **that target**. Stop any process that could write to it. Never point this command at the original production database.
+Have your administrator provision a separate database and restricted account, then point `JOURNAL_DB_*` at **that target** and `JOURNAL_PHOTO_DIR` at a separate empty private asset directory. Stop any process that could write to it. Never point this command at the original production database.
 
 ```sh
 # Default is a dry-run: validates the entire snapshot and checks an empty target.
@@ -58,16 +58,16 @@ java -jar app.jar --journal.command=restore --journal.restore-path=/private/jour
 java -jar app.jar --journal.command=restore --journal.restore-path=/private/journal-backup.zip --journal.restore-apply=true
 ```
 
-Flyway may create/validate empty schema tables during startup, including the submission lock and migration history; a dry-run writes no application content. The restore validates archive entries, format/schema, declared table and column layout, row counts, field sizes/types, primary/submission uniqueness, owner/target relationships and checksum **before inserting rows**. It copies the input into a private working directory to avoid input changes between verification and import. It refuses a target containing any application records, including just an owner account. Import is one transaction; failure rolls back every inserted row. No truncate, delete, schema drop or overwrite is performed by the restore command.
+Flyway may create/validate empty schema tables during startup, including the submission lock and migration history; a dry-run writes no application content. The restore validates archive entries, format/schema, declared table and column layout, row counts, field sizes/types, primary/submission uniqueness, owner/target relationships and checksum **before inserting rows**. It copies the input into a private working directory to avoid input changes between verification and import. It refuses a target containing any application records, including just an owner account. Database import is one transaction. Files are immutable publications outside that transaction: failures are reported, database rollback is attempted, and any published files are retained for inspection. An uncertain commit must be inspected before retrying against a fresh empty target. No truncate, delete, schema drop or overwrite is performed by the restore command.
 
 Check login, complete counts, representative text and photos, date precision, trash, reflections and restart persistence on the restored installation before switching traffic. Keep the original database unchanged for rollback. Switching back after accepting new writes on MySQL would omit those new writes from the old H2 copy; reconcile/export them explicitly rather than silently discarding them.
 
-Current databases write portable schema version 3, adding typed server drafts with original expiry, fixed security events and owner export-generation history to the earlier content tables. Live servlet sessions, session secrets and draft rate-limit state are never stored in portable snapshots. Exact version-1 and version-2 snapshots remain supported for non-destructive restore into an empty current database; read-only old H2 databases without the four new tables still export version 1. A partially upgraded schema and newer-version restore into an old schema fail closed. See [memory backup format](memory-backup-format.md). Limits remain at most 1,000,000 rows per table and a 20 GiB uncompressed payload. These limits fail closed. Restore uses temporary disk space approximately the size of the ZIP and bounded per-row photo memory; allow adequate free disk. Stop writing applications during restore even though the submission lock serializes application inserts.
+Current databases write portable schema version 4, preserving original/thumbnail assets and soft-removed photo associations alongside the version-3 typed server drafts, security events and owner export-generation history. Live servlet sessions, session secrets and draft rate-limit state are never stored in portable snapshots. Exact version-1, version-2 and version-3 snapshots remain supported for non-destructive restore into an empty current database and photo directory; read-only old H2 databases without the four new tables still export version 1. A partially upgraded schema and newer-version restore into an old schema fail closed. See [photo backup format and failure recovery](photo-backup-format.md) and the preserved [memory backup format](memory-backup-format.md). Limits remain at most 1,000,000 rows per table and a 20 GiB uncompressed payload. These limits fail closed. Restore uses temporary disk space approximately the size of the ZIP and bounded per-row photo memory; allow adequate free disk. Stop writing applications during restore even though the submission lock serializes application inserts.
 
 ## Explicit H2 → MySQL migration (separate from routine backup)
 
 1. Stop the legacy website. Keep its previous JAR and original H2 `journal.mv.db` unchanged. Make a private, offline copy into a new directory; never copy an H2 file while a writer is running.
-2. The old physical backup command remains available with `--spring.profiles.active=legacy-h2`. H2 physical backups are restored with H2 tooling, **not** MySQL restore. The scripts and checksums of H2 V1/V2 migrations are unchanged.
+2. The old physical backup command remains available for pre-V7 H2 schemas with `--spring.profiles.active=legacy-h2`; V7 H2 schemas use portable v4 so disk assets are included. H2 physical backups are restored with H2 tooling, **not** MySQL restore. The scripts and checksums of H2 V1/V2 migrations are unchanged.
 3. Use the new application against the **copy**, explicitly disabling Flyway and opening the copy read-only to produce a portable migration snapshot:
 
 ```sh

@@ -78,7 +78,7 @@ class BackupManagementTest {
         try(var zip=new ZipInputStream(new ByteArrayInputStream(bytes.toByteArray()))){ZipEntry entry;while((entry=zip.getNextEntry())!=null)files.put(entry.getName(),new String(zip.readAllBytes(),StandardCharsets.UTF_8));}
         assertThat(files).containsKey("drafts/"+active+".json").doesNotContainKeys("drafts/"+expired+".json","drafts/"+foreign+".json");
         assertThat(files.get("drafts/"+active+".json")).contains("Active owner draft").doesNotContain(key,"submission_key","submissionKey","attempt","Old uncertain-attempt text",owner,other);
-        assertThat(new JsonMapper().readTree(files.get("manifest.json")).path("version").asInt()).isEqualTo(3);
+        assertThat(new JsonMapper().readTree(files.get("manifest.json")).path("version").asInt()).isEqualTo(4);
     }
     @Test void malformedDraftPayloadCannotLeakUnexpectedSecretsIntoAnExport() {
         Instant now=Instant.now();db.update("INSERT INTO server_drafts(id,owner,kind,submission_key,revision,payload_json,created_at,updated_at,expires_at) VALUES(?,?,'topic',?,1,?,?,?,?)",UUID.randomUUID().toString(),owner,UUID.randomUUID().toString(),"{\"form\":{\"password\":\"private-secret\"}}",time(now),time(now),time(now.plusSeconds(3600)));

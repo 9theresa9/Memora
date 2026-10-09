@@ -23,8 +23,9 @@ final class EncryptedSnapshot {
     private static final int HEADER_BYTES=48, TAG_BYTES=16, ITERATIONS=600_000;
     private static final long MAX_BYTES=20L*1024*1024*1024;
     private static final SecureRandom RANDOM=new SecureRandom();
-    private final JdbcTemplate db;
-    EncryptedSnapshot(JdbcTemplate db){this.db=db;}
+    private final JdbcTemplate db;private final PhotoStorage storage;
+    EncryptedSnapshot(JdbcTemplate db){this(db,DiskPhotoStorage.defaults());}
+    EncryptedSnapshot(JdbcTemplate db,PhotoStorage storage){this.db=db;this.storage=Objects.requireNonNull(storage);}
 
     void write(Path destination,char[] passphrase)throws Exception {
         validatePassphrase(passphrase);
@@ -35,7 +36,7 @@ final class EncryptedSnapshot {
         Path plain=directory.resolve("snapshot.zip"),encrypted=directory.resolve("encrypted.jzb"),verified=directory.resolve("verified.zip");
         try {
             // The existing writer completes checksum and semantic inspection before returning.
-            new DatabaseSnapshot(db).write(plain);
+            new DatabaseSnapshot(db,storage).write(plain);
             byte[] salt=new byte[16],nonce=new byte[12];RANDOM.nextBytes(salt);RANDOM.nextBytes(nonce);
             byte[] header=ByteBuffer.allocate(HEADER_BYTES).put(MAGIC).putInt(1).putInt(ITERATIONS).put(salt).put(nonce).putInt(1).array();
             try(var input=Files.newInputStream(plain);var output=privateOutput(encrypted)) {
@@ -55,7 +56,7 @@ final class EncryptedSnapshot {
         try {
             // No snapshot database access or ZIP parsing occurs until the entire envelope authenticates.
             decrypt(source,plaintext,passphrase);
-            new DatabaseSnapshot(db).restore(plaintext,dryRun);
+            new DatabaseSnapshot(db,storage).restore(plaintext,dryRun);
         } finally {cleanup(directory,plaintext);}
     }
 
@@ -65,7 +66,7 @@ final class EncryptedSnapshot {
         Path plaintext=directory.resolve("authenticated-snapshot.zip");
         try {
             decrypt(source,plaintext,passphrase);
-            new DatabaseSnapshot(db).verify(plaintext);
+            new DatabaseSnapshot(db,storage).verify(plaintext);
         } finally {cleanup(directory,plaintext);}
     }
 

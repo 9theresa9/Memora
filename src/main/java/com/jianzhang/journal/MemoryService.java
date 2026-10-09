@@ -13,9 +13,9 @@ import org.springframework.web.multipart.MultipartFile;
 public class MemoryService {
     private final JdbcTemplate db;
     private final ArchiveService archive;
-    private final PhotoSanitizer sanitizer;
-    public MemoryService(JdbcTemplate db,ArchiveService archive,PhotoSanitizer sanitizer) {
-        this.db=db;this.archive=archive;this.sanitizer=sanitizer;
+    private final PhotoAssets assets;
+    public MemoryService(JdbcTemplate db,ArchiveService archive,PhotoAssets assets) {
+        this.db=db;this.archive=archive;this.assets=assets;
     }
     private static final String FRAGMENTS="SELECT f.*, CASE WHEN f.converted_entry_id IS NOT NULL AND NOT EXISTS "
         +"(SELECT 1 FROM entries e WHERE e.id=f.converted_entry_id AND e.owner=f.owner AND e.deleted_at IS NULL) "
@@ -35,12 +35,12 @@ public class MemoryService {
     @Transactional(readOnly=true)
     public List<FragmentDetail> fragments(String owner,boolean trash) {
         return db.query(FRAGMENTS+"WHERE f.owner=? AND f.deleted_at IS "+(trash?"NOT ":"")+"NULL ORDER BY f.created_at DESC,f.id",FRAGMENT,owner)
-            .stream().map(f->new FragmentDetail(f,photos(owner,f.id()))).toList();
+            .stream().map(f->new FragmentDetail(f,photos(owner,f.id()),removedPhotos(owner,f.id()))).toList();
     }
     @Transactional(readOnly=true)
     public FragmentDetail fragmentDetail(String owner,String id,boolean includeTrash) {
         Fragment fragment=fragment(owner,id,includeTrash,false);
-        return new FragmentDetail(fragment,photos(owner,id));
+        return new FragmentDetail(fragment,photos(owner,id),removedPhotos(owner,id));
     }
     private Fragment fragment(String owner,String id,boolean includeTrash,boolean lock) {
         // Lock only the aggregate row: avoid opening a repeatable-read snapshot in a nested lookup before a lock wait.
@@ -48,8 +48,10 @@ public class MemoryService {
         return db.query(select+"WHERE f.owner=? AND f.id=?"+(includeTrash?"":" AND f.deleted_at IS NULL")+(lock?" FOR UPDATE":""),FRAGMENT,owner,id)
             .stream().findFirst().orElseThrow(ArchiveProblem::missing);
     }
-    private List<Models.Photo> photos(String owner,String id) {
-        return db.query("SELECT p.id FROM fragment_photos p JOIN fragments f ON p.fragment_id=f.id WHERE f.owner=? AND f.id=? ORDER BY p.created_at,p.id",
+    private List<Models.Photo> photos(String owner,String id) {return photos(owner,id,false);}
+    private List<Models.Photo> removedPhotos(String owner,String id) {return photos(owner,id,true);}
+    private List<Models.Photo> photos(String owner,String id,boolean removed) {
+        return db.query("SELECT p.id FROM fragment_photos p JOIN fragments f ON p.fragment_id=f.id WHERE f.owner=? AND f.id=? AND p.deleted_at IS "+(removed?"NOT ":"")+"NULL ORDER BY p.created_at,p.id",
             (r,n)->new Models.Photo(r.getString(1)),owner,id);
     }
     @Transactional
@@ -63,11 +65,11 @@ public class MemoryService {
         }
         requireText(form.getBody(),10000,"body",true);
         LocalDate date=normalizeDate(form.getOccurredOn(),form.getPrecision());
-        List<PhotoSanitizer.CleanPhoto> clean=new ArrayList<>();
-        int existingPhotos=id==null?0:db.queryForObject("SELECT COUNT(*) FROM fragment_photos WHERE fragment_id=?",Integer.class,id);
+        List<MultipartFile> clean=new ArrayList<>();
+        int existingPhotos=id==null?0:db.queryForObject("SELECT COUNT(*) FROM fragment_photos WHERE fragment_id=? AND deleted_at IS NULL",Integer.class,id);
         if(files!=null)for(MultipartFile file:files)if(!file.isEmpty()) {
             if(existingPhotos+clean.size()>=6)throw new ArchiveProblem(400,"每条碎片最多放 6 张照片，请先移除一些再添加。");
-            clean.add(sanitizer.clean(file));
+            clean.add(file);
         }
         if(id==null) {
             id=UUID.randomUUID().toString();
@@ -79,8 +81,8 @@ public class MemoryService {
                 form.getBody(),date,form.getPrecision(),id,owner,form.getVersion());
             if(changed!=1)throw ArchiveProblem.conflict();
         }
-        for(var photo:clean)db.update("INSERT INTO fragment_photos(id,fragment_id,content_type,image_data) VALUES(?,?,?,?)",
-            UUID.randomUUID().toString(),id,photo.contentType(),photo.bytes());
+        for(var file:clean){PhotoStorage.Asset photo=assets.save(file);db.update("INSERT INTO fragment_photos(id,fragment_id,content_type,asset_id) VALUES(?,?,?,?)",
+            UUID.randomUUID().toString(),id,photo.contentType(),photo.id());}
         return id;
     }
     @Transactional
@@ -104,10 +106,9 @@ public class MemoryService {
         entry.setFeelings(ArchiveService.safe(form.feelings()));entry.setOccurredOn(source.occurredOn());entry.setPrecision(source.precision());
         // Entry submissions and fragment conversions have separate key namespaces.
         String entryId=archive.saveEntry(owner,null,entry,List.of());
-        List<PhotoSanitizer.CleanPhoto> originals=db.query("SELECT image_data,content_type FROM fragment_photos WHERE fragment_id=? ORDER BY created_at,id",
-            (r,n)->new PhotoSanitizer.CleanPhoto(r.getBytes(1),r.getString(2)),id);
-        for(var photo:originals)db.update("INSERT INTO photos(id,entry_id,content_type,image_data) VALUES(?,?,?,?)",
-            UUID.randomUUID().toString(),entryId,photo.contentType(),photo.bytes());
+        List<Map<String,Object>> originals=db.queryForList("SELECT image_data,content_type,asset_id FROM fragment_photos WHERE fragment_id=? AND deleted_at IS NULL ORDER BY created_at,id",id);
+        for(var photo:originals)db.update("INSERT INTO photos(id,entry_id,content_type,image_data,asset_id) VALUES(?,?,?,?,?)",
+            UUID.randomUUID().toString(),entryId,photo.get("content_type"),photo.get("image_data"),photo.get("asset_id"));
         int changed=db.update("UPDATE fragments SET converted_entry_id=?,conversion_key=?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) "
             +"WHERE id=? AND owner=? AND version=? AND deleted_at IS NULL AND converted_entry_id IS NULL",
             entryId,form.submissionKey(),id,owner,form.version());
@@ -122,20 +123,19 @@ public class MemoryService {
         if(changed!=1)throw ArchiveProblem.conflict();
     }
     @Transactional
-    public void removePhoto(String owner,String id,String photoId,long version) {
+    public void removePhoto(String owner,String id,String photoId,long version){changePhoto(owner,id,photoId,version,true);}
+    @Transactional
+    public void restorePhoto(String owner,String id,String photoId,long version){changePhoto(owner,id,photoId,version,false);}
+    private void changePhoto(String owner,String id,String photoId,long version,boolean remove) {
         Fragment old=fragment(owner,id,true,true);requireEditable(old,version);
-        if(db.queryForObject("SELECT COUNT(*) FROM fragment_photos WHERE id=? AND fragment_id=?",Integer.class,photoId,id)==0)
-            throw ArchiveProblem.missing();
-        int changed=db.update("UPDATE fragments SET version=version+1,updated_at=CURRENT_TIMESTAMP(6) "
-            +"WHERE owner=? AND id=? AND version=? AND deleted_at IS NULL AND converted_entry_id IS NULL",owner,id,version);
+        if(db.queryForObject("SELECT COUNT(*) FROM fragment_photos WHERE id=? AND fragment_id=? AND deleted_at IS "+(remove?"":"NOT ")+"NULL",Integer.class,photoId,id)==0)throw ArchiveProblem.missing();
+        if(!remove&&db.queryForObject("SELECT COUNT(*) FROM fragment_photos WHERE fragment_id=? AND deleted_at IS NULL",Integer.class,id)>=6)throw new ArchiveProblem(400,"每条碎片最多放 6 张照片，请先移除一些再恢复。");
+        int changed=db.update("UPDATE fragments SET version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE owner=? AND id=? AND version=? AND deleted_at IS NULL AND converted_entry_id IS NULL",owner,id,version);
         if(changed!=1)throw ArchiveProblem.conflict();
-        db.update("DELETE FROM fragment_photos WHERE id=? AND fragment_id=?",photoId,id);
+        db.update("UPDATE fragment_photos SET deleted_at="+(remove?"CURRENT_TIMESTAMP(6)":"NULL")+" WHERE id=? AND fragment_id=?",photoId,id);
     }
-    public PhotoSanitizer.CleanPhoto photo(String owner,String photoId) {
-        return db.query("SELECT p.image_data,p.content_type FROM fragment_photos p JOIN fragments f ON f.id=p.fragment_id "
-            +"WHERE p.id=? AND f.owner=? AND f.deleted_at IS NULL",(r,n)->new PhotoSanitizer.CleanPhoto(r.getBytes(1),r.getString(2)),photoId,owner)
-            .stream().findFirst().orElseThrow(ArchiveProblem::missing);
-    }
+    public PhotoSanitizer.CleanPhoto photo(String owner,String photoId){return photo(owner,photoId,false);}
+    public PhotoSanitizer.CleanPhoto photo(String owner,String photoId,boolean thumbnail){return assets.read(owner,photoId,true,thumbnail);}
     @Transactional(readOnly=true)
     public List<Topic> topics(String owner) { return db.query(TOPICS+"WHERE t.owner=? ORDER BY t.updated_at DESC,t.id",TOPIC,owner); }
     private Topic topic(String owner,String id,boolean lock) {

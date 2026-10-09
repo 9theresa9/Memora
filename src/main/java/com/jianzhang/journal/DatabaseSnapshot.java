@@ -21,7 +21,9 @@ final class DatabaseSnapshot {
     private static final long MAX_BYTES=20L*1024*1024*1024;
     private static final long MAX_ROWS=1_000_000;
     private final JdbcTemplate db;
-    DatabaseSnapshot(JdbcTemplate db) { this.db=db; }
+    private final PhotoStorage storage;
+    DatabaseSnapshot(JdbcTemplate db) { this(db,DiskPhotoStorage.defaults()); }
+    DatabaseSnapshot(JdbcTemplate db,PhotoStorage storage) { this.db=db;this.storage=Objects.requireNonNull(storage); }
     private static Calendar utc() { return Calendar.getInstance(TimeZone.getTimeZone("UTC")); }
 
     void write(Path destination) throws Exception {
@@ -47,10 +49,18 @@ final class DatabaseSnapshot {
                         long count;try(var statement=connection.createStatement();var rows=statement.executeQuery("SELECT COUNT(*) FROM "+table.name())) {rows.next();count=rows.getLong(1);}
                         if(count>MAX_ROWS)throw new IOException("Snapshot row limit exceeded");
                         data.writeLong(count);manifest.setProperty("rows."+table.name(),Long.toString(count));
-                        try(var statement=connection.prepareStatement(table.select(),ResultSet.TYPE_FORWARD_ONLY,ResultSet.CONCUR_READ_ONLY)) {
+                        try(var statement=connection.prepareStatement(databaseTable(table).select(),ResultSet.TYPE_FORWARD_ONLY,ResultSet.CONCUR_READ_ONLY)) {
                             statement.setFetchSize(connection.getMetaData().getDatabaseProductName().equals("MySQL")?Integer.MIN_VALUE:100);
                             try(var rows=statement.executeQuery()) {
-                                long written=0;while(rows.next()) {for(int i=0;i<table.columns().size();i++)writeValue(data,table.columns().get(i),rows,i+1);written++;}
+                                long written=0;while(rows.next()) {
+                                    for(int i=0;i<databaseTable(table).columns().size();i++)writeValue(data,table.columns().get(i),rows,i+1);
+                                    if(table.name().equals("photo_assets")) {
+                                        PhotoStorage.Asset asset=asset(rows);
+                                        try {data.writeBoolean(true);bytes(data,storage.read(asset,false),8*1024*1024);data.writeBoolean(true);bytes(data,storage.read(asset,true),8*1024*1024);}
+                                        catch(RuntimeException error){throw new IOException("Cannot back up a missing or damaged photo asset",error);}
+                                    }
+                                    written++;
+                                }
                                 if(written!=count)throw new IOException("Database changed inside snapshot");
                             }
                         }
@@ -102,23 +112,36 @@ final class DatabaseSnapshot {
                             rows.next();if(rows.getLong(1)!=0)throw new IllegalStateException("Restore requires an empty target database; existing data is never overwritten");
                         }
                     }
-                    if(!dryRun)inspect(copy,connection);
-                    connection.commit();
-                } catch(Exception error) {connection.rollback();throw error;}
+                    if(!storage.isEmpty())throw new IllegalStateException("Restore requires an empty photo asset directory; existing files are never overwritten");
+                    RestoreState state=new RestoreState();
+                    try {
+                        if(!dryRun)inspect(copy,connection,state);
+                        connection.commit();
+                    } catch(Exception error) {
+                        if(state.assetsAttempted)throw new IOException("Restore failed; immutable photo files may remain in "+storage.root()+". Database commit is not confirmed. Keep these files, inspect the database, and use a fresh empty target for a new restore.",error);
+                        throw error;
+                    }
+                } catch(Exception error) {try{connection.rollback();}catch(Exception rollback){error.addSuppressed(rollback);}throw error;}
             }
         } finally {Files.deleteIfExists(copy);Files.deleteIfExists(directory);}
     }
 
     private static List<Table> tables(int version)throws IOException {
-        return switch(version){case 1->V1_TABLES;case 2->V2_TABLES;case 3->TABLES;default->throw new IOException("Unsupported snapshot format or schema");};
+        return switch(version){case 1->V1_TABLES;case 2->V2_TABLES;case 3->V3_TABLES;case 4->TABLES;default->throw new IOException("Unsupported snapshot format or schema");};
     }
-    private static int databaseVersion(Connection connection)throws SQLException,IOException {
+    static int databaseVersion(Connection connection)throws SQLException,IOException {
         Set<String> names=new HashSet<>();
         try(var rows=connection.getMetaData().getTables(connection.getCatalog(),connection.getSchema(),null,null)) {
             while(rows.next())names.add(rows.getString("TABLE_NAME").toLowerCase(Locale.ROOT));
         }
         long present=MEMORY_TABLES.stream().filter(table->names.contains(table.name())).count();
         long safety=SAFETY_TABLES.stream().filter(table->names.contains(table.name())).count();
+        boolean photoHints=names.contains("photo_assets");
+        for(String table:List.of("photos","fragment_photos"))if(names.contains(table)) {
+            Set<String> columns=columnNames(connection,table);
+            photoHints|=columns.contains("asset_id")||columns.contains("deleted_at");
+        }
+        if(photoHints&&(present!=MEMORY_TABLES.size()||safety!=SAFETY_TABLES.size()||!names.contains("draft_write_limits")))throw new IOException("Incomplete photo asset schema; refusing a partial snapshot");
         if(present==0) {
             if(safety>0||names.contains("draft_write_limits"))throw new IOException("Incomplete safety schema; refusing a partial snapshot");
             return 1;
@@ -126,8 +149,29 @@ final class DatabaseSnapshot {
         if(present!=MEMORY_TABLES.size())throw new IOException("Incomplete memory schema; refusing a partial snapshot");
         if(safety==0&&!names.contains("draft_write_limits"))return 2;
         if(safety!=SAFETY_TABLES.size()||!names.contains("draft_write_limits"))throw new IOException("Incomplete safety schema; refusing a partial snapshot");
-        return 3;
+        boolean disk=names.contains("photo_assets");
+        for(String table:List.of("photos","fragment_photos")) {
+            Set<String> columns=columnNames(connection,table);
+            boolean changed=columns.contains("asset_id")||columns.contains("deleted_at");
+            if(changed!=disk||(disk&&(!columns.contains("asset_id")||!columns.contains("deleted_at"))))throw new IOException("Incomplete photo asset schema; refusing a partial snapshot");
+        }
+        if(disk&&!columnNames(connection,"photo_assets").containsAll(ASSET_METADATA.columns().stream().map(Column::name).toList()))throw new IOException("Incomplete photo asset schema; refusing a partial snapshot");
+        return disk?4:3;
     }
+    private static Set<String> columnNames(Connection connection,String table)throws SQLException {
+        Set<String> result=new HashSet<>();
+        try(var statement=connection.prepareStatement("SELECT * FROM "+table+" WHERE 1=0");var rows=statement.executeQuery()) {
+            for(int n=1;n<=rows.getMetaData().getColumnCount();n++)result.add(rows.getMetaData().getColumnName(n).toLowerCase(Locale.ROOT));
+        }
+        return result;
+    }
+    private static PhotoStorage.Asset asset(ResultSet row)throws SQLException {
+        return new PhotoStorage.Asset(row.getString("id"),row.getString("content_type"),row.getLong("byte_length"),row.getString("sha256"),row.getLong("thumbnail_length"),row.getString("thumbnail_sha256"));
+    }
+    private static PhotoStorage.Asset asset(Map<String,Object> row) {
+        return new PhotoStorage.Asset((String)row.get("id"),(String)row.get("content_type"),(Long)row.get("byte_length"),(String)row.get("sha256"),(Long)row.get("thumbnail_length"),(String)row.get("thumbnail_sha256"));
+    }
+    private static final class RestoreState {boolean assetsAttempted;}
 
     private static Path privateDirectory(Path parent) throws IOException {
         Files.createDirectories(parent);
@@ -173,19 +217,20 @@ final class DatabaseSnapshot {
     }
     private static String decode(byte[] bytes)throws IOException {return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();}
 
-    private static int inspect(Path path,Connection destination)throws Exception {
+    private int inspect(Path path,Connection destination)throws Exception {return inspect(path,destination,new RestoreState());}
+    private int inspect(Path path,Connection destination,RestoreState state)throws Exception {
         try(var zip=new ZipFile(path.toFile())) {
             var entries=Collections.list(zip.entries());
             if(entries.size()!=2||entries.stream().map(ZipEntry::getName).distinct().count()!=2||zip.getEntry("manifest.properties")==null||zip.getEntry("snapshot.bin")==null)throw new IOException("Unexpected snapshot entries");
             Properties manifest=new Properties();
             try(var stream=zip.getInputStream(zip.getEntry("manifest.properties"))) {byte[] bytes=stream.readNBytes(16385);if(bytes.length>16384)throw new IOException("Manifest too large");manifest.load(new ByteArrayInputStream(bytes));}
             String declaredVersion=manifest.getProperty("version");
-            if(!FORMAT.equals(manifest.getProperty("format"))||!Set.of("1","2","3").contains(Objects.toString(declaredVersion,""))||!declaredVersion.equals(manifest.getProperty("schema")))throw new IOException("Unsupported snapshot format or schema");
+            if(!FORMAT.equals(manifest.getProperty("format"))||!Set.of("1","2","3","4").contains(Objects.toString(declaredVersion,""))||!declaredVersion.equals(manifest.getProperty("schema")))throw new IOException("Unsupported snapshot format or schema");
             int version=Integer.parseInt(declaredVersion);List<Table> tables=tables(version);
             if(destination!=null&&databaseVersion(destination)<version)throw new IOException("Target schema cannot hold this snapshot version");
             String expected=manifest.getProperty("sha256","");if(!expected.matches("[0-9a-f]{64}"))throw new IOException("Missing snapshot checksum");
             MessageDigest digest=MessageDigest.getInstance("SHA-256");
-            var validation=new Relationships();
+            var validation=new Relationships(version);
             try(var raw=zip.getInputStream(zip.getEntry("snapshot.bin"));var input=new DataInputStream(new DigestInputStream(new LimitedInputStream(raw),digest))) {
                 if(!FORMAT.equals(input.readUTF())||input.readInt()!=version||input.readInt()!=tables.size())throw new IOException("Invalid snapshot header");
                 for(Table table:tables) {
@@ -193,14 +238,18 @@ final class DatabaseSnapshot {
                     for(Column column:table.columns())if(!column.name().equals(input.readUTF())||!column.kind().name().equals(input.readUTF()))throw new IOException("Unexpected snapshot columns");
                     long count=input.readLong();if(count<0||count>MAX_ROWS||!Long.toString(count).equals(manifest.getProperty("rows."+table.name())))throw new IOException("Invalid snapshot row count");
                     Set<Object> keys=new HashSet<>();Set<List<Object>> submissions=new HashSet<>();
-                    try(PreparedStatement statement=destination==null||table.name().equals("submission_lock")?null:destination.prepareStatement(table.insert())) {
+                    try(PreparedStatement statement=destination==null||table.name().equals("submission_lock")?null:destination.prepareStatement(databaseTable(table).insert())) {
                         for(long n=0;n<count;n++) {
                             Map<String,Object> values=new LinkedHashMap<>();for(Column column:table.columns())values.put(column.name(),readValue(input,column));
                             if(!keys.add(values.values().iterator().next()))throw new IOException("Duplicate snapshot primary key");
                             if(!table.name().equals("server_drafts")&&values.containsKey("submission_key")&&!submissions.add(List.of(values.get("owner"),values.get("submission_key"))))throw new IOException("Duplicate submission key");
                             validation.check(table,values);
                             if(statement!=null) {
-                                int index=1;for(Column column:table.columns()) {Object value=values.get(column.name());if(value instanceof Instant instant)statement.setObject(index,destination.getMetaData().getDatabaseProductName().equals("MySQL")?LocalDateTime.ofInstant(instant,ZoneOffset.UTC):instant.atOffset(ZoneOffset.UTC));else statement.setObject(index,value);index++;}statement.executeUpdate();
+                                if(table.name().equals("photo_assets")) {
+                                    state.assetsAttempted=true;
+                                    storage.restore(asset(values),(byte[])values.get("original_data"),(byte[])values.get("thumbnail_data"));
+                                }
+                                int index=1;for(Column column:databaseTable(table).columns()) {Object value=values.get(column.name());if(value instanceof Instant instant)statement.setObject(index,destination.getMetaData().getDatabaseProductName().equals("MySQL")?LocalDateTime.ofInstant(instant,ZoneOffset.UTC):instant.atOffset(ZoneOffset.UTC));else statement.setObject(index,value);index++;}statement.executeUpdate();
                             }
                         }
                     }
@@ -221,6 +270,7 @@ final class DatabaseSnapshot {
         @Override public int read(byte[] buffer,int offset,int length)throws IOException{int size=in.read(buffer,offset,length);if(size>0)count(size);return size;}
     }
     private static final class Relationships {
+        private static final PhotoSanitizer IMAGES=new PhotoSanitizer();
         final Set<Object> users=new HashSet<>();
         final Map<Object,Object> stages=new HashMap<>(),entries=new HashMap<>(),fragments=new HashMap<>(),topics=new HashMap<>();
         final Map<Object,Integer> photos=new HashMap<>(),fragmentPhotos=new HashMap<>();
@@ -229,6 +279,10 @@ final class DatabaseSnapshot {
         final Set<Object> draftIds=new HashSet<>();
         final Map<Object,Integer> activeDraftCounts=new HashMap<>();
         final Instant inspectedAt=Instant.now();
+        final int version;
+        final Map<Object,PhotoStorage.Asset> assets=new HashMap<>();
+        final Map<Object,Object> assetOwners=new HashMap<>();
+        Relationships(int version){this.version=version;}
 
         void finish()throws IOException {
             for(Set<Integer> positions:topicPositions.values())
@@ -248,10 +302,19 @@ final class DatabaseSnapshot {
             }
             switch(table.name()) {
                 case "users"->users.add(row.get("username"));
-                case "stages"->stages.put(row.get("id"),row.get("owner"));
-                case "entries"->{if(row.get("stage_id")!=null&&!Objects.equals(stages.get(row.get("stage_id")),row.get("owner")))throw new IOException("Invalid stage owner");entries.put(row.get("id"),row.get("owner"));}
+                case "stages"->{if(version>=4&&!users.contains(row.get("owner")))throw new IOException("Unknown stage owner");stages.put(row.get("id"),row.get("owner"));}
+                case "entries"->{if(version>=4&&!users.contains(row.get("owner")))throw new IOException("Unknown entry owner");if(row.get("stage_id")!=null&&!Objects.equals(stages.get(row.get("stage_id")),row.get("owner")))throw new IOException("Invalid stage owner");entries.put(row.get("id"),row.get("owner"));}
                 case "reflections"->{Object stage=row.get("stage_id"),entry=row.get("entry_id");if((stage==null)==(entry==null)||!Objects.equals((stage!=null?stages:entries).get(stage!=null?stage:entry),row.get("owner")))throw new IOException("Invalid reflection target");}
-                case "photos"->{if(!entries.containsKey(row.get("entry_id"))||!Set.of("image/png","image/jpeg").contains(row.get("content_type"))||photos.merge(row.get("entry_id"),1,Integer::sum)>6)throw new IOException("Invalid photo relation");}
+                case "photo_assets"->{
+                    uuid(row.get("id"));PhotoStorage.Asset asset=asset(row);
+                    if(!Set.of("image/png","image/jpeg").contains(asset.contentType()))throw new IOException("Invalid asset content type");
+                    validateAssetBytes((byte[])row.get("original_data"),asset.byteLength(),asset.sha256());
+                    validateAssetBytes((byte[])row.get("thumbnail_data"),asset.thumbnailLength(),asset.thumbnailSha256());
+                    validateImage((byte[])row.get("original_data"),asset.contentType());
+                    validateImage((byte[])row.get("thumbnail_data"),asset.contentType());
+                    assets.put(asset.id(),asset);
+                }
+                case "photos"->photo(row,"entry_id",entries,photos);
                 case "submission_lock"->{if(!Integer.valueOf(1).equals(row.get("id")))throw new IOException("Invalid submission lock");}
                 case "fragments"->{
                     textLength(row,"body",10000,true);fragmentDate(row);
@@ -264,9 +327,7 @@ final class DatabaseSnapshot {
                     }
                     fragments.put(row.get("id"),owner);
                 }
-                case "fragment_photos"->{
-                    if(!fragments.containsKey(row.get("fragment_id"))||!Set.of("image/png","image/jpeg").contains(row.get("content_type"))||((byte[])row.get("image_data")).length==0||fragmentPhotos.merge(row.get("fragment_id"),1,Integer::sum)>6)throw new IOException("Invalid fragment photo relation");
-                }
+                case "fragment_photos"->photo(row,"fragment_id",fragments,fragmentPhotos);
                 case "topics"->{textLength(row,"title",120,true);textLength(row,"description",10000,false);topics.put(row.get("id"),row.get("owner"));}
                 case "topic_entries"->{
                     Object topic=row.get("topic_id"),entry=row.get("entry_id"),owner=row.get("owner");
@@ -284,6 +345,32 @@ final class DatabaseSnapshot {
                 case "server_drafts"->draft(row);
                 default->{}
             }
+        }
+        private void photo(Map<String,Object> row,String parent,Map<Object,Object> parents,Map<Object,Integer> counts)throws IOException {
+            if(!parents.containsKey(row.get(parent))||!Set.of("image/png","image/jpeg").contains(row.get("content_type")))throw new IOException("Invalid photo relation");
+            if(row.get("deleted_at")==null&&counts.merge(row.get(parent),1,Integer::sum)>6)throw new IOException("Too many active photos");
+            Object reference=row.get("asset_id");byte[] blob=(byte[])row.get("image_data");
+            if(version>=4) {
+                if(reference==null&&blob==null)throw new IOException("Photo has no byte source");
+                if(reference!=null) {
+                    PhotoStorage.Asset asset=assets.get(reference);Object owner=parents.get(row.get(parent));
+                    if(asset==null||!asset.contentType().equals(row.get("content_type")))throw new IOException("Unknown or mismatched photo asset");
+                    // Offline migration keeps the old BLOB for a verified rollback path.
+                    if(blob!=null)validateAssetBytes(blob,asset.byteLength(),asset.sha256());
+                    Object prior=assetOwners.putIfAbsent(reference,owner);
+                    if(prior!=null&&!prior.equals(owner))throw new IOException("Photo asset cannot be shared across owners");
+                }
+            }
+            if(blob!=null&&blob.length==0&&(version>=4||parent.equals("fragment_id")))throw new IOException("Empty photo bytes");
+        }
+        private static void validateImage(byte[] bytes,String contentType)throws IOException {
+            try {if(!contentType.equals(IMAGES.thumbnail(bytes).contentType()))throw new IOException("Photo image type disagrees with asset metadata");}
+            catch(ArchiveProblem invalid){throw new IOException("Invalid photo asset image",invalid);}
+        }
+        private static void validateAssetBytes(byte[] bytes,long length,String expected)throws IOException {
+            if(length<1||length>8*1024*1024||bytes.length!=length||!expected.matches("[0-9a-f]{64}"))throw new IOException("Invalid photo asset length or checksum");
+            try {if(!MessageDigest.isEqual(HexFormat.of().parseHex(expected),MessageDigest.getInstance("SHA-256").digest(bytes)))throw new IOException("Photo asset checksum mismatch");}
+            catch(java.security.NoSuchAlgorithmException error){throw new IOException(error);}
         }
         private void draft(Map<String,Object> row)throws IOException {
             if((Long)row.get("revision")<1)throw new IOException("Invalid draft revision");

@@ -5,7 +5,7 @@ import AlbumIcon from './AlbumIcon.vue';
 const props=defineProps<{items:EntryDetail[];busy:boolean;active:boolean}>();
 const emit=defineEmits<{favorite:[item:EntryDetail];unavailable:[]}>();
 const failed=ref<string[]>([]);
-const photoUrl=(id:string)=>`/media/${encodeURIComponent(id)}`;
+const photoUrl=(id:string)=>`/media/${encodeURIComponent(id)}?thumbnail=true`;
 const entryLink=(item:EntryDetail)=>`#/entries/${item.entry.id}${item.entry.deleted?'?trash=true':''}`;
 function onError(id:string){if(!props.active)return;if(!failed.value.includes(id)){failed.value.push(id);emit('unavailable');}}
 </script>

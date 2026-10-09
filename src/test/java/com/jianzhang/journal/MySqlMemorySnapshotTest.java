@@ -27,14 +27,14 @@ class MySqlMemorySnapshotTest {
         Flyway.configure().dataSource(url,user,password).locations("classpath:db/mysql").load().migrate();clear(db);return db;
     }
     static void clear(JdbcTemplate db) {
-        for(String table:List.of("draft_write_limits","draft_tombstones","server_drafts","security_events","export_generations","topic_entries","fragment_photos","fragments","topics","photos","reflections","entries","stages","users"))db.update("DELETE FROM "+table);
+        for(String table:List.of("draft_write_limits","draft_tombstones","server_drafts","security_events","export_generations","topic_entries","fragment_photos","fragments","topics","photos","photo_assets","reflections","entries","stages","users"))db.update("DELETE FROM "+table);
     }
     @AfterEach void cleanup() {if(source!=null)clear(source);if(target!=null)clear(target);}
     @Test void genuineMysqlLatestSnapshotPreservesMemoryColumnsPhotosLinksAndRollback()throws Exception {
         MemoryBackupTest.seed(source);byte[] photo=new byte[8*1024*1024];new java.util.Random(17).nextBytes(photo);
         source.update("UPDATE fragment_photos SET image_data=? WHERE id=?",photo,MemoryBackupTest.PHOTO);
         Path file=directory.resolve("mysql-memory-v2.zip");new DatabaseSnapshot(source).write(file);
-        assertThat(MemoryBackupTest.Archive.read(file).version).isEqualTo(3);
+        assertThat(MemoryBackupTest.Archive.read(file).version).isEqualTo(4);
         new DatabaseSnapshot(target).restore(file,true);MemoryBackupTest.assertEmpty(target);
         new DatabaseSnapshot(target).restore(file,false);MemoryBackupTest.assertMemorySame(source,target);
         assertThat(target.queryForObject("SELECT OCTET_LENGTH(image_data) FROM fragment_photos",Integer.class)).isEqualTo(8*1024*1024);

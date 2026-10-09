@@ -13,11 +13,19 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class Maintenance implements ApplicationRunner {
-    private final Environment env;private final JdbcTemplate db;private final PasswordEncoder encoder;
-    public Maintenance(Environment env,JdbcTemplate db,PasswordEncoder encoder){this.env=env;this.db=db;this.encoder=encoder;}
+    private final Environment env;private final JdbcTemplate db;private final PasswordEncoder encoder;private final PhotoStorage storage;
+    public Maintenance(Environment env,JdbcTemplate db,PasswordEncoder encoder){this(env,db,encoder,DiskPhotoStorage.defaults());}
+    @org.springframework.beans.factory.annotation.Autowired
+    public Maintenance(Environment env,JdbcTemplate db,PasswordEncoder encoder,PhotoStorage storage){this.env=env;this.db=db;this.encoder=encoder;this.storage=storage;}
     @Override public void run(ApplicationArguments args)throws Exception{
         String command=env.getProperty("journal.command","");if(command.isBlank())return;
-        switch(command){case "create-owner"->owner(false);case "reset-password"->owner(true);case "backup"->backup();case "portable-backup"->portableBackup();case "restore"->restore();case "backup-encrypted","restore-encrypted","verify-encrypted"->encrypted(command);default->throw new IllegalArgumentException("Unknown maintenance command");}
+        switch(command){case "photo-migrate"->photoMigration();case "photo-inventory"->System.out.println(new PhotoMigration(db,storage).inventory());case "create-owner"->owner(false);case "reset-password"->owner(true);case "backup"->backup();case "portable-backup"->portableBackup();case "restore"->restore();case "backup-encrypted","restore-encrypted","verify-encrypted"->encrypted(command);default->throw new IllegalArgumentException("Unknown maintenance command");}
+    }
+    private void photoMigration(){
+        String mode=env.getProperty("journal.photo-migration-mode","verify");boolean apply=env.getProperty("journal.photo-migration-apply",Boolean.class,false);
+        if(apply&&!env.getProperty("journal.offline-confirm",Boolean.class,false))throw new IllegalArgumentException("Stop the website and confirm --journal.offline-confirm=true before applying a photo migration");
+        var report=new PhotoMigration(db,storage).run(mode,apply);
+        System.out.println((apply?"Photo storage migration completed: ":"Dry-run completed; no bytes or metadata changed: ")+report+". Retained BLOBs/files were not deleted. This does not recover camera-original bytes from legacy re-encoded photos.");
     }
     private void owner(boolean reset){
         Console console=System.console();if(console==null)throw new IllegalStateException("Owner setup requires an interactive terminal. Do not pass passwords through arguments or environment variables.");
@@ -30,15 +38,15 @@ public class Maintenance implements ApplicationRunner {
     private void portableBackup()throws Exception {
         String destination=env.getProperty("journal.backup-path","");
         if(destination.isBlank())throw new IllegalArgumentException("Set --journal.backup-path to a new local .zip file");
-        new DatabaseSnapshot(db).write(Path.of(destination));
+        new DatabaseSnapshot(db,storage).write(Path.of(destination));
         System.out.println("Private full snapshot written, including account hashes and photos: "+Path.of(destination).toAbsolutePath());
     }
     private void restore()throws Exception {
         String source=env.getProperty("journal.restore-path","");
         if(source.isBlank())throw new IllegalArgumentException("Set --journal.restore-path to a trusted full snapshot");
         boolean apply=env.getProperty("journal.restore-apply",Boolean.class,false);
-        new DatabaseSnapshot(db).restore(Path.of(source),!apply);
-        System.out.println(apply?"Full snapshot restored into the empty target database.":"Dry-run passed: snapshot validated and target is empty. No content was written. Use --journal.restore-apply=true to import.");
+        new DatabaseSnapshot(db,storage).restore(Path.of(source),!apply);
+        System.out.println(apply?"Full snapshot restored into the empty target database and photo directory.":"Dry-run passed: snapshot validated and target database and photo directory are empty. No content was written. Use --journal.restore-apply=true to import.");
     }
     private void encrypted(String command)throws Exception {
         Console console=System.console();
@@ -50,7 +58,7 @@ public class Maintenance implements ApplicationRunner {
         char[] confirmation=null;
         try {
             if(backup){confirmation=console.readPassword("Confirm snapshot passphrase: ");if(passphrase==null||!Arrays.equals(passphrase,confirmation))throw new IllegalArgumentException("Passphrases must match");}
-            EncryptedSnapshot snapshots=new EncryptedSnapshot(db);
+            EncryptedSnapshot snapshots=new EncryptedSnapshot(db,storage);
             if(backup){snapshots.write(Path.of(path),passphrase);console.printf("Encrypted full snapshot generated and locally authenticated: %s%n",Path.of(path).toAbsolutePath());}
             else if(command.equals("verify-encrypted")) {
                 snapshots.verify(Path.of(path),passphrase);
@@ -58,13 +66,13 @@ public class Maintenance implements ApplicationRunner {
             } else {
                 boolean apply=env.getProperty("journal.restore-apply",Boolean.class,false);
                 snapshots.restore(Path.of(path),passphrase,!apply);
-                console.printf(apply?"Authenticated full snapshot restored into the empty target database.%n":"Dry-run passed: full authentication, snapshot validation and empty-target checks completed. No content was written.%n");
+                console.printf(apply?"Authenticated full snapshot restored into the empty target database and photo directory.%n":"Dry-run passed: full authentication, snapshot validation and empty-target checks completed. No content was written.%n");
             }
         } finally {if(passphrase!=null)Arrays.fill(passphrase,'\0');if(confirmation!=null)Arrays.fill(confirmation,'\0');}
     }
     private void backup()throws Exception{
         try(var connection=java.util.Objects.requireNonNull(db.getDataSource()).getConnection()) {
-            if(!"H2".equals(connection.getMetaData().getDatabaseProductName())) {portableBackup();return;}
+            if(!"H2".equals(connection.getMetaData().getDatabaseProductName())||DatabaseSnapshot.databaseVersion(connection)>=4) {portableBackup();return;}
         }
 
         String destination=env.getProperty("journal.backup-path","");if(destination.isBlank())throw new IllegalArgumentException("Set --journal.backup-path to a new local .zip file");Path target=Path.of(destination).toAbsolutePath().normalize();if(!target.toString().endsWith(".zip")||Files.exists(target))throw new IllegalArgumentException("Backup must be a new .zip path; existing files are never overwritten");

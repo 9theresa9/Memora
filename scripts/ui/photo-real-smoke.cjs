@@ -1,0 +1,392 @@
+/** Real Vue + Java + disk photo acceptance. No HTTP responses are mocked.
+ * Run through scripts/browser-photo-smoke.py, never against a personal archive.
+ * Playwright must be installed by CI; importing this file does not start a browser.
+ */
+const assert = require('node:assert/strict');
+const {createHash, randomUUID} = require('node:crypto');
+const {mkdir, writeFile} = require('node:fs/promises');
+const path = require('node:path');
+const {deflateSync} = require('node:zlib');
+
+function configuration(env) {
+  let url;
+  try { url = new URL(env.PHOTO_BROWSER_BASE); } catch { throw new Error('An explicit loopback browser server is required'); }
+  assert.ok(url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.port &&
+    url.pathname === '/' && !url.username && !url.password && !url.search && !url.hash,
+  'Only an explicit loopback 127.0.0.1 browser server is accepted');
+  assert.ok(/^synthetic-[a-zA-Z0-9-]+$/.test(env.PHOTO_BROWSER_USERNAME || ''), 'A synthetic owner is required');
+  assert.ok(env.PHOTO_BROWSER_PASSWORD, 'Synthetic browser credentials are required');
+  assert.ok(/^synthetic-[a-zA-Z0-9-]+$/.test(env.PHOTO_BROWSER_SECOND_USERNAME || '') &&
+    env.PHOTO_BROWSER_SECOND_USERNAME !== env.PHOTO_BROWSER_USERNAME, 'A distinct synthetic second owner is required');
+  return {base: url.origin, username: env.PHOTO_BROWSER_USERNAME, password: env.PHOTO_BROWSER_PASSWORD,
+    secondUsername: env.PHOTO_BROWSER_SECOND_USERNAME,
+    out: path.resolve(env.PHOTO_BROWSER_OUTPUT || 'target/photo-browser-qa'),
+    database: env.PHOTO_BROWSER_DATABASE || 'unspecified'};
+}
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function syntheticPng() {
+  function chunk(kind, data) {
+    const name = Buffer.from(kind);
+    const length = Buffer.alloc(4); length.writeUInt32BE(data.length);
+    const checksum = Buffer.alloc(4); checksum.writeUInt32BE(crc32(Buffer.concat([name, data])));
+    return Buffer.concat([length, name, data, checksum]);
+  }
+  const width = 800, height = 600;
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width); header.writeUInt32BE(height, 4); header[8] = 8; header[9] = 2;
+  const pixels = Buffer.alloc(height * (1 + width * 3));
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const offset = y * (1 + width * 3) + 1 + x * 3;
+    const stripe = Math.floor(x / 160);
+    pixels[offset] = 60 + stripe * 27;
+    pixels[offset + 1] = 110 + Math.floor(y / 10);
+    pixels[offset + 2] = 200 - stripe * 19;
+  }
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header),
+    chunk('tEXt', Buffer.from('Comment\0synthetic-original-preservation-marker')),
+    chunk('IDAT', deflateSync(pixels)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+function sha256(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
+function redact(message, secrets) {
+  return secrets.filter(Boolean).reduce((value, secret) => value.split(secret).join('[redacted]'), message);
+}
+
+async function main() {
+  const config = configuration(process.env);
+  const {chromium} = require('playwright');
+  const original = syntheticPng(), originalHash = sha256(original);
+  const file = {name: 'synthetic-original.png', mimeType: 'image/png', buffer: original};
+  const evidence = {status: 'running', application: 'real bundled Vue app and Java HTTP server',
+    database: config.database, data: 'isolated synthetic owner, generated pixels and text only',
+    mockedResponses: 0, originalSha256: originalHash, checks: [], photos: [], screenshots: [],
+    accountMismatchMethod: 'one stale outgoing account header, plus actual A-to-B-to-A UI logins using a directly seeded isolated second synthetic owner'};
+  await mkdir(config.out, {recursive: true});
+  // Always overwrite stale success evidence before attempting launch.
+  const saveEvidence = () => writeFile(path.join(config.out, 'results.json'), JSON.stringify(evidence, null, 2));
+  await saveEvidence();
+  let browser;
+  const browserErrors = [], foreignRequests = [], mutationPaths = [];
+  try {
+    // Uses the browser installed by Playwright, with its normal sandbox policy.
+    // No fallback executable or retry can evade a blocked local browser launch.
+    browser = await chromium.launch({headless: true});
+    const context = await browser.newContext({viewport: {width: 1440, height: 1080},
+      reducedMotion: 'reduce', serviceWorkers: 'block'});
+    context.on('page', candidate => candidate.on('pageerror', error => browserErrors.push(error.message)));
+    context.on('request', request => {
+      const url = new URL(request.url());
+      if (url.origin !== config.base) foreignRequests.push(url.origin);
+      if (request.method() === 'POST') mutationPaths.push(url.pathname);
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(20000);
+    page.setDefaultNavigationTimeout(30000);
+
+    async function assertStatus(response, expected, label) {
+      assert.equal(response.status(), expected, `${label}: HTTP ${expected} required`);
+      assert.match((await response.headers())['cache-control'] || '', /no-store/, `${label}: private response must not be cached`);
+      return response;
+    }
+    async function read(url, expected = 200) {
+      return assertStatus(await context.request.get(config.base + url, {headers: {Accept: 'application/json'}}), expected, url);
+    }
+    async function json(url) { return (await read(url)).json(); }
+    async function post(url, data) {
+      const csrf = await json('/api/csrf');
+      const response = await context.request.post(config.base + url, {data,
+        headers: {[csrf.headerName]: csrf.token, 'X-Archive-Account': config.username}});
+      await assertStatus(response, 200, url);
+      return response.json();
+    }
+    async function ready(target = page) {
+      await target.locator('.j-private-region').waitFor({state: 'visible'});
+      await target.locator('.j-loading').waitFor({state: 'hidden'});
+    }
+    async function go(hash, target = page) {
+      await target.bringToFront();
+      await target.goto(config.base + '/app/' + hash);
+      await ready(target);
+    }
+    async function reload() { await page.reload(); await ready(); }
+    async function login(target = page) {
+      await target.bringToFront();
+      await target.locator('.j-login').waitFor({state: 'visible'});
+      await target.getByLabel('账号', {exact: true}).fill(config.username);
+      await target.getByLabel('密码', {exact: true}).fill(config.password);
+      const response = target.waitForResponse(response => new URL(response.url()).pathname === '/login' && response.request().method() === 'POST');
+      await target.getByRole('button', {name: '登录并翻开档案', exact: true}).click();
+      await assertStatus(await response, 200, 'real UI login');
+      await ready(target);
+    }
+    async function mutation(url, action, expected = 204, target = page) {
+      const pending = target.waitForResponse(response => new URL(response.url()).pathname === url && response.request().method() === 'POST');
+      await action();
+      const response = await assertStatus(await pending, expected, url);
+      const headers = await response.request().allHeaders();
+      assert.ok(headers['x-archive-account'], 'Browser mutation must send an expected account');
+      assert.ok(headers['x-csrf-token'] || headers['x-xsrf-token'], 'Browser mutation must send CSRF');
+      return response;
+    }
+    async function confirm(action, accept) {
+      const pending = page.waitForEvent('dialog');
+      const clicked = action();
+      const dialog = await pending;
+      assert.equal(dialog.type(), 'confirm');
+      if (accept) await dialog.accept(); else await dialog.dismiss();
+      await clicked;
+    }
+    async function capture(name) {
+      await page.evaluate(() => document.fonts.ready);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+        `${name}: horizontal overflow`);
+      const filename = name + '.png';
+      await page.screenshot({path: path.join(config.out, filename), fullPage: true});
+      evidence.screenshots.push(filename);
+    }
+    async function verifyImage(scope, url) {
+      const image = scope.locator('img').first();
+      await image.scrollIntoViewIfNeeded();
+      await image.waitFor({state: 'visible'});
+      await page.waitForFunction(src => Array.from(document.images).some(image =>
+        image.getAttribute('src') === src && image.complete && image.naturalWidth > 0), url + '?thumbnail=true');
+      assert.equal(await image.getAttribute('src'), url + '?thumbnail=true');
+      assert.equal(await scope.locator('a').first().getAttribute('href'), url);
+      const dimensions = await image.evaluate(image => ({width: image.naturalWidth, height: image.naturalHeight}));
+      assert.equal(Math.max(dimensions.width, dimensions.height), 480, 'The UI must decode the bounded derivative');
+      const fetchedOriginal = await (await read(url)).body();
+      assert.equal(sha256(fetchedOriginal), originalHash, 'Downloaded original SHA-256 must equal the uploaded bytes');
+      assert.ok(fetchedOriginal.includes(Buffer.from('synthetic-original-preservation-marker')), 'Original metadata chunk must survive');
+      const thumbnail = await (await read(url + '?thumbnail=true')).body();
+      assert.notEqual(sha256(thumbnail), originalHash, 'Thumbnail must be a distinct derivative');
+      return {originalSha256: sha256(fetchedOriginal), thumbnailSha256: sha256(thumbnail), ...dimensions};
+    }
+
+    await page.goto(config.base + '/app/');
+    // The Java controller serves the built production application from /app/.
+    assert.equal(await page.locator('meta[name="archive-mode"]').getAttribute('content'), 'production',
+      'Production bundle must be served by Java');
+    await login();
+    const stage = await post('/api/stages', {title: 'Synthetic browser photo chapter',
+      summary: 'Disposable CI acceptance only.', startYear: 2026, endYear: null, ongoing: true,
+      version: 0, submissionKey: randomUUID()});
+    evidence.checks.push('real UI login and guarded authenticated fixture creation');
+    let lastEntry;
+
+    for (const [label, width] of [['desktop', 1440], ['mobile', 390]]) {
+      await page.setViewportSize({width, height: width === 1440 ? 1080 : 844});
+      const title = `Synthetic ${label} photo memory`;
+      const body = `Synthetic ${label} private record. Original pixels and metadata must survive removal and restoration.`;
+      await go('#/write');
+      await page.locator('#entry-title').fill(title);
+      await page.locator('#entry-body').fill(body);
+      await page.locator('#date-precision').selectOption('UNKNOWN');
+      await page.locator('#entry-stage').selectOption(stage.stage.id);
+      const beforeUpload = mutationPaths.filter(url => url === '/api/entries').length;
+      await page.locator('#entry-photos').setInputFiles(file);
+      await page.getByRole('button', {name: '取消选择', exact: true}).click();
+      assert.equal(await page.getByRole('button', {name: '取消选择', exact: true}).count(), 0);
+      assert.equal(mutationPaths.filter(url => url === '/api/entries').length, beforeUpload,
+        'Canceling a selection must not create a record');
+      await page.locator('#entry-photos').setInputFiles(file);
+      const createdResponse = await mutation('/api/entries', () => page.getByRole('button',
+        {name: '保存到私人档案', exact: true}).click(), 200);
+      const created = await createdResponse.json();
+      const id = created.entry.id, photoId = created.photos[0].id;
+      assert.equal(created.photos.length, 1);
+      await page.waitForURL('**/#/entries/' + id);
+      await ready();
+      const gallery = page.getByRole('region', {name: '这段经历的照片', exact: true});
+      const url = '/media/' + photoId;
+      await verifyImage(gallery, url);
+      const beforeRemoval = await json('/api/entries/' + id);
+      const removeUrl = `/api/entries/${id}/photos/${photoId}/remove`;
+      const removeCount = mutationPaths.filter(url => url === removeUrl).length;
+      await confirm(() => gallery.getByRole('button', {name: '移除照片', exact: true}).click(), false);
+      assert.equal(mutationPaths.filter(url => url === removeUrl).length, removeCount, 'Canceled removal must not send a mutation');
+      assert.equal((await json('/api/entries/' + id)).entry.version, beforeRemoval.entry.version);
+      await mutation(removeUrl, () => confirm(() => gallery.getByRole('button', {name: '移除照片', exact: true}).click(), true));
+      await gallery.getByRole('button', {name: '恢复照片', exact: true}).waitFor();
+      await reload();
+      await gallery.getByRole('button', {name: '恢复照片', exact: true}).waitFor();
+      assert.equal(await gallery.locator('img').count(), 0);
+      await read(url, 404); await read(url + '?thumbnail=true', 404);
+      const removed = await json('/api/entries/' + id);
+      assert.equal(removed.photos.length, 0); assert.equal(removed.removedPhotos[0].id, photoId);
+      assert.equal(removed.entry.body, body);
+      await capture(`entry-before-restore-${label}`);
+      await mutation(`/api/entries/${id}/photos/${photoId}/restore`, () =>
+        gallery.getByRole('button', {name: '恢复照片', exact: true}).click());
+      await gallery.getByRole('button', {name: '移除照片', exact: true}).waitFor();
+      await reload();
+      const hashes = await verifyImage(gallery, url);
+      const restored = await json('/api/entries/' + id);
+      assert.equal(restored.photos[0].id, photoId); assert.equal(restored.removedPhotos.length, 0);
+      assert.equal(restored.entry.body, body);
+      await capture(`entry-after-restore-${label}`);
+      evidence.photos.push({kind: 'entry', viewport: label, ...hashes});
+      evidence.checks.push(`${label}: UI upload, selection cancellation, remove cancellation, remove/restore, refresh persistence, original SHA equality and thumbnail`);
+      lastEntry = {id, photoId, url, body};
+
+      await go('#/fragments');
+      await page.getByRole('button', {name: '记一个片段', exact: true}).click();
+      const fragmentBody = `Synthetic ${label} fragment photo recovery.`;
+      await page.locator('#fragment-body').fill(fragmentBody);
+      await page.locator('#fragment-precision').selectOption('UNKNOWN');
+      await page.locator('#fragment-photos').setInputFiles(file);
+      const fragmentResponse = await mutation('/api/fragments', () => page.getByRole('button',
+        {name: '留下这个片段', exact: true}).click(), 200);
+      const fragment = await fragmentResponse.json();
+      assert.equal(fragment.photos.length, 1);
+      const fid = fragment.fragment.id, fphoto = fragment.photos[0].id;
+      const card = page.locator('.fragment-card').filter({has: page.getByText(fragmentBody, {exact: true})});
+      await card.waitFor();
+      const fragmentUrl = '/api/fragments/photos/' + fphoto;
+      await verifyImage(card.locator('.fragment-photos'), fragmentUrl);
+      await mutation(`/api/fragments/${fid}/photos/${fphoto}/remove`, () => confirm(() =>
+        card.getByRole('button', {name: '移除照片', exact: true}).click(), true));
+      await card.getByRole('button', {name: '恢复照片', exact: true}).waitFor();
+      await reload();
+      await card.getByRole('button', {name: '恢复照片', exact: true}).waitFor();
+      assert.equal(await card.locator('img').count(), 0);
+      await read(fragmentUrl, 404); await read(fragmentUrl + '?thumbnail=true', 404);
+      assert.equal((await json('/api/fragments/' + fid)).removedPhotos[0].id, fphoto);
+      await capture(`fragment-before-restore-${label}`);
+      await mutation(`/api/fragments/${fid}/photos/${fphoto}/restore`, () =>
+        card.getByRole('button', {name: '恢复照片', exact: true}).click());
+      await card.getByRole('button', {name: '移除照片', exact: true}).waitFor();
+      await reload();
+      const fragmentHashes = await verifyImage(card.locator('.fragment-photos'), fragmentUrl);
+      const restoredFragment = await json('/api/fragments/' + fid);
+      assert.equal(restoredFragment.fragment.body, fragmentBody);
+      assert.equal(restoredFragment.photos[0].id, fphoto); assert.equal(restoredFragment.removedPhotos.length, 0);
+      await capture(`fragment-after-restore-${label}`);
+      evidence.photos.push({kind: 'fragment', viewport: label, ...fragmentHashes});
+      evidence.checks.push(`${label}: real fragment UI upload/remove/restore and refresh persistence`);
+      await saveEvidence();
+    }
+
+    // Simulate a stale tab identity solely on an outgoing request. No response
+    // interception, fulfillment or fake server is used; Java enforces the guard.
+    await go('#/entries/' + lastEntry.id);
+    const staleUrl = `/api/entries/${lastEntry.id}/photos/${lastEntry.photoId}/remove`;
+    const staleIdentity = 'synthetic-stale-identity';
+    const beforeMismatch = await json('/api/entries/' + lastEntry.id);
+    let changedHeader = false;
+    const alterIdentity = async route => {
+      changedHeader = true;
+      await route.continue({headers: {...route.request().headers(), 'x-archive-account': staleIdentity}});
+    };
+    await page.route(config.base + staleUrl, alterIdentity, {times: 1});
+    const mismatch = await mutation(staleUrl, () => confirm(() => page.getByRole('button',
+      {name: '移除照片', exact: true}).click(), true), 401);
+    assert.ok(changedHeader, 'The request must actually carry the stale identity');
+    assert.equal((await mismatch.json()).code, 'SESSION_CHANGED');
+    await page.locator('.j-login').waitFor();
+    assert.equal(await page.locator('.j-private-region').count(), 0);
+    assert.equal(await page.locator('img[src^="/media/"], img[src^="/api/fragments/photos/"]').count(), 0);
+    assert.equal(await page.getByRole('button', {name: '恢复照片', exact: true}).count(), 0);
+    assert.equal((await json('/api/session')).username, config.username, 'Mismatch must not log out the actual server account');
+    const afterMismatch = await json('/api/entries/' + lastEntry.id);
+    assert.equal(afterMismatch.entry.version, beforeMismatch.entry.version);
+    assert.equal(afterMismatch.photos[0].id, lastEntry.photoId);
+    await login();
+    await verifyImage(page.getByRole('region', {name: '这段经历的照片', exact: true}), lastEntry.url);
+    evidence.checks.push('real SESSION_CHANGED rejects stale header, purges private DOM and leaves original server record unchanged');
+
+    // The temporary fixture alone adds a second synthetic account. Signing in
+    // through the real legacy login form replaces the shared cookie without a
+    // logout broadcast; the original Vue tab must discover the changed owner.
+    await go('#/write?id=' + lastEntry.id);
+    await page.locator('#entry-body').fill('Synthetic unsaved account A text must never appear for B.');
+    await page.locator('#entry-photos').setInputFiles(file);
+    const switcher = await context.newPage();
+    switcher.setDefaultTimeout(20000);
+    await switcher.bringToFront();
+    await switcher.goto(config.base + '/login');
+    await switcher.getByLabel('用户名', {exact: true}).fill(config.secondUsername);
+    await switcher.getByLabel('密码', {exact: true}).fill(config.password);
+    const switched = switcher.waitForResponse(response => new URL(response.url()).pathname === '/login' && response.request().method() === 'POST');
+    await switcher.getByRole('button', {name: '进入我的档案', exact: true}).click();
+    assert.equal((await switched).status(), 302, 'Real form login must authenticate the second owner');
+    assert.equal((await json('/api/session')).username, config.secondUsername);
+    await read(lastEntry.url, 404);
+    await read(lastEntry.url + '?thumbnail=true', 404);
+    await read('/api/entries/' + lastEntry.id, 404);
+    assert.equal((await json('/api/entries')).items.length, 0);
+    assert.equal((await json('/api/fragments')).length, 0);
+    assert.equal((await json('/api/drafts')).length, 0, 'A drafts must not leak into B');
+    await go('#/', switcher);
+    assert.equal(await switcher.locator('img[src^="/media/"], img[src^="/api/fragments/photos/"]').count(), 0);
+    await page.bringToFront();
+    await page.locator('.j-login').waitFor();
+    assert.equal(await page.locator('.j-private-region').count(), 0);
+    assert.equal(await page.locator('#entry-body, #entry-photos').count(), 0);
+    assert.match(await page.locator('.j-auth-note').innerText(), /账号已改变/);
+    // Returning to A must reload the saved record, without replaying the old
+    // in-memory text or selected file that belonged to the pre-switch page.
+    await login();
+    await page.locator('#entry-body').waitFor();
+    assert.equal(await page.locator('#entry-body').inputValue(), lastEntry.body);
+    assert.equal(await page.locator('#entry-photos').evaluate(input => input.files.length), 0);
+    assert.equal(await page.getByRole('button', {name: '取消选择', exact: true}).count(), 0);
+    assert.equal((await json('/api/session')).username, config.username);
+    assert.equal((await json('/api/entries/' + lastEntry.id)).entry.version, beforeMismatch.entry.version);
+    await switcher.close();
+    await go('#/entries/' + lastEntry.id);
+    await verifyImage(page.getByRole('region', {name: '这段经历的照片', exact: true}), lastEntry.url);
+    evidence.checks.push('real A-to-B-to-A UI account switching isolates media/detail/drafts, clears stale selected files and text, and never replays a mutation');
+
+    // One real session shared by two real browser tabs. The signing-out tab uses
+    // the UI; the other tab must conceal and then purge all loaded photo controls.
+    const other = await context.newPage();
+    other.setDefaultTimeout(20000);
+    await go('#/entries/' + lastEntry.id, other);
+    await other.getByRole('button', {name: '移除照片', exact: true}).waitFor();
+    await mutation('/logout', () => other.getByRole('button', {name: '退出登录', exact: true}).click(), 204, other);
+    await other.locator('.j-login').waitFor();
+    await page.bringToFront();
+    await page.locator('.j-login').waitFor();
+    for (const tab of [page, other]) {
+      assert.equal(await tab.locator('.j-private-region').count(), 0);
+      assert.equal(await tab.locator('img[src^="/media/"], img[src^="/api/fragments/photos/"]').count(), 0);
+      assert.equal(await tab.getByRole('button', {name: '移除照片', exact: true}).count(), 0);
+    }
+    await read(lastEntry.url, 401);
+    await read(lastEntry.url + '?thumbnail=true', 401);
+    await read('/api/entries/' + lastEntry.id, 401);
+    evidence.checks.push('real cross-tab logout purges loaded photo DOM and rejects original/thumbnail/detail reads');
+    await other.close();
+    assert.deepEqual(browserErrors, [], 'No uncaught browser errors');
+    assert.deepEqual(foreignRequests, [], 'No requests outside the disposable loopback application');
+    evidence.status = 'passed';
+    evidence.browserPageErrors = 0;
+    evidence.foreignRequests = 0;
+    evidence.viewports = [1440, 390];
+    await saveEvidence();
+    console.log(`PASS: real Java photo UI acceptance; ${evidence.screenshots.length} synthetic screenshots`);
+  } catch (error) {
+    evidence.status = 'failed';
+    evidence.failure = redact(String(error.message || error), [config.username, config.secondUsername, config.password]);
+    evidence.browserPageErrors = browserErrors.length;
+    await saveEvidence();
+    throw new Error(evidence.failure);
+  } finally {
+    if (browser) await browser.close();
+  }
+}
+
+module.exports = {configuration, crc32, syntheticPng, sha256, redact};
+if (require.main === module) main().catch(error => {
+  console.error(redact(String(error.message || error), [process.env.PHOTO_BROWSER_USERNAME, process.env.PHOTO_BROWSER_SECOND_USERNAME, process.env.PHOTO_BROWSER_PASSWORD]));
+  process.exitCode = 1;
+});

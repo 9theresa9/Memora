@@ -43,7 +43,7 @@ class SafetySnapshotTest {
         MemoryBackupTest.assertEmpty(target);for(String table:SAFETY_TABLES)assertThat(target.queryForObject("SELECT COUNT(*) FROM "+table,Integer.class)).as(table).isZero();
     }
     @Test void v3RoundTripsDurableSafetyDataButNeverRuntimeSessionOrRateSecrets()throws Exception {
-        var source=database(null);seed(source);var path=directory.resolve("safety.zip");new DatabaseSnapshot(source).write(path);
+        var source=database(6);seed(source);var path=directory.resolve("safety.zip");new DatabaseSnapshot(source).write(path);
         var file=MemoryBackupTest.Archive.read(path);
         assertThat(file.version).isEqualTo(3);assertThat(file.manifest.getProperty("schema")).isEqualTo("3");
         assertThat(file.tables.keySet()).containsAll(SAFETY_TABLES).doesNotContain("draft_write_limits","sessions","spring_session");

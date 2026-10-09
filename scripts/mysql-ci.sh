@@ -52,6 +52,12 @@ export MYSQL_RESTORE_URL="$base/journal_restore?$options"
 export MYSQL_MIGRATION_TEST_URL="$base/journal_migration_test?$options"
 mvn -B -ntp clean verify "$@"
 # This target exists only in the disposable container created above.
-MYSQL_PWD="$MYSQL_PASSWORD" docker exec -e MYSQL_PWD "$name" mysql --user=journal_ci journal_restore -e 'DELETE FROM draft_write_limits; DELETE FROM draft_tombstones; DELETE FROM server_drafts; DELETE FROM security_events; DELETE FROM export_generations; DELETE FROM topic_entries; DELETE FROM fragment_photos; DELETE FROM fragments; DELETE FROM topics; DELETE FROM photos; DELETE FROM reflections; DELETE FROM entries; DELETE FROM stages; DELETE FROM users;'
+MYSQL_PWD="$MYSQL_PASSWORD" docker exec -e MYSQL_PWD "$name" mysql --user=journal_ci journal_restore -e 'DELETE FROM draft_write_limits; DELETE FROM draft_tombstones; DELETE FROM server_drafts; DELETE FROM security_events; DELETE FROM export_generations; DELETE FROM topic_entries; DELETE FROM fragment_photos; DELETE FROM fragments; DELETE FROM topics; DELETE FROM photos; DELETE FROM photo_assets; DELETE FROM reflections; DELETE FROM entries; DELETE FROM stages; DELETE FROM users;'
 export JOURNAL_DB_URL="$MYSQL_RESTORE_URL" JOURNAL_DB_USERNAME="$MYSQL_TEST_USERNAME" JOURNAL_DB_PASSWORD="$MYSQL_TEST_PASSWORD"
 python3 scripts/http-smoke.py target/personal-journal-2.0.0.jar --database mysql
+
+# Optional real browser acceptance against this same disposable MySQL server.
+if [[ "${JOURNAL_BROWSER_QA:-false}" == "true" ]]; then
+MYSQL_PWD="$MYSQL_PASSWORD" docker exec -e MYSQL_PWD "$name" mysql --user=journal_ci journal_restore -e 'DELETE FROM draft_write_limits; DELETE FROM draft_tombstones; DELETE FROM server_drafts; DELETE FROM security_events; DELETE FROM export_generations; DELETE FROM topic_entries; DELETE FROM fragment_photos; DELETE FROM fragments; DELETE FROM topics; DELETE FROM photos; DELETE FROM photo_assets; DELETE FROM reflections; DELETE FROM entries; DELETE FROM stages; DELETE FROM users;'
+  python3 scripts/browser-photo-smoke.py target/personal-journal-2.0.0.jar --database mysql
+fi

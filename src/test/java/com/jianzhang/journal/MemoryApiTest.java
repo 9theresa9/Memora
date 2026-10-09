@@ -82,8 +82,9 @@ class MemoryApiTest {
         assertThat(archive.entry(owner,entry,false).feelings()).isEqualTo("当时的感受");
         assertThat(archive.photos(owner,entry)).hasSize(1);
         assertThat(archive.photos(owner,entry).getFirst().id()).isNotEqualTo(pid);
-        assertThat(db.queryForObject("SELECT image_data FROM photos WHERE entry_id=?",byte[].class,entry))
-            .containsExactly(db.queryForObject("SELECT image_data FROM fragment_photos WHERE id=?",byte[].class,pid));
+        assertThat(db.queryForObject("SELECT asset_id FROM photos WHERE entry_id=?",String.class,entry))
+            .isEqualTo(db.queryForObject("SELECT asset_id FROM fragment_photos WHERE id=?",String.class,pid));
+        assertThat(archive.photo(owner,archive.photos(owner,entry).getFirst().id()).bytes()).isEqualTo(photo().getBytes());
         mvc.perform(fragment("/api/fragments/"+id,key()).param("version","1")).andExpect(status().isConflict());
         mvc.perform(write("/api/fragments/"+id+"/photos/"+pid+"/remove",Map.of("version",1))).andExpect(status().isConflict());
         archive.changeTrash(owner,entry,0,true);

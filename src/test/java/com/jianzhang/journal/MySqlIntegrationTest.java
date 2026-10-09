@@ -93,7 +93,8 @@ class MySqlIntegrationTest {
         String pid=service.photos(who,id).getFirst().id();var photo=service.photo(who,pid);
         assertThat(photo.bytes().length).isGreaterThan(65535);assertThat(ImageIO.read(new java.io.ByteArrayInputStream(photo.bytes())).getWidth()).isEqualTo(700);
         assertThatThrownBy(()->service.photo("other-owner",pid)).isInstanceOf(ArchiveProblem.class);
-        assertThat(db.queryForObject("SELECT image_data FROM photos WHERE id=?",byte[].class,pid)).containsExactly(photo.bytes());
+        assertThat(db.queryForObject("SELECT image_data FROM photos WHERE id=?",byte[].class,pid)).isNull();
+        assertThat(db.queryForObject("SELECT asset_id FROM photos WHERE id=?",String.class,pid)).isNotBlank();
     }
     @Test void contentExportStreamsMysqlRowsAndIncludesEveryPhoto() throws Exception {
         String who=owner(),id=service.saveEntry(who,null,entry("流式导出","UNKNOWN",null),List.of());
@@ -115,7 +116,7 @@ class MySqlIntegrationTest {
         transaction.executeWithoutResult(status->{try{new ExportService(streamingDb).write(who,output);}catch(java.io.IOException error){throw new java.io.UncheckedIOException(error);}});
         assertThat(rowCount.get()).isEqualTo(7);
         int photos=0;try(var zip=new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(output.toByteArray()))) {
-            java.util.zip.ZipEntry item;while((item=zip.getNextEntry())!=null)if(item.getName().startsWith("photos/")){assertThat(zip.readAllBytes()).containsExactly(photo);photos++;}
+            java.util.zip.ZipEntry item;while((item=zip.getNextEntry())!=null)if(item.getName().startsWith("photos/")&&item.getName().endsWith(".png")){assertThat(zip.readAllBytes()).containsExactly(photo);photos++;}
         }
         assertThat(photos).isEqualTo(6);
     }

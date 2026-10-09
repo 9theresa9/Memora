@@ -25,14 +25,32 @@ jobs:
       - run: node scripts/verify-production-build.mjs
       - name: Install HTTP acceptance dependency
         run: python3 -m pip install --user pexpect==4.9.0
-      - name: Verify genuine MySQL 8.4, backups, migration and HTTP restart
+      - name: Install isolated real-browser acceptance tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/journal-playwright" --no-save --package-lock=false playwright@1.63.0
+          "$RUNNER_TEMP/journal-playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify genuine MySQL 8.4, backups, migration, HTTP restart and browser photos
+        env:
+          NODE_PATH: ${{ runner.temp }}/journal-playwright/node_modules
+          JOURNAL_BROWSER_QA: "true"
+          PHOTO_BROWSER_OUTPUT: ${{ runner.temp }}/photo-browser-evidence
         run: ./scripts/mysql-ci.sh
       - name: Verify explicit legacy H2 HTTP compatibility
         run: python3 scripts/http-smoke.py target/personal-journal-2.0.0.jar --database legacy-h2
       - name: Verify interactive encrypted administrator CLI
         run: python3 scripts/encrypted-cli-smoke.py --jar target/personal-journal-2.0.0.jar --java "$JAVA_HOME/bin/java" --report "$RUNNER_TEMP/encrypted-cli-smoke.json"
+      - name: Verify private photo persistence configuration
+        run: python3 scripts/test-photo-storage-config.py && python3 scripts/test-browser-photo-smoke.py
       - name: Verify progressive-enhancement behavior
         run: node --test src/test/js/*.test.cjs
+      - name: Preserve synthetic browser evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: journal-photo-browser-evidence
+          path: ${{ runner.temp }}/photo-browser-evidence
+          if-no-files-found: warn
+          retention-days: 14
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: personal-journal-java21

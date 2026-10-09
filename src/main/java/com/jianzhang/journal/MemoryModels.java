@@ -13,7 +13,7 @@ public final class MemoryModels {
     public record Fragment(String id, String body, LocalDate occurredOn, String precision, long version,
                            boolean deleted, String convertedEntryId, boolean convertedEntryUnavailable,
                            String dateLabel, String createdAt, String updatedAt) {}
-    public record FragmentDetail(Fragment fragment, List<Models.Photo> photos) {}
+    public record FragmentDetail(Fragment fragment, List<Models.Photo> photos, List<Models.Photo> removedPhotos) {}
     public record Topic(String id, String title, String description, long version, long entryCount,
                         String createdAt, String updatedAt) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)

@@ -5,6 +5,7 @@ import * as vue from 'vue';
 import {renderToString} from '@vue/server-renderer';
 import {compile} from '@vue/compiler-dom';
 import ts from 'typescript';
+import {localPhotoUrl} from '../src/services/localPhotos.ts';
 import {stageYears,reflectionTargetHash,categories,precisions,changeDatePrecision,choosePhotoFiles,createEntryDraft} from '../src/production/state.ts';
 
 function component(name:string,props:Record<string,unknown>){
@@ -14,7 +15,7 @@ function component(name:string,props:Record<string,unknown>){
  const script=source.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'').replaceAll('import.meta.env.BASE_URL',JSON.stringify('/app/'));
  const names=ts.createSourceFile('component.ts',script,ts.ScriptTarget.ES2022,true).statements.flatMap(s=>ts.isFunctionDeclaration(s)&&s.name?[s.name.text]:ts.isVariableStatement(s)?s.declarationList.declarations.flatMap(d=>ts.isIdentifier(d.name)?[d.name.text]:[]):[]);
  const events:unknown[][]=[];
- const bindings=new Function('deps',`const {computed,ref,stageYears,reflectionTargetHash,categories,precisions,changeDatePrecision,choosePhotoFiles,defineProps,defineEmits}=deps;${ts.transpile(script,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext})};return {${names.join(',')}};`)({...vue,stageYears,reflectionTargetHash,categories,precisions,changeDatePrecision,choosePhotoFiles,defineProps:()=>props,defineEmits:()=>(...args:unknown[])=>events.push(args)});
+ const bindings=new Function('deps',`const {computed,ref,localPhotoUrl,stageYears,reflectionTargetHash,categories,precisions,changeDatePrecision,choosePhotoFiles,defineProps,defineEmits,withDefaults}=deps;${ts.transpile(script,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext})};return {${names.join(',')}};`)({...vue,localPhotoUrl,stageYears,reflectionTargetHash,categories,precisions,changeDatePrecision,choosePhotoFiles,withDefaults:(value:any,defaults:any)=>({...defaults,...value}),defineProps:()=>props,defineEmits:()=>(...args:unknown[])=>events.push(args)});
  const render=new Function('Vue',ts.transpile(compile(source.match(/<template>([\s\S]*)<\/template>/)![1],{mode:'function',prefixIdentifiers:true,expressionPlugins:['typescript']}).code,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}))(vue);
  const view=vue.defineComponent({props:Object.keys(props),setup:()=>({...bindings,stageYears,reflectionTargetHash,categories,precisions}),render});
  return {bindings,events,async html(){const app=vue.createSSRApp(view,props);app.component('AlbumIcon',{render:()=>vue.h('svg',{'aria-hidden':true})});return await renderToString(app);}};
@@ -27,7 +28,7 @@ test('production album renders only current supplied entries and literal user te
 });
 test('album reads only same-origin authorized media and hides unavailable image while requesting session validation',async()=>{
  const view=component('AlbumCollection',{items:[{entry:entry(),photos:[{id:'photo/one'}],reflections:[]}],busy:false,active:true});
- assert.match(await view.html(),/src="\/media\/photo%2Fone"/);view.bindings.onError('photo/one');const html=await view.html();assert.doesNotMatch(html,/<img/);assert.match(html,/暂时无法读取/);assert.deepEqual(view.events,[['unavailable']]);
+ assert.match(await view.html(),/src="\/media\/photo%2Fone\?thumbnail=true"/);view.bindings.onError('photo/one');const html=await view.html();assert.doesNotMatch(html,/<img/);assert.match(html,/暂时无法读取/);assert.deepEqual(view.events,[['unavailable']]);
 });
 test('album never requests photos belonging to a trashed record',async()=>{
  const view=component('AlbumCollection',{items:[{entry:{...entry(),deleted:true},photos:[{id:'trashed-photo'}],reflections:[]}],busy:false,active:true});const html=await view.html();assert.doesNotMatch(html,/\/media\/|<img/);assert.match(html,/#\/entries\/private-id\?trash=true/);
@@ -57,4 +58,27 @@ test('the album removes private media while its parent privacy gate is locked an
  const props={items:[{entry:entry(),photos:[{id:'private-photo'}],reflections:[]}],busy:false,active:true};const view=component('AlbumCollection',props);assert.match(await view.html(),/\/media\/private-photo/);
  props.active=false;assert.doesNotMatch(await view.html(),/<img|\/media\//);props.items=[];assert.doesNotMatch(await view.html(),/private-photo|保留标题/);
  props.active=true;props.items=[{entry:{...entry('new-owner'),title:'新账号记录'},photos:[],reflections:[]}];const html=await view.html();assert.match(html,/新账号记录/);assert.doesNotMatch(html,/private-photo|保留标题/);
+});
+
+
+test('entry photo grid uses thumbnails and original links with recoverable photo controls',async()=>{
+ const html=await component('../production/PhotoGallery',{photos:[{id:'p/1'}],removedPhotos:[{id:'removed'}],busy:false,readonly:false}).html();
+ assert.match(html,/src="\/media\/p%2F1\?thumbnail=true"/);assert.match(html,/href="\/media\/p%2F1"/);assert.match(html,/恢复照片/);assert.doesNotMatch(html,/\/media\/removed/);
+ const full=await component('../production/PhotoGallery',{photos:Array.from({length:6},(_,i)=>({id:String(i)})),removedPhotos:[{id:'removed'}],busy:false,readonly:false}).html();assert.match(full,/<button[^>]*disabled[^>]*>恢复照片/);assert.match(full,/6/);
+ const trash=await component('../production/PhotoGallery',{photos:[],removedPhotos:[{id:'removed'}],busy:false,readonly:true}).html();assert.doesNotMatch(trash,/<img|<button/);
+});
+test('fragment cards keep original links, thumbnail grids and explicit recoverable controls outside converted records',async()=>{
+ const base={draft:null,conversion:null,stages:[],busy:false,error:'',preview:false,allowManagement:true,photoUrl:(id:string,thumbnail=false)=>`/api/fragments/photos/${encodeURIComponent(id)}${thumbnail?'?thumbnail=true':''}`};
+ const fragment={id:'f1',body:'private',dateLabel:'时间不详',createdAt:'2026-10-09',deleted:false,convertedEntryId:null};
+ const html=await component('../memory/FragmentInbox',{...base,items:[{fragment,photos:[{id:'p/1'}],removedPhotos:[{id:'removed'}]}]}).html();assert.match(html,/src="\/api\/fragments\/photos\/p%2F1\?thumbnail=true"/);assert.match(html,/href="\/api\/fragments\/photos\/p%2F1"/);assert.match(html,/移除照片/);assert.match(html,/恢复照片/);assert.doesNotMatch(html,/\/photos\/removed/);
+ const converted=await component('../memory/FragmentInbox',{...base,items:[{fragment:{...fragment,convertedEntryId:'e1'},photos:[{id:'p1'}],removedPhotos:[{id:'removed'}]}]}).html();assert.doesNotMatch(converted,/移除照片|恢复照片/);
+});
+test('upload copy explains privately retained original location metadata and unsupported formats',async()=>{
+ const entry=await component('../production/EditorForm',{draft:createEntryDraft(),stages:[],busy:false,fields:{}}).html();
+ const fragment=await component('../memory/FragmentInbox',{items:[],draft:{form:{body:'',precision:'UNKNOWN'},files:[],date:''},conversion:null,stages:[],busy:false,error:'',preview:false,allowManagement:true,photoUrl:()=>''}).html();
+ for(const html of [entry,fragment]){assert.match(html,/EXIF/);assert.match(html,/位置/);assert.match(html,/HEIC/);assert.match(html,/RAW/);assert.match(html,/2000 万|20.*million/);}
+});
+
+test('demo gallery offers explicit recovery without requesting private production media',async()=>{
+ const html=await component('../demo/components/PhotoGallery',{photos:[],removedPhotos:[{id:'demo-sky'}],busy:false,readonly:false}).html();assert.match(html,/恢复示例/);assert.match(html,/演示|临时/);assert.doesNotMatch(html,/\/media\/|\/api\//);
 });

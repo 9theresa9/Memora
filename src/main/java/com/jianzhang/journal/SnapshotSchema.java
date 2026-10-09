@@ -39,5 +39,23 @@ final class SnapshotSchema {
         new Table("export_generations",List.of(text("id",144),text("owner",320),col("generated_at",Kind.INSTANT,false),col("byte_count",Kind.LONG,false)))
     );
     // Live sessions, cookies, CSRF values and draft_write_limits are deliberately excluded.
-    static final List<Table> TABLES=java.util.stream.Stream.concat(V2_TABLES.stream(),SAFETY_TABLES.stream()).toList();
+    static final List<Table> V3_TABLES=java.util.stream.Stream.concat(V2_TABLES.stream(),SAFETY_TABLES.stream()).toList();
+    static final Table ASSET_METADATA=new Table("photo_assets",List.of(text("id",144),text("content_type",120),col("byte_length",Kind.LONG,false),text("sha256",64),col("thumbnail_length",Kind.LONG,false),text("thumbnail_sha256",64),col("created_at",Kind.INSTANT,false)));
+    // These final two fields exist only in the portable format, never in executable SQL.
+    static final Table ASSET_ARCHIVE=new Table("photo_assets",java.util.stream.Stream.concat(ASSET_METADATA.columns().stream(),java.util.stream.Stream.of(new Column("original_data",Kind.BYTES,false,8*1024*1024),new Column("thumbnail_data",Kind.BYTES,false,8*1024*1024))).toList());
+    static final List<Table> TABLES=latest();
+    private static List<Table> latest() {
+        var result=new java.util.ArrayList<Table>();
+        for(Table table:V3_TABLES) {
+            if(table.name().equals("photos"))result.add(ASSET_ARCHIVE);
+            if(table.name().equals("photos")||table.name().equals("fragment_photos")) {
+                var columns=new java.util.ArrayList<Column>();
+                for(Column column:table.columns())columns.add(column.name().equals("image_data")?new Column(column.name(),Kind.BYTES,true,column.maxBytes()):column);
+                columns.add(nullableText("asset_id",144));columns.add(col("deleted_at",Kind.INSTANT,true));
+                result.add(new Table(table.name(),List.copyOf(columns)));
+            } else result.add(table);
+        }
+        return List.copyOf(result);
+    }
+    static Table databaseTable(Table table){return table.name().equals("photo_assets")?ASSET_METADATA:table;}
 }

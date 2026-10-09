@@ -20,7 +20,7 @@ public class ApiController {
     private final ExportService exports;
     public ApiController(ArchiveService archive, ExportService exports) { this.archive = archive; this.exports = exports; }
 
-    public record EntryDetail(Entry entry, List<Photo> photos, List<Reflection> reflections) {}
+    public record EntryDetail(Entry entry, List<Photo> photos, List<Reflection> reflections, List<Photo> removedPhotos) {}
     public record StageDetail(Stage stage, List<Entry> entries, List<Reflection> reflections) {}
     public record Page(List<EntryDetail> items, int page, boolean hasNext) {}
     public record Home(List<Stage> stages, List<Entry> recentEntries, ReflectionPreview latestReflection) {}
@@ -97,6 +97,9 @@ public class ApiController {
     void restore(@PathVariable String id, @Valid @RequestBody VersionRequest form, Principal principal) {
         archive.changeTrash(principal.getName(), id, form.version(), false);
     }
+    @PostMapping(value="/entries/{id}/photos/{photoId}/restore", consumes=MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void restorePhoto(@PathVariable String id,@PathVariable String photoId,@Valid @RequestBody VersionRequest form,Principal principal){archive.restorePhoto(principal.getName(),id,photoId,form.version());}
     @PostMapping(value="/entries/{id}/photos/{photoId}/remove", consumes=MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void removePhoto(@PathVariable String id, @PathVariable String photoId, @Valid @RequestBody VersionRequest form,
@@ -126,6 +129,6 @@ public class ApiController {
         return new StageDetail(archive.stage(owner, id), archive.stageEntries(owner, id), archive.reflections(owner, id, null));
     }
     private EntryDetail entryDetail(String owner, Entry entry) {
-        return new EntryDetail(entry, archive.photos(owner, entry.id()), archive.reflections(owner, null, entry.id()));
+        return new EntryDetail(entry, archive.photos(owner, entry.id()), archive.reflections(owner, null, entry.id()), archive.removedPhotos(owner,entry.id()));
     }
 }

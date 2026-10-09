@@ -44,14 +44,17 @@ public class MemoryController {
     void restore(@PathVariable String id,@Valid @RequestBody ApiController.VersionRequest form,Principal principal) {
         memory.changeTrash(principal.getName(),id,form.version(),false);
     }
+    @PostMapping(value="/fragments/{id}/photos/{photoId}/restore",consumes=MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void restorePhoto(@PathVariable String id,@PathVariable String photoId,@Valid @RequestBody ApiController.VersionRequest form,Principal principal){memory.restorePhoto(principal.getName(),id,photoId,form.version());}
     @PostMapping(value="/fragments/{id}/photos/{photoId}/remove",consumes=MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void removePhoto(@PathVariable String id,@PathVariable String photoId,@Valid @RequestBody ApiController.VersionRequest form,Principal principal) {
         memory.removePhoto(principal.getName(),id,photoId,form.version());
     }
     @GetMapping("/fragments/photos/{photoId}")
-    ResponseEntity<byte[]> photo(@PathVariable String photoId,Principal principal) {
-        PhotoSanitizer.CleanPhoto photo=memory.photo(principal.getName(),photoId);
+    ResponseEntity<byte[]> photo(@PathVariable String photoId,@RequestParam(defaultValue="false") boolean thumbnail,Principal principal) {
+        PhotoSanitizer.CleanPhoto photo=memory.photo(principal.getName(),photoId,thumbnail);
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(photo.contentType()))
             .header("Cache-Control","no-store").header("X-Content-Type-Options","nosniff").body(photo.bytes());
     }

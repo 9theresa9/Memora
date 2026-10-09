@@ -137,12 +137,12 @@
 <span id="photo-selection" class="field-hint" aria-live="polite">
 </span>
 </div>
-<p class="field-hint" id="photo-help">JPEG / PNG，每张不超过 8 MiB，每段经历最多 6 张。保存时会移除照片的定位等元数据。若提交失败，需重新选择照片。</p>
+<p class="field-hint" id="photo-help">JPEG / PNG，每张不超过 8 MiB，每段经历最多 6 张。原片按原始字节私密保存，保留 EXIF（可能含定位）；列表使用小缩略图。最多 2000 万像素，不支持 HEIC / RAW。若提交失败，需重新选择照片。</p>
 <div th:if="${!#lists.isEmpty(photos)}" class="existing-photos">
 <p class="field-hint" th:text="${'已保存 ' + #lists.size(photos) + ' 张照片，可在经历详情页移除。'}">
 </p>
 <div class="photo-thumbnails">
-<img th:each="photo, stat : ${photos}" th:src="@{/media/{id}(id=${photo.id})}" th:alt="${'已保存的照片 ' + stat.count}" loading="lazy">
+<img th:each="photo, stat : ${photos}" th:src="@{/media/{id}(id=${photo.id},thumbnail=true)}" th:alt="${'已保存的照片 ' + stat.count}" loading="lazy">
 </div>
 </div>
 </div>

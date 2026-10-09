@@ -1,6 +1,6 @@
 # Memory features: private backup and readable export
 
-This document specifies the preserved v2 layout. Current databases and owner-content exports use v3, adding safety/recovery records as described in [safety and recovery verification](safety-recovery-verification.md). V1/v2 decoding remains unchanged.
+This document specifies the preserved v2 layout. Current databases and owner-content exports use v4, adding private original assets and recoverable photo associations as described in [photo backup format](photo-backup-format.md). V3 safety/recovery records are described in [safety and recovery verification](safety-recovery-verification.md). V1/v2/v3 decoding remains unchanged.
 
 The fragment inbox and manually curated topics add four application tables. This document supplements `docs/mysql.md`; the administrator commands, separate empty target, stopped writers, private storage and rollback precautions there still apply.
 
@@ -32,13 +32,13 @@ The entire archive is validated from a mode-0600 private copy before any applica
 - At most six JPEG/PNG photos per fragment, each ≤8 MiB.
 - Topic title ≤120 characters and description ≤10,000 characters; at most 200 unique references per topic, with unique, contiguous zero-based positions.
 
-All application tables are checked for emptiness, including memory tables when importing version 1. The initialized submission lock is the sole permitted application row. A dry-run imports no content. Apply is one transaction; any insertion failure rolls back users, original archive records and memory records together. Restore never truncates, deletes or overwrites existing data. There is no public HTTP endpoint for administrator snapshots.
+All application tables are checked for emptiness, including memory tables when importing version 1. The initialized submission lock is the sole permitted application row. A dry-run imports no content. Database apply is one transaction; insertion failure rolls back users, original archive records and memory records together. Current photo-file publication is outside that transaction and retains uncertain files on failure; see the v4 recovery guide. Restore never truncates, deletes or overwrites existing data. There is no public HTTP endpoint for administrator snapshots.
 
 These limits do not make an untrusted snapshot safe to accept blindly. SHA-256 detects corruption but does not authenticate the source. Backups contain account password hashes and private material, are not encrypted and must stay in encrypted private storage. Retain the matching application release and protect deployment credentials separately.
 
 ## Readable per-owner content export version 2
 
-The memory-only authenticated content ZIP declared version 2; current-schema exports declare version 3. It remains a readable export, not a database backup or import format. It includes this owner's trash so recoverable memories are not lost.
+The memory-only authenticated content ZIP declared version 2, and the safety/recovery schema used version 3; current-schema exports declare version 4 with original-file links and removal metadata. It remains a readable export, not a database backup or import format. It includes this owner's trash so recoverable memories are not lost.
 
 Existing paths (`stages/`, `entries/`, `reflections/`, `photos/`) remain. Added paths are:
 

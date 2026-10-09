@@ -24,6 +24,7 @@ def cli(name,database,command,prompts,expected,success=True,extra=()):
     commandline=[java,'-jar',str(jar),'--spring.profiles.active=legacy-h2',
         '--spring.datasource.url=jdbc:h2:file:'+str(database)+';DB_CLOSE_ON_EXIT=FALSE',
         '--spring.datasource.username=journal','--spring.datasource.password=',
+        '--journal.photos.directory='+str(database.parent/'photos'),
         '--journal.command='+command,*extra]
     started=time.monotonic();pid,fd=pty.fork()
     if pid==0:
