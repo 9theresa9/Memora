@@ -61,6 +61,43 @@ function redact(message, secrets) {
   return secrets.filter(Boolean).reduce((value, secret) => value.split(secret).join('[redacted]'), message);
 }
 
+function networkDiagnostic({url, method, status, failure}) {
+  const item = {method, path: new URL(url).pathname.slice(0, 240)};
+  if (Number.isInteger(status)) item.status = status;
+  if (failure) item.failure = String(failure).slice(0, 160);
+  return item;
+}
+
+// This function is also evaluated directly in the browser. It deliberately
+// omits values, names of selected files, and all credential-bearing content.
+function controlDiagnostic(control) {
+  const flags = ['valueMissing', 'typeMismatch', 'patternMismatch', 'tooLong', 'tooShort',
+    'rangeUnderflow', 'rangeOverflow', 'stepMismatch', 'badInput', 'customError'];
+  return {tag: control.tagName, id: control.id || '', type: control.type || '',
+    required: !!control.required, disabled: !!control.disabled, readOnly: !!control.readOnly,
+    invalid: flags.filter(flag => control.validity?.[flag]),
+    selectedFiles: control.files ? control.files.length : null};
+}
+
+async function pageDiagnostics(page) {
+  const state = await page.evaluate(() => {
+    const visible = element => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden';
+    const text = selector => [...new Set(Array.from(document.querySelectorAll(selector))
+      .filter(visible).map(element => element.textContent.trim().slice(0, 900)))];
+    const region = document.querySelector('.j-private-region');
+    return {path: location.pathname + location.hash, visibility: document.visibilityState,
+      focused: document.hasFocus(), activeControl: document.activeElement?.id || '',
+      privateRegion: region ? {hidden: region.hidden, inert: region.inert} : null,
+      visibleErrors: text('.j-error, .j-field-error, [role="alert"]'),
+      visibleStatus: text('.draft-save-status, .j-outcome-unknown, .j-privacy-gate'),
+      submitButtons: Array.from(document.querySelectorAll('button[type="submit"]')).map(button =>
+        ({text: button.textContent.trim(), disabled: button.disabled}))};
+  });
+  const handles = await page.locator('input, textarea, select').elementHandles();
+  state.controls = await Promise.all(handles.map(handle => handle.evaluate(controlDiagnostic)));
+  return state;
+}
+
 async function main() {
   const config = configuration(process.env);
   const {chromium} = require('playwright');
@@ -74,20 +111,35 @@ async function main() {
   // Always overwrite stale success evidence before attempting launch.
   const saveEvidence = () => writeFile(path.join(config.out, 'results.json'), JSON.stringify(evidence, null, 2));
   await saveEvidence();
-  let browser;
-  const browserErrors = [], foreignRequests = [], mutationPaths = [];
+  let browser, context;
+  const browserErrors = [], foreignRequests = [], mutationPaths = [], network = [];
+  const step = label => { evidence.stage = label; console.log('CHECK: ' + label); };
+  const rememberNetwork = item => {
+    network.push({...item, stage: evidence.stage});
+    if (network.length > 120) network.shift();
+  };
   try {
     // Uses the browser installed by Playwright, with its normal sandbox policy.
     // No fallback executable or retry can evade a blocked local browser launch.
+    step('launch real browser');
     browser = await chromium.launch({headless: true});
-    const context = await browser.newContext({viewport: {width: 1440, height: 1080},
+    context = await browser.newContext({viewport: {width: 1440, height: 1080},
       reducedMotion: 'reduce', serviceWorkers: 'block'});
     context.on('page', candidate => candidate.on('pageerror', error => browserErrors.push(error.message)));
     context.on('request', request => {
       const url = new URL(request.url());
       if (url.origin !== config.base) foreignRequests.push(url.origin);
       if (request.method() === 'POST') mutationPaths.push(url.pathname);
+      if (url.pathname.startsWith('/api/') || request.method() === 'POST')
+        rememberNetwork(networkDiagnostic({url: request.url(), method: request.method()}));
     });
+    context.on('response', response => {
+      const request = response.request(), url = new URL(response.url());
+      if (url.pathname.startsWith('/api/') || request.method() === 'POST' || response.status() >= 400)
+        rememberNetwork(networkDiagnostic({url: response.url(), method: request.method(), status: response.status()}));
+    });
+    context.on('requestfailed', request => rememberNetwork(networkDiagnostic({url: request.url(),
+      method: request.method(), failure: request.failure()?.errorText || 'request failed'})));
     const page = await context.newPage();
     page.setDefaultTimeout(20000);
     page.setDefaultNavigationTimeout(30000);
@@ -129,12 +181,16 @@ async function main() {
       await ready(target);
     }
     async function mutation(url, action, expected = 204, target = page) {
+      evidence.pendingMutation = {method: 'POST', path: url, expectedStatus: expected};
       const pending = target.waitForResponse(response => new URL(response.url()).pathname === url && response.request().method() === 'POST');
-      await action();
-      const response = await assertStatus(await pending, expected, url);
+      // Observe both promises immediately so a click failure is not masked by
+      // an unhandled, independently expiring response waiter.
+      const [received] = await Promise.all([pending, action()]);
+      const response = await assertStatus(received, expected, url);
       const headers = await response.request().allHeaders();
       assert.ok(headers['x-archive-account'], 'Browser mutation must send an expected account');
       assert.ok(headers['x-csrf-token'] || headers['x-xsrf-token'], 'Browser mutation must send CSRF');
+      delete evidence.pendingMutation;
       return response;
     }
     async function confirm(action, accept) {
@@ -171,11 +227,13 @@ async function main() {
       return {originalSha256: sha256(fetchedOriginal), thumbnailSha256: sha256(thumbnail), ...dimensions};
     }
 
+    step('production app login');
     await page.goto(config.base + '/app/');
     // The Java controller serves the built production application from /app/.
     assert.equal(await page.locator('meta[name="archive-mode"]').getAttribute('content'), 'production',
       'Production bundle must be served by Java');
     await login();
+    step('guarded stage fixture');
     const stage = await post('/api/stages', {title: 'Synthetic browser photo chapter',
       summary: 'Disposable CI acceptance only.', startYear: 2026, endYear: null, ongoing: true,
       version: 0, submissionKey: randomUUID()});
@@ -183,6 +241,7 @@ async function main() {
     let lastEntry;
 
     for (const [label, width] of [['desktop', 1440], ['mobile', 390]]) {
+      step(`${label}: entry editor and canceled selection`);
       await page.setViewportSize({width, height: width === 1440 ? 1080 : 844});
       const title = `Synthetic ${label} photo memory`;
       const body = `Synthetic ${label} private record. Original pixels and metadata must survive removal and restoration.`;
@@ -198,6 +257,14 @@ async function main() {
       assert.equal(mutationPaths.filter(url => url === '/api/entries').length, beforeUpload,
         'Canceling a selection must not create a record');
       await page.locator('#entry-photos').setInputFiles(file);
+      assert.equal(await page.getByRole('button', {name: '取消选择', exact: true}).count(), 1,
+        'Reselecting the synthetic file must repopulate the Vue upload queue');
+      assert.equal(await page.locator('#entry-photos').evaluate(input => input.files.length), 1);
+      step(`${label}: entry native form validation`);
+      evidence.beforeEntrySubmit = await pageDiagnostics(page);
+      assert.equal(await page.locator('.j-editor-sheet').evaluate(form => form.checkValidity()), true,
+        'Entry form must pass native validation before clicking submit; see control diagnostics');
+      step(`${label}: entry save and server draft checkpoint`);
       const createdResponse = await mutation('/api/entries', () => page.getByRole('button',
         {name: '保存到私人档案', exact: true}).click(), 200);
       const created = await createdResponse.json();
@@ -207,6 +274,7 @@ async function main() {
       await ready();
       const gallery = page.getByRole('region', {name: '这段经历的照片', exact: true});
       const url = '/media/' + photoId;
+      step(`${label}: entry original and thumbnail`);
       await verifyImage(gallery, url);
       const beforeRemoval = await json('/api/entries/' + id);
       const removeUrl = `/api/entries/${id}/photos/${photoId}/remove`;
@@ -214,6 +282,7 @@ async function main() {
       await confirm(() => gallery.getByRole('button', {name: '移除照片', exact: true}).click(), false);
       assert.equal(mutationPaths.filter(url => url === removeUrl).length, removeCount, 'Canceled removal must not send a mutation');
       assert.equal((await json('/api/entries/' + id)).entry.version, beforeRemoval.entry.version);
+      step(`${label}: entry removal and refresh`);
       await mutation(removeUrl, () => confirm(() => gallery.getByRole('button', {name: '移除照片', exact: true}).click(), true));
       await gallery.getByRole('button', {name: '恢复照片', exact: true}).waitFor();
       await reload();
@@ -224,6 +293,7 @@ async function main() {
       assert.equal(removed.photos.length, 0); assert.equal(removed.removedPhotos[0].id, photoId);
       assert.equal(removed.entry.body, body);
       await capture(`entry-before-restore-${label}`);
+      step(`${label}: entry restoration and refresh`);
       await mutation(`/api/entries/${id}/photos/${photoId}/restore`, () =>
         gallery.getByRole('button', {name: '恢复照片', exact: true}).click());
       await gallery.getByRole('button', {name: '移除照片', exact: true}).waitFor();
@@ -237,6 +307,7 @@ async function main() {
       evidence.checks.push(`${label}: UI upload, selection cancellation, remove cancellation, remove/restore, refresh persistence, original SHA equality and thumbnail`);
       lastEntry = {id, photoId, url, body};
 
+      step(`${label}: fragment upload`);
       await go('#/fragments');
       await page.getByRole('button', {name: '记一个片段', exact: true}).click();
       const fragmentBody = `Synthetic ${label} fragment photo recovery.`;
@@ -252,6 +323,7 @@ async function main() {
       await card.waitFor();
       const fragmentUrl = '/api/fragments/photos/' + fphoto;
       await verifyImage(card.locator('.fragment-photos'), fragmentUrl);
+      step(`${label}: fragment removal and refresh`);
       await mutation(`/api/fragments/${fid}/photos/${fphoto}/remove`, () => confirm(() =>
         card.getByRole('button', {name: '移除照片', exact: true}).click(), true));
       await card.getByRole('button', {name: '恢复照片', exact: true}).waitFor();
@@ -261,6 +333,7 @@ async function main() {
       await read(fragmentUrl, 404); await read(fragmentUrl + '?thumbnail=true', 404);
       assert.equal((await json('/api/fragments/' + fid)).removedPhotos[0].id, fphoto);
       await capture(`fragment-before-restore-${label}`);
+      step(`${label}: fragment restoration and refresh`);
       await mutation(`/api/fragments/${fid}/photos/${fphoto}/restore`, () =>
         card.getByRole('button', {name: '恢复照片', exact: true}).click());
       await card.getByRole('button', {name: '移除照片', exact: true}).waitFor();
@@ -277,6 +350,7 @@ async function main() {
 
     // Simulate a stale tab identity solely on an outgoing request. No response
     // interception, fulfillment or fake server is used; Java enforces the guard.
+    step('stale account header rejection');
     await go('#/entries/' + lastEntry.id);
     const staleUrl = `/api/entries/${lastEntry.id}/photos/${lastEntry.photoId}/remove`;
     const staleIdentity = 'synthetic-stale-identity';
@@ -306,6 +380,7 @@ async function main() {
     // The temporary fixture alone adds a second synthetic account. Signing in
     // through the real legacy login form replaces the shared cookie without a
     // logout broadcast; the original Vue tab must discover the changed owner.
+    step('real account switch A to B');
     await go('#/write?id=' + lastEntry.id);
     await page.locator('#entry-body').fill('Synthetic unsaved account A text must never appear for B.');
     await page.locator('#entry-photos').setInputFiles(file);
@@ -334,6 +409,7 @@ async function main() {
     assert.match(await page.locator('.j-auth-note').innerText(), /账号已改变/);
     // Returning to A must reload the saved record, without replaying the old
     // in-memory text or selected file that belonged to the pre-switch page.
+    step('real account switch B to A');
     await login();
     await page.locator('#entry-body').waitFor();
     assert.equal(await page.locator('#entry-body').inputValue(), lastEntry.body);
@@ -348,6 +424,7 @@ async function main() {
 
     // One real session shared by two real browser tabs. The signing-out tab uses
     // the UI; the other tab must conceal and then purge all loaded photo controls.
+    step('real cross-tab logout');
     const other = await context.newPage();
     other.setDefaultTimeout(20000);
     await go('#/entries/' + lastEntry.id, other);
@@ -372,12 +449,32 @@ async function main() {
     evidence.browserPageErrors = 0;
     evidence.foreignRequests = 0;
     evidence.viewports = [1440, 390];
+    delete evidence.beforeEntrySubmit;
     await saveEvidence();
     console.log(`PASS: real Java photo UI acceptance; ${evidence.screenshots.length} synthetic screenshots`);
   } catch (error) {
     evidence.status = 'failed';
     evidence.failure = redact(String(error.message || error), [config.username, config.secondUsername, config.password]);
     evidence.browserPageErrors = browserErrors.length;
+    evidence.network = network;
+    evidence.pages = [];
+    for (const [index, failedPage] of (context?.pages() || []).entries()) {
+      if (failedPage.isClosed()) continue;
+      try {
+        const details = await pageDiagnostics(failedPage);
+        const filename = `failure-page-${index + 1}.png`;
+        await failedPage.screenshot({path: path.join(config.out, filename), fullPage: true, timeout: 5000,
+          mask: [failedPage.locator('#username, #password, input[type="password"]')]});
+        evidence.screenshots.push(filename);
+        evidence.pages.push({...details, screenshot: filename});
+      } catch (diagnosticError) {
+        evidence.pages.push({diagnosticsUnavailable: String(diagnosticError.message || diagnosticError)});
+      }
+    }
+    // Includes known random credentials that assertion messages or DOM errors
+    // might otherwise repeat; no bodies, cookies or tokens are collected.
+    Object.assign(evidence, JSON.parse(redact(JSON.stringify(evidence),
+      [config.username, config.secondUsername, config.password])));
     await saveEvidence();
     throw new Error(evidence.failure);
   } finally {
@@ -385,7 +482,7 @@ async function main() {
   }
 }
 
-module.exports = {configuration, crc32, syntheticPng, sha256, redact};
+module.exports = {configuration, crc32, syntheticPng, sha256, redact, networkDiagnostic, controlDiagnostic};
 if (require.main === module) main().catch(error => {
   console.error(redact(String(error.message || error), [process.env.PHOTO_BROWSER_USERNAME, process.env.PHOTO_BROWSER_SECOND_USERNAME, process.env.PHOTO_BROWSER_PASSWORD]));
   process.exitCode = 1;

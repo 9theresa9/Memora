@@ -51,3 +51,23 @@ test('failure messages redact both synthetic browser credentials', {skip: !imple
   assert.equal(runner.redact('failed for synthetic-test with secret', ['synthetic-test', 'secret']),
     'failed for [redacted] with [redacted]');
 });
+
+test('network diagnostics retain bounded method/path/status but never queries, bodies or headers', () => {
+  assert.equal(typeof runner.networkDiagnostic, 'function');
+  const result = runner.networkDiagnostic({url: 'http://127.0.0.1:12345/api/drafts/synthetic-id?password=secret',
+    method: 'POST', status: 400, failure: 'net::ERR_FAILED', postData: 'secret body', headers: {cookie: 'secret'}});
+  assert.deepEqual(result, {method: 'POST', path: '/api/drafts/synthetic-id', status: 400, failure: 'net::ERR_FAILED'});
+  assert.ok(!JSON.stringify(result).includes('secret'));
+});
+
+test('control diagnostics identify invalid constraints and selected files without field values', () => {
+  assert.equal(typeof runner.controlDiagnostic, 'function');
+  const result = runner.controlDiagnostic({tagName: 'INPUT', id: 'entry-date', type: 'date',
+    value: 'secret-value', required: true, disabled: false, readOnly: false,
+    validity: {valid: false, valueMissing: true}, files: null});
+  assert.deepEqual(result, {tag: 'INPUT', id: 'entry-date', type: 'date', required: true,
+    disabled: false, readOnly: false, invalid: ['valueMissing'], selectedFiles: null});
+  assert.ok(!JSON.stringify(result).includes('secret'));
+  assert.equal(runner.controlDiagnostic({tagName: 'INPUT', type: 'file', files: [{name: 'private-name.png'}],
+    validity: {valid: true}}).selectedFiles, 1);
+});
