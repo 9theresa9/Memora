@@ -38,6 +38,28 @@ public class ArchiveService {
         sql.append(" ORDER BY CASE WHEN e.occurred_on IS NULL THEN 1 ELSE 0 END,e.occurred_on DESC,e.created_at DESC,e.id LIMIT 21 OFFSET ?");params.add((long)Math.max(0,Math.min(page,100000))*20);
         return db.query(sql.toString(),ENTRY,params.toArray());
     }
+    record EntryAssociations(List<Photo> photos,List<Reflection> reflections,List<Photo> removedPhotos) {}
+    Map<String,EntryAssociations> entryAssociations(String owner,List<Entry> entries){
+        if(entries.isEmpty())return Map.of();
+        Map<String,EntryAssociations> result=new HashMap<>();
+        List<Object> params=new ArrayList<>();params.add(owner);
+        for(Entry entry:entries){
+            params.add(entry.id());
+            result.put(entry.id(),new EntryAssociations(new ArrayList<>(),new ArrayList<>(),new ArrayList<>()));
+        }
+        String placeholders=String.join(",",Collections.nCopies(entries.size(),"?"));
+        // Only the displayed page's metadata is read; photo bytes stay out of list queries.
+        db.query("SELECT p.entry_id,p.id,p.deleted_at FROM photos p JOIN entries e ON e.id=p.entry_id "
+            +"WHERE e.owner=? AND p.entry_id IN ("+placeholders+") ORDER BY p.created_at,p.id",r->{
+                EntryAssociations associations=result.get(r.getString("entry_id"));
+                (r.getObject("deleted_at")==null?associations.photos():associations.removedPhotos()).add(new Photo(r.getString("id")));
+            },params.toArray());
+        db.query("SELECT r.entry_id,r.id,r.body,r.created_at FROM reflections r JOIN entries e ON e.id=r.entry_id AND e.owner=r.owner "
+            +"WHERE r.owner=? AND r.entry_id IN ("+placeholders+") ORDER BY r.created_at,r.id",r->{
+                result.get(r.getString("entry_id")).reflections().add(new Reflection(r.getString("id"),r.getString("body"),DatabaseTime.date(r,"created_at")));
+            },params.toArray());
+        return result;
+    }
     public List<Entry> stageEntries(String owner,String id){stage(owner,id);return db.query(ENTRIES+"WHERE e.owner=? AND e.stage_id=? AND e.deleted_at IS NULL ORDER BY CASE WHEN e.occurred_on IS NULL THEN 1 ELSE 0 END,e.occurred_on,e.created_at LIMIT 20",ENTRY,owner,id);}
     public List<Reflection> reflections(String owner,String stageId,String entryId){
         String column=stageId!=null?"stage_id":"entry_id",id=stageId!=null?stageId:entryId;

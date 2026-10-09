@@ -82,3 +82,14 @@ test('an account leaving and returning while photo reconciliation is pending sti
 test('malformed reconciliation data cannot replace the saved photo list or allow another write',async()=>{
  let writes=0;const app=appWith({removePhoto:async()=>{writes++;},entry:async()=>({entry:{id:'e1',version:8},photos:[]})});app.state.entry=detail('entry');await app.removePhoto('p1');await app.removePhoto('p1');assert.equal(writes,1);assert.equal(app.state.entry.entry.version,7);assert.equal(app.state.entry.photos.length,1);assert.match(app.error.value,/尚未确认/);
 });
+
+test('a pending photo reconciliation prevents a second removal and does not erase another active photo',async()=>{
+ let release!:(value:any)=>void,writes=0;const app=appWith({removePhoto:async()=>{writes++;},entry:async()=>new Promise(resolve=>release=resolve)});
+ const original=detail('entry');original.photos.push({id:'p2'});app.state.entry=original;const first=app.removePhoto('p1');await Promise.resolve();await app.removePhoto('p2');assert.equal(writes,1);
+ const current=detail('entry',true,8);current.photos.push({id:'p2'});release(current);await first;assert.deepEqual(app.state.entry.photos,[{id:'p2'}]);assert.deepEqual(app.state.entry.removedPhotos,[{id:'p1'}]);
+});
+
+test('a reconciliation response for the wrong record is rejected without another photo mutation',async()=>{
+ let writes=0;const wrong=detail('entry',true,8);wrong.entry.id='other';const app=appWith({removePhoto:async()=>{writes++;},entry:async()=>wrong});app.state.entry=detail('entry');
+ await app.removePhoto('p1');await app.removePhoto('p1');assert.equal(writes,1);assert.equal(app.state.entry.entry.id,'e1');assert.deepEqual(app.state.entry.photos,[{id:'p1'}]);assert.match(app.error.value,/尚未确认/);
+});

@@ -254,6 +254,56 @@ async function main() {
     for (const [label, width] of [['desktop', 1440], ['mobile', 390]]) {
       step(`${label}: entry editor and canceled selection`);
       await page.setViewportSize({width, height: width === 1440 ? 1080 : 844});
+      step(`${label}: committed chapter edit with lost browser response`);
+      const chapterPath = '/api/stages/' + stage.stage.id;
+      const chapterBefore = await json(chapterPath);
+      await go('#/chapters/' + stage.stage.id + '/edit');
+      const chapterTitle = `Synthetic ${label} chapter response recovery`;
+      await page.locator('#stage-title').fill(chapterTitle);
+      let droppedChapterResponse = false;
+      const dropCommittedReply = async route => {
+        if (!droppedChapterResponse && route.request().method() === 'POST') {
+          droppedChapterResponse = true;
+          // The real server commits the actual protected request. Only delivery
+          // of its real response is interrupted; no synthetic response is used.
+          const committed = await route.fetch();
+          await assertStatus(committed, 200, 'chapter committed before response loss');
+          const saved = await committed.json();
+          assert.equal(saved.stage.version, chapterBefore.stage.version + 1);
+          assert.equal(saved.stage.title, chapterTitle);
+          await route.abort('failed');
+        } else await route.continue();
+      };
+      await page.route(config.base + chapterPath, dropCommittedReply);
+      try {
+        await page.getByRole('button', {name: '保存到私人档案', exact: true}).click();
+        await page.getByRole('region', {name: '章节保存结果核对', exact: true}).waitFor();
+      } finally { await page.unroute(config.base + chapterPath, dropCommittedReply); }
+      assert.equal(droppedChapterResponse, true);
+      assert.equal(await page.locator('#stage-title').isDisabled(), true);
+      const chapterWrites = mutationPaths.filter(url => url === chapterPath).length;
+      await page.getByRole('button', {name: '核对服务器版本', exact: true}).click();
+      const chapterReview = page.getByRole('region', {name: '章节服务器当前版本', exact: true});
+      await chapterReview.waitFor();
+      assert.match(await chapterReview.textContent(), new RegExp(chapterTitle));
+      assert.equal(mutationPaths.filter(url => url === chapterPath).length, chapterWrites,
+        'Chapter reconciliation must issue no mutation');
+      assert.equal((await json(chapterPath)).stage.version, chapterBefore.stage.version + 1);
+      await capture(`chapter-response-recovery-${label}`);
+      await chapterReview.getByRole('button', {name: '保留本页文字，继续编辑', exact: true}).click();
+      assert.equal(await page.locator('#stage-title').inputValue(), chapterTitle);
+      assert.equal(await page.locator('#stage-title').isDisabled(), false);
+      assert.equal(mutationPaths.filter(url => url === chapterPath).length, chapterWrites);
+      await page.locator('#stage-summary').fill(`Synthetic ${label} explicit later edit.`);
+      const chapterSaved = await mutation(chapterPath, () => page.getByRole('button',
+        {name: '保存到私人档案', exact: true}).click(), 200);
+      assert.equal((await chapterSaved.json()).stage.version, chapterBefore.stage.version + 2);
+      await page.waitForURL('**/#/chapters/' + stage.stage.id);
+      await ready();
+      evidence.checks.push(`${label}: real committed chapter response dropped, next click reads only, explicit reviewed-version continuation saves once`);
+      evidence.faultInjection = 'Real chapter POST committed; its response was deliberately aborted in browser transport, with no synthetic HTTP response.';
+
+      step(`${label}: entry editor and canceled selection`);
       const title = `Synthetic ${label} photo memory`;
       const body = `Synthetic ${label} private record. Original pixels and metadata must survive removal and restoration.`;
       await go('#/write');

@@ -1,0 +1,298 @@
+package com.jianzhang.journal;
+
+import java.lang.reflect.*;
+import java.sql.*;
+import java.time.*;
+import java.util.*;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
+import org.springframework.test.web.servlet.*;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import static org.assertj.core.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/** Exercises real SQL on both H2 and, through the subclass, MySQL. */
+@SpringBootTest
+class EntryListQueryTest {
+    @Autowired WebApplicationContext context;
+    @Autowired ArchiveService archive;
+    @Autowired PhotoAssets assets;
+    @Autowired ExportService exports;
+    @Autowired JdbcTemplate db;
+    final JsonMapper json = new JsonMapper();
+    MockMvc mvc;
+    String owner;
+
+    @BeforeEach void setup() {
+        owner = "entry-list-" + UUID.randomUUID();
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    @ParameterizedTest(name="{0} entries keep the same bounded page-query cost")
+    @ValueSource(ints={0,1,20,21})
+    void pageQueriesAreBoundedAndLoadOnlyVisibleOwnedMetadata(int count) throws Exception {
+        List<String> ids = new ArrayList<>();
+        for (int i=0;i<count;i++) {
+            String id = entry(owner, null, "Entry " + i, "DAY", LocalDate.of(2024,1,1).plusDays(i));
+            ids.add(id);
+            photo(id, false, 0); photo(id, true, 1);
+            reflection(owner, id, "Reflection " + i, LocalDateTime.of(2024,2,1,0,0));
+        }
+        String foreign = entry("foreign-" + owner, null, "Private foreign entry", "DAY", LocalDate.of(2025,1,1));
+        photo(foreign, false, 0);
+        reflection("foreign-" + owner, foreign, "Private foreign reflection", LocalDateTime.of(2025,1,1,0,0));
+
+        QueryLog queries = new QueryLog(db.getDataSource());
+        ApiController controller = new ApiController(new ArchiveService(new JdbcTemplate(queries), assets), exports);
+        ApiController.Page page = controller.entries(() -> owner, "", null, "", "", false, false, 0);
+        List<String> expected = new ArrayList<>(ids); Collections.reverse(expected);
+        assertThat(page.items()).extracting(item -> item.entry().id()).containsExactlyElementsOf(expected.stream().limit(20).toList());
+        assertThat(page.page()).isZero();
+        assertThat(page.hasNext()).isEqualTo(count > 20);
+        assertThat(queries.executions).as("one page query plus two batched metadata queries, independent of entry count")
+            .hasSize(count == 0 ? 1 : 3);
+        for (QueryLog.Execution execution : queries.executions) {
+            assertThat(execution.parameters()).as("every read must bind the authenticated owner").containsValue(owner);
+            assertThat(execution.columns()).doesNotContain("image_data", "thumbnail_data", "asset_id", "content_type");
+            assertThat(execution.parameters()).doesNotContainValue(foreign);
+            if (count > 20) assertThat(execution.parameters()).as("the lookahead row must not load associations").doesNotContainValue(ids.getFirst());
+        }
+        for (ApiController.EntryDetail item : page.items()) {
+            assertThat(item.photos()).hasSize(1);
+            assertThat(item.removedPhotos()).hasSize(1);
+            assertThat(item.reflections()).hasSize(1);
+        }
+        JsonNode response = list(get("/api/entries"));
+        assertThat(response.path("items").size()).isEqualTo(Math.min(count,20));
+        assertThat(response.path("hasNext").asBoolean()).isEqualTo(count > 20);
+        if (count > 20) {
+            JsonNode second = list(get("/api/entries").param("page","1"));
+            assertThat(second.at("/items/0/entry/id").asText()).isEqualTo(ids.getFirst());
+            assertThat(second.path("items").size()).isEqualTo(1);
+            assertThat(second.path("hasNext").asBoolean()).isFalse();
+        }
+    }
+
+    @Test void listPreservesCompleteDetailJsonDatePrecisionAndAssociationOrder() throws Exception {
+        String stage = stage(owner);
+        List<String> ids = new ArrayList<>();
+        for (String precision : List.of("DAY","MONTH","YEAR","UNKNOWN"))
+            ids.add(entry(owner, stage, "Dates " + precision, precision, LocalDate.of(2024,7,19)));
+        String id = ids.getFirst();
+        String later = photo(id, false, 2), early = photo(id, false, 0), removed = photo(id, true, 1);
+        String rLate = reflection(owner,id,"Later 🌱",LocalDateTime.of(2050,1,2,23,59,59,987654000));
+        String rEarly = reflection(owner,id,"Earlier",LocalDateTime.of(2020,12,31,23,59,59,123456000));
+        String rTie = reflection(owner,id,"Same time",LocalDateTime.of(2020,12,31,23,59,59,123456000));
+        List<String> orderedReflections = new ArrayList<>(List.of(rEarly,rTie));
+        Collections.sort(orderedReflections); orderedReflections.add(rLate);
+        archive.reflect(owner,stage,null,"Stage-only reflection",UUID.randomUUID().toString());
+
+        JsonNode response = list(get("/api/entries"));
+        assertThat(entryIds(response)).containsExactlyElementsOf(ids);
+        for (int i=0;i<ids.size();i++) {
+            JsonNode detail = detail(ids.get(i), false);
+            assertThat(response.path("items").get(i)).as("all detail fields and list ordering remain unchanged").isEqualTo(detail);
+        }
+        JsonNode first = response.path("items").get(0);
+        assertThat(childIds(first.path("photos"))).containsExactly(early,later);
+        assertThat(childIds(first.path("removedPhotos"))).containsExactly(removed);
+        assertThat(childIds(first.path("reflections"))).containsExactlyElementsOf(orderedReflections);
+        assertThat(first.at("/reflections/0/createdAt").asText()).isEqualTo("2020-12-31");
+        assertThat(first.at("/reflections/2/createdAt").asText()).isEqualTo("2050-01-02");
+        assertThat(response.at("/items/1/entry/occurredOn").asText()).isEqualTo("2024-07-01");
+        assertThat(response.at("/items/2/entry/occurredOn").asText()).isEqualTo("2024-01-01");
+        assertThat(response.at("/items/3/entry/occurredOn").isNull()).isTrue();
+        assertThat(response.at("/items/3/photos").size()).isZero();
+        assertThat(response.at("/items/3/reflections").size()).isZero();
+        assertThat(response.at("/items/3/removedPhotos").size()).isZero();
+    }
+
+    @Test void searchFiltersTrashAndPageBoundsRetainTheirContract() throws Exception {
+        String stage = stage(owner), otherStage = stage(owner), foreignStage = stage("foreign-" + owner);
+        String chosen = entry(owner,stage,"Literal %_! Needle", "DAY",LocalDate.of(2024,7,19));
+        db.update("UPDATE entries SET highlight=TRUE,category='WORK' WHERE id=?",chosen);
+        entry(owner,stage,"Wrong category", "DAY",LocalDate.of(2024,7,19));
+        entry(owner,otherStage,"Literal %_! Needle", "DAY",LocalDate.of(2024,7,19));
+        String trashed = entry(owner,stage,"Trashed", "UNKNOWN",null);
+        photo(trashed,false,0); photo(trashed,true,1);
+        reflection(owner,trashed,"Still present in trash",LocalDateTime.of(2024,1,1,0,0));
+        archive.changeTrash(owner,trashed,0,true);
+
+        assertThat(entryIds(list(get("/api/entries").param("q","literal %_! needle").param("year","2024")
+            .param("category","WORK").param("stageId",stage).param("highlight","true")))).containsExactly(chosen);
+        QueryLog queries = new QueryLog(db.getDataSource());
+        ApiController controller = new ApiController(new ArchiveService(new JdbcTemplate(queries), assets), exports);
+        assertThat(controller.entries(() -> owner,"literal %_! needle",2024,"WORK",stage,true,false,0).items()).hasSize(1);
+        assertThat(queries.executions).as("stage ownership validation adds one query").hasSize(4);
+        JsonNode trash = list(get("/api/entries").param("trash","true"));
+        assertThat(entryIds(trash)).containsExactly(trashed);
+        assertThat(trash.path("items").get(0)).isEqualTo(detail(trashed,true));
+        assertThat(entryIds(list(get("/api/entries")))).doesNotContain(trashed);
+        assertThat(list(get("/api/entries").param("page","-10")).path("page").asInt()).isZero();
+        JsonNode beyond = list(get("/api/entries").param("page","2147483647"));
+        assertThat(beyond.path("page").asInt()).isEqualTo(100000);
+        assertThat(beyond.path("items").size()).isZero();
+        assertThat(beyond.path("hasNext").asBoolean()).isFalse();
+        mvc.perform(get("/api/entries").with(user(owner)).param("stageId",foreignStage)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/entries").with(user(owner)).param("category","UNKNOWN")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/entries").with(user(owner)).param("year","10000")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/entries").with(user(owner)).param("q","x".repeat(201))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/entries")).andExpect(status().isUnauthorized());
+    }
+
+    @Test void removedAndRestoredPhotosRemainOrderedAndSixPhotoLimitIsUnchanged() throws Exception {
+        String id = entry(owner,null,"Photo lifecycle","UNKNOWN",null);
+        List<String> photos = new ArrayList<>();
+        for (int i=0;i<6;i++) photos.add(photo(id,false,i));
+        String removed = photo(id,true,6);
+        assertThat(childIds(list(get("/api/entries")).at("/items/0/photos"))).containsExactlyElementsOf(photos);
+        assertThatThrownBy(() -> archive.restorePhoto(owner,id,removed,0)).isInstanceOf(ArchiveProblem.class);
+        assertThat(archive.entry(owner,id,false).version()).isZero();
+        archive.removePhoto(owner,id,photos.get(2),0);
+        JsonNode afterRemove = list(get("/api/entries")).at("/items/0");
+        assertThat(afterRemove).isEqualTo(detail(id,false));
+        assertThat(childIds(afterRemove.path("removedPhotos"))).containsExactly(photos.get(2),removed);
+        archive.restorePhoto(owner,id,photos.get(2),1);
+        JsonNode restored = list(get("/api/entries")).at("/items/0");
+        assertThat(restored).isEqualTo(detail(id,false));
+        assertThat(childIds(restored.path("photos"))).containsExactlyElementsOf(photos);
+        assertThat(restored.at("/entry/version").asLong()).isEqualTo(2);
+        mvc.perform(get("/api/entries/"+id).with(user("foreign-"+owner))).andExpect(status().isNotFound());
+    }
+
+    @Test void ownerScopeExcludesForeignAssociationsAndRejectsInconsistentOwners() throws Exception {
+        String own = entry(owner,null,"Owned entry","UNKNOWN",null);
+        String foreignOwner = "foreign-" + owner;
+        String foreign = entry(foreignOwner,null,"Foreign entry","UNKNOWN",null);
+        String ownPhoto = photo(own,false,0), foreignPhoto = photo(foreign,false,0);
+        String ownReflection = reflection(owner,own,"Owned reflection",LocalDateTime.of(2024,1,1,0,0));
+        String foreignReflection = reflection(foreignOwner,foreign,"Foreign reflection",LocalDateTime.of(2024,1,1,0,0));
+        // MySQL enforces owner consistency in its foreign key; legacy H2 can contain inconsistent rows.
+        try (Connection connection = db.getDataSource().getConnection()) {
+            if (connection.getMetaData().getDatabaseProductName().equals("H2")) {
+                reflection(foreignOwner,own,"Inconsistent foreign reflection",LocalDateTime.of(2024,1,1,0,0));
+            } else {
+                assertThatThrownBy(() -> reflection(foreignOwner,own,"Inconsistent foreign reflection",LocalDateTime.of(2024,1,1,0,0)))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            }
+        }
+        JsonNode page = list(get("/api/entries"));
+        assertThat(entryIds(page)).containsExactly(own);
+        assertThat(childIds(page.at("/items/0/photos"))).containsExactly(ownPhoto);
+        assertThat(childIds(page.at("/items/0/reflections"))).containsExactly(ownReflection);
+        assertThat(page.toString()).doesNotContain(foreign,foreignPhoto,foreignReflection,"Inconsistent foreign reflection");
+        var associations = archive.entryAssociations(owner,List.of(archive.entry(owner,own,false),archive.entry(foreignOwner,foreign,false)));
+        assertThat(associations.get(own).photos()).extracting(Models.Photo::id).containsExactly(ownPhoto);
+        assertThat(associations.get(own).reflections()).extracting(Models.Reflection::id).containsExactly(ownReflection);
+        assertThat(associations.get(foreign).photos()).isEmpty();
+        assertThat(associations.get(foreign).removedPhotos()).isEmpty();
+        assertThat(associations.get(foreign).reflections()).isEmpty();
+    }
+
+    @Test void equalEntryAndPhotoTimestampsKeepTheIdTieBreakOrder() throws Exception {
+        String first = entry(owner,null,"Same date one","DAY",LocalDate.of(2024,1,1));
+        String second = entry(owner,null,"Same date two","DAY",LocalDate.of(2024,1,1));
+        db.update("UPDATE entries SET created_at=? WHERE owner=?",LocalDateTime.of(2024,1,1,0,0),owner);
+        List<String> expectedEntries = new ArrayList<>(List.of(first,second)); Collections.sort(expectedEntries);
+        String one = photo(expectedEntries.getFirst(),false,0), two = photo(expectedEntries.getFirst(),false,0);
+        List<String> expectedPhotos = new ArrayList<>(List.of(one,two)); Collections.sort(expectedPhotos);
+        JsonNode page = list(get("/api/entries"));
+        assertThat(entryIds(page)).containsExactlyElementsOf(expectedEntries);
+        assertThat(childIds(page.at("/items/0/photos"))).containsExactlyElementsOf(expectedPhotos);
+    }
+
+    private JsonNode list(MockHttpServletRequestBuilder request) throws Exception {
+        return json.readTree(mvc.perform(request.with(user(owner))).andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsString());
+    }
+    private JsonNode detail(String id,boolean trash) throws Exception {
+        return list(get("/api/entries/"+id).param("trash",Boolean.toString(trash)));
+    }
+    private List<String> entryIds(JsonNode page) {
+        List<String> ids = new ArrayList<>(); page.path("items").forEach(item -> ids.add(item.at("/entry/id").asText())); return ids;
+    }
+    private List<String> childIds(JsonNode items) {
+        List<String> ids = new ArrayList<>(); items.forEach(item -> ids.add(item.path("id").asText())); return ids;
+    }
+    private String entry(String who,String stage,String title,String precision,LocalDate date) {
+        Forms.EntryForm form = new Forms.EntryForm();
+        form.setStageId(stage); form.setTitle(title); form.setBody("Body 🌊"); form.setFeelings("Feelings");
+        form.setMood("Thoughtful"); form.setPlace("Somewhere"); form.setTags("tag,标签");
+        form.setPrecision(precision); form.setOccurredOn(date);
+        return archive.saveEntry(who,null,form,List.of());
+    }
+    private String stage(String who) {
+        Forms.StageForm form = new Forms.StageForm(); form.setTitle("A chapter"); return archive.saveStage(who,null,form);
+    }
+    private String photo(String id,boolean removed,int order) {
+        String photo = UUID.randomUUID().toString();
+        db.update("INSERT INTO photos(id,entry_id,content_type,image_data,created_at,deleted_at) VALUES(?,?,?,?,?,?)",
+            photo,id,"image/png",new byte[]{1,2,3},LocalDateTime.of(2024,1,1,0,0).plusSeconds(order),removed?LocalDateTime.of(2024,2,1,0,0):null);
+        return photo;
+    }
+    private String reflection(String who,String id,String body,LocalDateTime created) {
+        String reflection = UUID.randomUUID().toString();
+        db.update("INSERT INTO reflections(id,owner,entry_id,body,submission_key,created_at) VALUES(?,?,?,?,?,?)",
+            reflection,who,id,body,UUID.randomUUID().toString(),created);
+        return reflection;
+    }
+
+    /** Observe actual JDBC executions and projected columns without mocking their behavior. */
+    static final class QueryLog extends DelegatingDataSource {
+        record Execution(String sql,Map<Integer,Object> parameters,List<String> columns) {}
+        final List<Execution> executions = new ArrayList<>();
+        QueryLog(DataSource source) { super(source); }
+        @Override public Connection getConnection() throws SQLException { return connection(super.getConnection()); }
+        @Override public Connection getConnection(String user,String password) throws SQLException { return connection(super.getConnection(user,password)); }
+        private Connection connection(Connection actual) {
+            return proxy(Connection.class,(method,args) -> {
+                Object result = invoke(actual,method,args);
+                if (result instanceof PreparedStatement statement && method.getName().equals("prepareStatement"))
+                    return statement(statement,(String)args[0]);
+                if (result instanceof Statement statement && method.getName().equals("createStatement"))
+                    return proxy(Statement.class,(query,queryArgs) -> {
+                        Object value = invoke(statement,query,queryArgs);
+                        if (query.getName().equals("executeQuery") && value instanceof ResultSet rows)
+                            record((String)queryArgs[0],Map.of(),rows);
+                        return value;
+                    });
+                return result;
+            });
+        }
+        private PreparedStatement statement(PreparedStatement actual,String sql) {
+            Map<Integer,Object> parameters = new LinkedHashMap<>();
+            return proxy(PreparedStatement.class,(method,args) -> {
+                if (method.getName().startsWith("set") && args != null && args.length > 1 && args[0] instanceof Integer index)
+                    parameters.put(index,args[1]);
+                Object result = invoke(actual,method,args);
+                if (method.getName().equals("executeQuery") && result instanceof ResultSet rows) record(sql,parameters,rows);
+                return result;
+            });
+        }
+        private void record(String sql,Map<Integer,Object> parameters,ResultSet rows) throws SQLException {
+            List<String> columns = new ArrayList<>(); ResultSetMetaData metadata = rows.getMetaData();
+            for (int i=1;i<=metadata.getColumnCount();i++) columns.add(metadata.getColumnLabel(i).toLowerCase(Locale.ROOT));
+            executions.add(new Execution(sql,new LinkedHashMap<>(parameters),columns));
+        }
+        @FunctionalInterface interface Call { Object invoke(Method method,Object[] args) throws Throwable; }
+        private static <T> T proxy(Class<T> type,Call call) {
+            return type.cast(Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{type},(ignored,method,args) -> call.invoke(method,args)));
+        }
+        private static Object invoke(Object actual,Method method,Object[] args) throws Throwable {
+            try { return method.invoke(actual,args); } catch (InvocationTargetException error) { throw error.getCause(); }
+        }
+    }
+}

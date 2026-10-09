@@ -3,7 +3,7 @@ import {watch,computed,nextTick,onMounted,onUnmounted,reactive,ref} from 'vue';
 import {api,ApiError} from './services/api';
 import type {EntryDetail,EntryPage,StageDetail,FragmentDetail,TopicDetail} from './services/api';
 import {ambiguousOutcome,captureMemoryAttempt,captureConversionAttempt,choosePhotoFiles,createFragmentDraft,createTopicDraft,createConversionDraft,failMemoryAttempt,isMemoryDirty,memoryChangedSinceAttempt,retainMemoryChanges,selectComparisonReflection,beginSessionCheck,canLeave,categories,chooseCover,clearPrivateState,createPrivacyGate,finishSessionCheck,lockPrivateScreen,createEntryDraft,createPrivateState,createReadFence,createStageDraft,captureDraftAttempt,captureReflectionAttempt,confirmReflectionChanges,draftChangedSinceAttempt,failDraftAttempt,failReflectionAttempt,hasReflectionDraft,reflectionChangedSinceAttempt,retainLaterDraftChanges,entryPayload,favoriteNeedsRefresh,isDraftDirty,isSessionExpired,parseRoute,reflectionTargetHash,resumeForUser,routeHash,stagePayload,stageYears} from './production/state';
-import type {DraftAttempt,Filters,ListKind,Route,MemoryAttempt} from './production/state';
+import type {Draft,DraftAttempt,Filters,ListKind,Route,MemoryAttempt} from './production/state';
 import EditorForm from './production/EditorForm.vue';
 import ReflectionSection from './production/ReflectionSection.vue';
 import EntryCollection from './production/EntryCollection.vue';
@@ -62,6 +62,8 @@ const serverVersionLink=computed(()=>state.draft?.id?`/${state.draft.kind==='ent
 
 const recoveryState=reactive(createRecoveryState()),safetyState=reactive(createSafetyState());
 const recoveryBusy=ref(false),entryConflict=ref<EntryDetail|null>(null);
+const chapterConflict=ref<StageDetail|null>(null);
+let chapterReviewDraft:Draft|null=null;
 interface PhotoChange {kind:'entry'|'fragment';recordId:string;photoId:string;version:number;restoring:boolean;owner:string;generation:number}
 const photoChangePending=ref<PhotoChange|null>(null);
 const activeRecoveryDraft=computed(()=>state.draft?.kind==='entry'?state.draft:state.memoryDraft);
@@ -72,7 +74,7 @@ const safetyCenter=createSafetyCenter(api,safetyState,reason=>failure(reason),()
  fence.invalidate();clearPrivateState(state,false);clearLoaded();password.value='';username.value='';announceAuthChange();
  authNote.value='当前会话已退出，本页的私人内容已清除。成功暂存的文字草稿可在原账号重新登录后恢复。';
 });
-const stopAccountWatch=watch(()=>state.username,owner=>{photoChangePending.value=null;focusedReading.value=false;collectionMode.value='album';privateGeneration++;recoveryBusy.value=false;entryConflict.value=null;recoveryManager.setAccount(owner);},{flush:'sync'});
+const stopAccountWatch=watch(()=>state.username,owner=>{photoChangePending.value=null;focusedReading.value=false;collectionMode.value='album';privateGeneration++;recoveryBusy.value=false;entryConflict.value=null;chapterConflict.value=null;chapterReviewDraft=null;recoveryManager.setAccount(owner);},{flush:'sync'});
 const stopDraftWatch=watch(()=>[state.username,privacyLocked.value,busy.value,activeRecoveryDraft.value,activeRecoveryDraft.value?JSON.stringify(serializeServerDraft(activeRecoveryDraft.value,0)):''],()=>{
  const draft=activeRecoveryDraft.value;recoveryManager.observe(draft,!privacyLocked.value&&!busy.value,!!draft&&(draft.kind==='entry'?isDraftDirty(draft):isMemoryDirty(draft)));
 },{flush:'sync'});
@@ -130,7 +132,31 @@ async function useServerEntryVersion(){
  finally{busy.value=false;}
 }
 
-function clearLoaded(){focusedReading.value=false;entryConflict.value=null;state.home=null;state.entry=null;state.chapter=null;state.page=null;state.review=null;state.stages=[];state.fragments=[];state.topics=[];state.topic=null;state.candidates=null;}
+async function readChapterVersion(){
+ const draft=state.draft;if(draft?.kind!=='chapter'||!draft.id||busy.value||recoveryBusy.value||privacyLocked.value||!state.username)return;
+ const generation=privateGeneration;busy.value=true;resetFeedback();chapterConflict.value=null;chapterReviewDraft=null;
+ try{
+  const latest=await api.stage(draft.id);if(generation!==privateGeneration||state.draft!==draft)return;
+  const stage=latest?.stage,year=(value:unknown)=>value===null||(Number.isInteger(value)&&Number(value)>=1&&Number(value)<=9999);
+  if(!stage||stage.id!==draft.id||!Number.isSafeInteger(stage.version)||stage.version<0||typeof stage.title!=='string'||typeof stage.summary!=='string'||typeof stage.ongoing!=='boolean'||!year(stage.startYear)||!year(stage.endYear)||!Array.isArray(latest.entries)||!Array.isArray(latest.reflections))throw new ApiError(502,'章节版本响应无法读取，请保留本页内容后重新核对。');
+  chapterConflict.value=latest;chapterReviewDraft=draft;
+ }catch(reason){if(generation===privateGeneration&&state.draft===draft)failure(reason);}finally{busy.value=false;}
+}
+function applyChapterVersion(keepLocal:boolean){
+ const draft=state.draft,latest=chapterConflict.value;
+ if(draft?.kind!=='chapter'||draft!==chapterReviewDraft||!latest||draft.id!==latest.stage.id||busy.value||recoveryBusy.value||privacyLocked.value||!state.username)return;
+ if(!keepLocal&&!window.confirm('采用刚核对的服务器章节，并丢弃本页未保存的文字吗？正式记录不会被修改。'))return;
+ if(privacyLocked.value||state.draft!==draft||draft!==chapterReviewDraft)return;
+ const baseline=createStageDraft(latest.stage);
+ if(keepLocal){draft.form.version=baseline.form.version;draft.form.submissionKey=baseline.form.submissionKey;draft.initial=baseline.initial;delete draft.attempt;}
+ else state.draft=baseline;
+ chapterConflict.value=null;chapterReviewDraft=null;resetFeedback();
+ notice.value=keepLocal?'已保留本页文字并采用核对过的版本，尚未保存。请检查后再明确保存。':'已采用核对过的服务器章节。没有改写正式记录。';
+}
+function rebaseChapterDraft(){applyChapterVersion(true);}
+function useServerChapterVersion(){applyChapterVersion(false);}
+
+function clearLoaded(){focusedReading.value=false;entryConflict.value=null;chapterConflict.value=null;chapterReviewDraft=null;state.home=null;state.entry=null;state.chapter=null;state.page=null;state.review=null;state.stages=[];state.fragments=[];state.topics=[];state.topic=null;state.candidates=null;}
 function resetFeedback(){error.value='';fields.value={};conflict.value=false;}
 function isAccountChanged(reason:unknown){return reason instanceof ApiError&&'code' in reason&&reason.code==='SESSION_CHANGED';}
 function failure(reason:unknown,mutation=false,context:'archive'|'login'='archive',announce=true){
@@ -271,6 +297,9 @@ async function signOut(retry=false){
 }
 async function saveDraft(){
  if(busy.value||recoveryBusy.value||privacyLocked.value||!state.draft||!state.username)return;
+ // Existing chapter edits use optimistic versions, not create idempotency.
+ // After an uncertain response or conflict, another click must only read.
+ if(state.draft.kind==='chapter'&&state.draft.id&&state.draft.attempt){await readChapterVersion();return;}
  if(state.draft.kind==='entry'&&!recoveryManager.canSubmit(state.draft)){error.value='原提交包含照片，恢复的文字草稿不能作为无照片重试。请先核对原提交结果。';return;}
  busy.value=true;resetFeedback();const draft=state.draft,owner=state.username,generation=privateGeneration;
  let attempt:DraftAttempt|undefined;
@@ -567,6 +596,8 @@ onUnmounted(()=>{stopAccountWatch();stopDraftWatch();stopSafetyWatch();recoveryM
     <nav class="j-memory-tools" aria-label="记忆整理工具"><a href="#/fragments" :aria-current="activeNav==='fragments'?'page':undefined">片段箱</a><a href="#/topics" :aria-current="activeNav==='topics'?'page':undefined">人生专题</a><a href="#/compare" :aria-current="activeNav==='compare'?'page':undefined">当时与现在</a></nav>
     <DraftRecovery v-if="recoveryKind" :state="recoveryState" :kind="recoveryKind" :editing="!!activeRecoveryDraft" :busy="busy||recoveryBusy" :blocked="!!activeRecoveryDraft&&!recoveryManager.canSubmit(activeRecoveryDraft)" @refresh="recoveryManager.refresh" @retry="recoveryManager.flush" @recover="recoverPrivateDraft" @discard="discardPrivateDraft"/>
     <section v-if="state.draft?.kind==='entry'&&state.draft.id&&(state.draft.attempt?.uncertain||conflict)" class="memory-recovery j-notice" aria-label="经历保存结果核对"><h2>先核对服务器上的经历</h2><p>本页文字与照片仍保留。原提交可能已经保存；不会自动更换版本号或重复上传照片。</p><button class="j-button j-button-light" :disabled="busy||recoveryBusy" @click="readEntryVersion">读取服务器版本</button></section>
+    <section v-if="state.draft?.kind==='chapter'&&state.draft.id&&state.draft.attempt" class="memory-recovery j-notice" aria-label="章节保存结果核对"><h2>先核对服务器上的章节</h2><p>本页文字仍保留。读取当前版本不会改写章节，也不会自动重试保存。</p><button type="button" class="j-button j-button-light" :disabled="busy||recoveryBusy" @click="readChapterVersion">读取章节服务器版本</button></section>
+    <section v-if="chapterConflict&&state.draft?.kind==='chapter'" class="draft-preview" aria-label="章节服务器当前版本"><h2>服务器上的章节 · 版本 {{chapterConflict.stage.version}}</h2><h3>{{chapterConflict.stage.title}}</h3><p>{{stageYears(chapterConflict.stage)}}<span v-if="chapterConflict.stage.ongoing"> · 正在经历</span></p><p class="j-prose">{{chapterConflict.stage.summary}}</p><p>请与本页文字核对。即使内容相同，也不代表已确认是哪一次提交保存的。</p><div class="j-actions"><button type="button" class="j-button j-button-ink" :disabled="busy||recoveryBusy" @click="rebaseChapterDraft">保留本页文字，继续编辑</button><button type="button" class="j-button j-button-light" :disabled="busy||recoveryBusy" @click="useServerChapterVersion">已核对，采用服务器章节</button></div></section>
     <section v-if="photoChangePending" class="memory-recovery j-notice" aria-label="照片操作结果核对"><h2>先核对照片状态</h2><p>上次照片操作的结果尚未确认。读取服务器状态后再继续，不会自动重复修改。</p><button type="button" class="j-button j-button-light" :disabled="busy||recoveryBusy" @click="reconcilePhotoChange">核对照片状态</button></section>
     <section v-if="entryConflict&&state.draft?.kind==='entry'" class="draft-preview" aria-label="经历服务器当前版本"><h2>服务器上的经历 · 版本 {{entryConflict.entry.version}}</h2><h3>{{entryConflict.entry.title}}</h3><p class="j-prose">{{entryConflict.entry.body}}</p><p class="j-prose">{{entryConflict.entry.feelings}}</p><p>服务器已保存 {{entryConflict.photos.length}} 张照片。需要保留的本页文字请先复制。</p><a :href="`#/entries/${entryConflict.entry.id}${entryConflict.entry.deleted?'?trash=true':''}`" target="_blank" rel="noopener" class="j-text-link">在新标签页核对经历与照片</a><p v-if="entryConflict.entry.deleted" class="j-hint">经历已在回收站中。请先查看原记录；不会从草稿自动恢复。</p><button v-else class="j-button j-button-light" :disabled="busy||recoveryBusy" @click="useServerEntryVersion">已核对，采用服务器版本</button></section>
     <section v-if="state.memoryDraft?.id&&(state.memoryDraft.attempt?.uncertain||conflict)" class="memory-recovery j-notice" aria-label="保存结果核对"><h2>先核对服务器上的记录</h2><p>本页草稿仍在。先读取当前版本，再决定如何继续；不会自动覆盖或重复上传照片。</p><button class="j-button j-button-light" :disabled="busy||recoveryBusy" @click="readMemoryVersion">读取服务器版本</button></section>

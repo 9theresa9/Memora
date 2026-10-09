@@ -91,3 +91,19 @@ for(const kind of ['entry','chapter'] as const)test(`${kind} retained post-confi
  assert.equal(kind==='entry'?app.state.draft.form.body:app.state.draft.form.title,'later');
  if(kind==='entry')assert.equal(app.state.draft.existingPhotos,1);
 });
+
+test('a pending reflection accepts one request and retains later text after the original append completes',async()=>{
+ let release!:(value:any)=>void,writes=0;const app=appWith({reflectEntry:async()=>{writes++;return new Promise(resolve=>release=resolve);}});
+ app.state.reflection={kind:'entry',id:'entry',title:'Entry',body:'Original reflection',submissionKey:'same-key'};
+ const pending=app.saveReflection();app.state.reflection.body='Later reflection';await app.saveReflection();assert.equal(writes,1);assert.equal(app.permitNavigation(),false);
+ release({...entryDetail({body:'Entry'}),reflections:[{id:'r',body:'Original reflection',createdAt:'2026-01-01T00:00:00Z'}]});await pending;
+ assert.equal(app.state.reflection.body,'Later reflection');assert.equal(app.state.reflection.attempt,undefined);assert.notEqual(app.state.reflection.submissionKey,'same-key');
+});
+
+test('an ambiguous existing entry edit retains its original version, text and files through a conflict',async()=>{
+ const sent:any[]=[];const app=appWith({saveEntry:async(form:any,id:string,files:File[])=>{sent.push({form:{...form},id,files:[...files]});throw new ApiError(sent.length===1?0:409,'Lost response then stale version');}});
+ app.state.draft=stateFns.createEntryDraft({...entryDetail({body:'Server',precision:'UNKNOWN',version:4}).entry} as any);app.state.draft.form.body='Original edit';
+ const original=new File(['one'],'one.png',{type:'image/png'}),later=new File(['two'],'two.png',{type:'image/png'});app.state.draft.files=[original];
+ await app.saveDraft();const attempt=app.state.draft.attempt;app.state.draft.form.body='Later edit';app.state.draft.files.push(later);await app.saveDraft();
+ assert.equal(sent.length,2);assert.deepEqual(sent[1],sent[0]);assert.equal(sent[1].form.version,4);assert.equal(sent[1].form.body,'Original edit');assert.deepEqual(sent[1].files,[original]);assert.equal(app.state.draft.attempt,attempt);assert.equal(attempt.uncertain,true);assert.equal(app.state.draft.form.body,'Later edit');assert.deepEqual(app.state.draft.files,[original,later]);
+});

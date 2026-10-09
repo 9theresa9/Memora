@@ -126,13 +126,13 @@ export function captureDraftAttempt(draft:Draft):DraftAttempt {
   draft.attempt=attempt;return attempt;
  }
  const attempt:StageAttempt={kind:'chapter',id:draft.id,form:Object.freeze(stagePayload(draft)),fingerprint:draftSnapshot(draft),uncertain:false};
- if(!draft.id)draft.attempt=attempt;return attempt;
+ draft.attempt=attempt;return attempt;
 }
 export function ambiguousOutcome(status?:number):boolean {return status===undefined||status===0||status>=500;}
 export function failDraftAttempt(draft:Draft,status?:number):void {
  if(!draft.attempt)return;
  if(ambiguousOutcome(status))draft.attempt.uncertain=true;
- else if(!draft.attempt.uncertain)delete draft.attempt;
+ else if(!draft.attempt.uncertain&&!(draft.kind==='chapter'&&draft.id&&status===409))delete draft.attempt;
 }
 export function draftChangedSinceAttempt(draft:Draft,attempt:DraftAttempt):boolean {
  return draft.kind!==attempt.kind||draft.id!==attempt.id||draftSnapshot(draft)!==attempt.fingerprint||

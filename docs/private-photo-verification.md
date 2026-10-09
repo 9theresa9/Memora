@@ -32,7 +32,7 @@
 
 ## 真实浏览器与证据
 
-当前云端 Chromium 由于本地 socket 权限被拒绝，普通与获准提升后的启动都未成功；没有本地浏览器截图，也没有绕过限制。新增 scripts/browser-photo-smoke.py + scripts/ui/photo-real-smoke.cjs 由 GitHub CI 对同一提交的真实 Java/MySQL 服务运行，使用隔离虚构数据，不拦截或伪造 HTTP 响应。
+当前云端 Chromium 由于本地 socket 权限被拒绝，普通与获准提升后的启动都未成功；没有本地浏览器截图，也没有绕过限制。新增 scripts/browser-photo-smoke.py + scripts/ui/photo-real-smoke.cjs 由 GitHub CI 对同一提交的真实 Java/MySQL 服务运行，使用隔离虚构数据。原有照片场景不伪造 HTTP 响应；后续[章节保存核对回归](first-round-optimization.md)增加真实提交成功后主动中断响应交付的网络故障注入，也不伪造响应内容。
 
 该验收覆盖上传、取消移除、移除/恢复、刷新持久化、原片 SHA-256、片段照片、桌面/手机视图、跨标签退出和真实虚构账号切换。截图/JSON 由 journal-photo-browser-evidence 工件保存。是否通过及截图请以交付提交对应的 CI 结果为准；脚本存在和本地辅助测试通过不代表浏览器已经运行。
 

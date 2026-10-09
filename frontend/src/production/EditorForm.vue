@@ -6,6 +6,7 @@ import {categories,precisions,changeDatePrecision,choosePhotoFiles} from './stat
 const props=defineProps<{draft:Draft;stages:Stage[];busy:boolean;fields:Record<string,string>}>();
 const emit=defineEmits<{save:[];cancel:[]}>();
 const fileError=ref('');
+const chapterReview=computed(()=>props.draft.kind==='chapter'&&!!props.draft.id&&!!props.draft.attempt);
 const cancelTarget=computed(()=>props.draft.id?`#/${props.draft.kind==='entry'?'entries':'chapters'}/${props.draft.id}`:props.draft.kind==='entry'?'#/entries':'#/');
 function precisionChanged(){if(props.draft.kind==='entry')props.draft.date=changeDatePrecision(props.draft.date,props.draft.form.precision);}
 function selectFiles(event:Event){
@@ -21,7 +22,7 @@ function submit(){if(!props.busy)emit('save');}
   <header class="j-page-heading"><p class="j-muted">不必写得完美，从记得的片段开始。</p><h1>{{draft.kind==='entry'?(draft.id?'再读，再写':'记一段经历'):(draft.id?'整理这一章':'开启新章节')}}</h1><p>{{draft.kind==='entry'?'把发生的事和当时的感受，分别留在这里。':'为一段日子起个名字。'}}</p></header>
   <form class="j-editor-sheet" @submit.prevent="submit">
    <p class="j-form-intro">{{draft.kind==='entry'?'点击保存后才会写入正式记录。成功暂存的文字可恢复 7 天；照片只留在本页，刷新或关闭会丢失未上传的照片。':'点击保存后才会写入私人档案。章节草稿只留在当前页面，刷新或关闭页面会丢失。'}}</p>
-   <p v-if="draft.attempt?.uncertain" class="j-outcome-unknown" role="status">上次提交的结果尚未确认，它可能已经保存。编辑已暂时锁定，请用原来的内容与照片重试确认。请先保留本页的照片并核对原记录，再决定如何继续。</p>
+   <p v-if="draft.attempt?.uncertain" class="j-outcome-unknown" role="status">{{chapterReview?'上次章节提交的结果尚未确认，它可能已经保存。编辑已暂时锁定；请先读取服务器版本，核对后再决定如何继续。':'上次提交的结果尚未确认，它可能已经保存。编辑已暂时锁定，请用原来的内容与照片重试确认。请先保留本页的照片并核对原记录，再决定如何继续。'}}</p>
    <fieldset :disabled="busy||draft.attempt?.uncertain">
     <template v-if="draft.kind==='entry'">
      <div class="album-editor-layout">
@@ -54,7 +55,7 @@ function submit(){if(!props.busy)emit('save');}
      <div class="j-field"><label for="stage-summary">这一章的简介</label><textarea id="stage-summary" v-model="draft.form.summary" maxlength="10000" rows="8" placeholder="用几句话，留下这一阶段的轮廓。"></textarea></div>
     </template>
    </fieldset>
-   <div class="j-editor-bottom"><p class="j-muted">{{busy?'正在保存，请等这一页写好。':'未保存内容不会写入浏览器持久存储。'}}</p><div class="j-actions"><a :href="cancelTarget" class="j-button j-button-light" :aria-disabled="busy">取消</a><button type="submit" class="j-button j-button-ink" :disabled="busy">{{busy?'保存中…':draft.attempt?.uncertain?'确认上次保存结果':'保存到私人档案'}}</button></div></div>
+   <div class="j-editor-bottom"><p class="j-muted">{{busy?'正在处理，请稍候。':'未保存内容不会写入浏览器持久存储。'}}</p><div class="j-actions"><a :href="cancelTarget" class="j-button j-button-light" :aria-disabled="busy">取消</a><button type="submit" class="j-button j-button-ink" :disabled="busy">{{busy?'处理中…':chapterReview?'核对服务器版本':draft.attempt?.uncertain?'确认上次保存结果':'保存到私人档案'}}</button></div></div>
   </form>
  </div>
 </template>

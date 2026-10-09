@@ -49,7 +49,12 @@ public class ApiController {
         String owner = principal.getName();
         int boundedPage = Math.max(0, Math.min(page, 100000));
         List<Entry> rows = archive.entries(owner, q, year, category, stageId, highlight, trash, boundedPage);
-        return new Page(rows.stream().limit(20).map(entry -> entryDetail(owner, entry)).toList(), boundedPage, rows.size() > 20);
+        List<Entry> visible = rows.stream().limit(20).toList();
+        Map<String,ArchiveService.EntryAssociations> associations = archive.entryAssociations(owner, visible);
+        return new Page(visible.stream().map(entry -> {
+            ArchiveService.EntryAssociations details = associations.get(entry.id());
+            return new EntryDetail(entry, details.photos(), details.reflections(), details.removedPhotos());
+        }).toList(), boundedPage, rows.size() > 20);
     }
     @GetMapping("/entries/{id}") EntryDetail entry(@PathVariable String id, @RequestParam(defaultValue="false") boolean trash,
         Principal principal) {
