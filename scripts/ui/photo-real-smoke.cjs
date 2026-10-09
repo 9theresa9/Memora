@@ -203,6 +203,7 @@ async function main() {
     }
     async function capture(name) {
       await page.evaluate(() => document.fonts.ready);
+      await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
         `${name}: horizontal overflow`);
       const filename = name + '.png';
@@ -232,6 +233,16 @@ async function main() {
     // The Java controller serves the built production application from /app/.
     assert.equal(await page.locator('meta[name="archive-mode"]').getAttribute('content'), 'production',
       'Production bundle must be served by Java');
+    evidence.timerReceiverProbe = await page.evaluate(() => {
+      const id = setTimeout(() => {}, 60000);
+      let foreignReceiverRejected = false;
+      try { ({clear: clearTimeout}).clear(id); }
+      catch (error) { foreignReceiverRejected = error instanceof TypeError; }
+      finally { clearTimeout(id); }
+      return {foreignReceiverRejected};
+    });
+    assert.equal(evidence.timerReceiverProbe.foreignReceiverRejected, true,
+      'Chromium must exercise the native timer receiver boundary reproduced by the checkpoint regression');
     await login();
     step('guarded stage fixture');
     const stage = await post('/api/stages', {title: 'Synthetic browser photo chapter',
@@ -463,6 +474,7 @@ async function main() {
       try {
         const details = await pageDiagnostics(failedPage);
         const filename = `failure-page-${index + 1}.png`;
+        await failedPage.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
         await failedPage.screenshot({path: path.join(config.out, filename), fullPage: true, timeout: 5000,
           mask: [failedPage.locator('#username, #password, input[type="password"]')]});
         evidence.screenshots.push(filename);

@@ -42,7 +42,7 @@ export function createRecoveryState():RecoveryState{return {items:[],status:'idl
 type DraftApi=Pick<ApiClient,'serverDrafts'|'serverDraft'|'saveServerDraft'|'recoverServerDraft'|'discardServerDraft'>;
 type Timer={set:(fn:()=>Promise<void>,delay:number)=>unknown;clear:(id:any)=>void};
 interface Binding {storedAttempt:ServerDraftAttempt|null;identity:string;draft:RecoverableDraft;id:string;revision:number;last:string;expiresAt:string;closed:boolean;pending?:{write:ServerDraftWrite;fingerprint:string};flight?:Promise<void>}
-export function createDraftRecovery(api:DraftApi,state:RecoveryState,onAuthError:(reason:unknown)=>void=()=>{},timer:Timer={set:(fn,delay)=>setTimeout(fn,delay),clear:clearTimeout}){
+export function createDraftRecovery(api:DraftApi,state:RecoveryState,onAuthError:(reason:unknown)=>void=()=>{},timer:Timer={set:(fn,delay)=>setTimeout(fn,delay),clear:id=>clearTimeout(id)}){
  let owner:string|null=null,epoch=0,enabled=false,active:Binding|undefined,bindings=new WeakMap<RecoverableDraft,Binding>(),scheduled:unknown;
  const cancel=()=>{if(scheduled!==undefined)timer.clear(scheduled);scheduled=undefined;};
  const current=(stamp:number)=>!!owner&&stamp===epoch;

@@ -34,6 +34,34 @@ test('clearing a saved draft to its initial baseline also clears previously auto
 test('an explicit target rebase starts a new bound draft ID rather than mutating the old target version',async()=>{const writes:any[]=[];const h=harness({saveServerDraft:async(id:string,write:any)=>{writes.push({id,write});return record(write,id);}});h.manager.setAccount('alice');const draft=createFragmentDraft();draft.id='fragment';draft.form.version=1;draft.form.body='mine';h.manager.observe(draft,true,true);await h.tick();draft.form.version=2;h.manager.observe(draft,true,true);await h.tick();assert.notEqual(writes[0].id,writes[1].id);assert.equal(writes[1].write.revision,0);h.manager.dispose();});
 test('discard waits for an in-flight autosave and removes its latest revision without rescheduling',async()=>{let release!:(v:any)=>void;const deleted:any[]=[];let calls=0;const h=harness({saveServerDraft:async(id:string,write:any)=>{calls++;if(calls===1)return record(write,id);return await new Promise(resolve=>release=()=>resolve(record(write,id)));},discardServerDraft:async(id:string,revision:number)=>deleted.push(revision)});h.manager.setAccount('alice');const draft=createTopicDraft();draft.form.title='one';h.manager.observe(draft,true,true);await h.tick();const summary=h.state.items[0];draft.form.title='two';h.manager.observe(draft,true,true);const saving=h.tick();const discarding=h.manager.discard(summary);assert.equal(deleted.length,0);release({});await saving;await discarding;assert.deepEqual(deleted,[2]);assert.equal(h.state.items.length,0);h.manager.dispose();});
 test('pre-submit checkpoint persists photo presence and immutable attempt before final request may begin',async()=>{const h=harness();h.manager.setAccount('alice');const draft=createEntryDraft();draft.form.body='text';draft.form.precision='UNKNOWN';draft.files=[new File(['private'],'photo.png')];h.manager.observe(draft,false,true);const attempt=captureDraftAttempt(draft);await h.manager.checkpoint(draft,attempt);assert.equal(h.writes.length,1);assert.equal(h.writes[0].attempt.hadFiles,true);assert.equal(h.writes[0].attempt.form.body,'text');assert.equal(h.writes[0].attempt.submissionKey,attempt.form.submissionKey);const restored=recovery.restoreServerDraft(record(h.writes[0]));assert.equal(restored.attempt.uncertain,true);h.manager.dispose();});
+test('default timer cancels a pending autosave before checkpoint without an illegal browser receiver',async()=>{
+ const originalSet=globalThis.setTimeout,originalClear=globalThis.clearTimeout;
+ const timers:ReturnType<typeof setTimeout>[]=[];const clears:unknown[]=[];const writes:any[]=[];
+ // Chromium's native clearTimeout rejects a foreign method receiver, unlike
+ // Node's implementation. Keep actual timers while enforcing that boundary.
+ globalThis.setTimeout=((...args:Parameters<typeof setTimeout>)=>{const id=originalSet(...args);timers.push(id);return id;}) as typeof setTimeout;
+ globalThis.clearTimeout=(function(this:unknown,id:Parameters<typeof clearTimeout>[0]){
+  if(this!==undefined&&this!==globalThis)throw new TypeError('Illegal invocation');
+  clears.push(id);originalClear(id);
+ }) as typeof clearTimeout;
+ try{
+  const api={serverDrafts:async()=>[],saveServerDraft:async(id:string,write:any)=>{writes.push(write);return record(write,id);},discardServerDraft:async()=>{}};
+  const manager=recovery.createDraftRecovery(api as any,recovery.createRecoveryState());
+  manager.setAccount('synthetic-owner');
+  const draft=createEntryDraft();draft.form.body='Synthetic pending photo draft';draft.form.precision='UNKNOWN';draft.files=[new File(['synthetic'],'synthetic.png')];
+  manager.observe(draft,true,true);
+  assert.equal(timers.length,1);
+  await assert.doesNotReject(manager.checkpoint(draft,captureDraftAttempt(draft)));
+  assert.equal(clears.length,1);
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].attempt.hadFiles,true);
+  assert.equal(writes[0].attempt.form.body,draft.form.body);
+  manager.dispose();
+ }finally{
+  globalThis.setTimeout=originalSet;globalThis.clearTimeout=originalClear;
+  for(const id of timers)originalClear(id);
+ }
+});
 test('failed pre-submit checkpoint never claims durable protection or drops in-memory photos',async()=>{const h=harness({saveServerDraft:async()=>{throw new ApiError(0,'offline');}});h.manager.setAccount('alice');const draft=createFragmentDraft();draft.form.body='text';draft.files=[new File(['photo'],'photo.png')];h.manager.observe(draft,false,true);await assert.rejects(h.manager.checkpoint(draft,captureMemoryAttempt(draft)),/offline/);assert.equal(draft.files.length,1);assert.equal(h.state.status,'error');h.manager.dispose();});
 test('a corrected definitive rejection clears the checkpointed non-uncertain attempt before replacing it',async()=>{const h=harness();h.manager.setAccount('alice');const draft=createFragmentDraft();draft.form.body='invalid';h.manager.observe(draft,false,true);await h.manager.checkpoint(draft,captureMemoryAttempt(draft));delete draft.attempt;draft.form.body='corrected';await h.manager.checkpoint(draft,captureMemoryAttempt(draft));assert.deepEqual(h.writes.map(write=>write.attempt?.form.body??null),['invalid',null,'corrected']);assert.equal(h.writes[2].revision,2);h.manager.dispose();});
 test('expired draft IDs are conflicts rather than automatically renewable retries',async()=>{const h=harness({saveServerDraft:async()=>{throw new ApiError(410,'草稿已过期，请保留本页内容');}});h.manager.setAccount('alice');const draft=createFragmentDraft();draft.form.body='still local';h.manager.observe(draft,true,true);await h.tick();assert.equal(h.state.status,'conflict');assert.equal(draft.form.body,'still local');h.manager.dispose();});
