@@ -1,0 +1,3 @@
+# Source-parsing tests need the exact LF bytes committed in Git on every platform.
+frontend/src/** text eol=lf
+frontend/tests/** text eol=lf
