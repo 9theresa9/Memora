@@ -14,6 +14,8 @@
 
 Architecture review follow-up: archive.domain now rejects java.sql and javax.sql, with permanent compiled JDBC regression fixtures; targeted contract/architecture tests 6/6 pass. No API behavior changes. See docs/migration/2026-10-19-architecture-review-fix.md.
 
+2026-10-19 archive read boundary: the original stage/entry SQL and row mapping now live in archive.adapter.jdbc.JdbcArchiveReadRepository behind archive.port.ArchiveReadRepository. ArchiveService retains validation, missing-item errors and all existing writes/transactions. Real H2/application/API/architecture/list-query regressions pass25/25, including the unchanged44 API operations and query bounds. This does not complete archive mutations, associations/reflections/review queries, memory, drafts or recovery modularization; real MySQL/POSIX/combined-browser gates remain pending. See docs/migration/2026-10-19-archive-read-verification.md.
+
 ## B. 通用 HTTP 契约
 
 ### B1. Origin、认证与头

@@ -1,0 +1,9 @@
+# Archive read repository increment
+
+Continue the approved modularization inline on backend. Preserve all44 API operations, old HTML/CLI, ownership, transaction boundaries and write semantics. This increment extracts only stage/entry read SQL and row mapping into an archive JDBC adapter behind a pure read port; it does not claim the entire ArchiveService or JDBC split complete.
+
+1. Add failing real H2 adapter/application tests for owner-scoped stage/entry reads, missing/trashed entries, search escaping, filters, bounded pagination and stage validation. Add a compiled dependency gate requiring an archive read port with only JDK/domain dependencies.
+2. Introduce ArchiveReadRepository with immutable EntrySearch and optional single-item results. Move original STAGES/ENTRIES SQL, row mapping and five corresponding read methods unchanged into JdbcArchiveReadRepository. Keep validation/error ordering in ArchiveService; it resolves missing items and stage ownership before delegating. Preserve the original JdbcTemplate and surrounding application transactions. Do not introduce new transactions, media reads, query batching changes or business rules.
+3. Wire the mandatory port through constructor injection and update the few tests that manually construct the service to supply the real JDBC adapter. Keep all mutation SQL, submission locks, CAS, draft conversion and photo unknown-write semantics untouched.
+4. Run new tests, architecture/API contracts, query-count/list regressions and relevant existing non-photo archive regressions. H2 validation is explicitly not MySQL equivalence; existing86 MySQL and POSIX/loopback blocks remain recorded without rerunning the known failing full set.
+5. Update API.md, evidence and chain status; independent review, separate backend commit and new verified bundle. Frontend work remains on frontend. No publication, production DB operation, deployment, main merge or credential/network configuration change.

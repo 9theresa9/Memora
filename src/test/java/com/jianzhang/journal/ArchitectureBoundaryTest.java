@@ -41,6 +41,12 @@ class ArchitectureBoundaryTest {
         assertArchiveDependencies(domain);
     }
 
+    @Test void archiveReadPortHasNoPersistenceFrameworkOrWebDependencies() throws Exception {
+        Path port=Path.of("target/classes/com/jianzhang/journal/archive/port");
+        assertThat(port.resolve("ArchiveReadRepository.class")).exists();
+        assertArchiveDependencies(port,"com.jianzhang.journal.archive.port.");
+    }
+
     @Test void archiveGateRejectsCompiledStandardJdbcDependencies(@TempDir Path directory) throws Exception {
         Path source = directory.resolve("JdbcDependencyFixture.java");
         for (String dependency : new String[]{"java.sql.Connection", "javax.sql.DataSource"}) {
@@ -54,6 +60,10 @@ class ArchitectureBoundaryTest {
     }
 
     private static void assertArchiveDependencies(Path domain) throws Exception {
+        assertArchiveDependencies(domain,"com.jianzhang.journal.archive.domain.");
+    }
+
+    private static void assertArchiveDependencies(Path domain,String prefix) throws Exception {
         Path jdeps = Path.of(System.getProperty("java.home"), "bin",
             System.getProperty("os.name").startsWith("Windows") ? "jdeps.exe" : "jdeps");
         var process = new ProcessBuilder(jdeps.toString(), "--ignore-missing-deps", "-recursive",
@@ -63,11 +73,12 @@ class ArchitectureBoundaryTest {
         long dependencies = 0;
         for (String line : output.lines().toList()) {
             String[] edge = line.trim().split("\\s+->\\s+", 2);
-            if (edge.length == 2 && edge[0].startsWith("com.jianzhang.journal.archive.domain.")) {
+            if (edge.length == 2 && edge[0].startsWith(prefix)) {
                 dependencies++;
                 String target = edge[1].split("\\s+")[0];
                 assertThat(target.startsWith("java.lang.") || target.startsWith("java.time.")
-                    || target.startsWith("java.util.") || target.startsWith("com.jianzhang.journal.archive.domain."))
+                    || target.startsWith("java.util.") || target.startsWith("com.jianzhang.journal.archive.domain.")
+                    || target.startsWith("com.jianzhang.journal.archive.port."))
                     .as("Pure archive domain dependency: %s", line).isTrue();
             }
         }

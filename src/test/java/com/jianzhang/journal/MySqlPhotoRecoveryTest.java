@@ -20,7 +20,7 @@ class MySqlPhotoRecoveryTest extends PhotoRecoveryTest {
         var observed=new org.springframework.jdbc.core.JdbcTemplate(db.getDataSource()){
             @Override public <T> java.util.List<T> query(String sql,org.springframework.jdbc.core.RowMapper<T> mapper,Object...args){var result=super.query(sql,mapper,args);if(sql.startsWith("SELECT e.*"))snapshot.countDown();return result;}
         };
-        var secondService=new ArchiveService(observed,assets);
+        var secondService=new ArchiveService(observed,assets,new com.jianzhang.journal.archive.adapter.jdbc.JdbcArchiveReadRepository(observed));
         var tx=new org.springframework.transaction.support.TransactionTemplate(transactions);tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
         try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
             var first=pool.submit(()->tx.execute(status->{archive.restorePhoto(owner,id,one,0);locked.countDown();try{if(!release.await(10,java.util.concurrent.TimeUnit.SECONDS))throw new IllegalStateException("test release timed out");}catch(InterruptedException e){throw new RuntimeException(e);}return true;}));

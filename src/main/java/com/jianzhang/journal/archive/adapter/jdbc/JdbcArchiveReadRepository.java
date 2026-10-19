@@ -1,0 +1,40 @@
+package com.jianzhang.journal.archive.adapter.jdbc;
+
+import static com.jianzhang.journal.archive.domain.ArchiveModels.*;
+import com.jianzhang.journal.archive.port.ArchiveReadRepository;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class JdbcArchiveReadRepository implements ArchiveReadRepository {
+    private final JdbcTemplate db;
+    public JdbcArchiveReadRepository(JdbcTemplate db){this.db=db;}
+    private static final String STAGES="SELECT s.*, (SELECT COUNT(*) FROM entries e WHERE e.stage_id=s.id AND e.owner=s.owner AND e.deleted_at IS NULL) experience_count, (SELECT COUNT(*) FROM reflections r WHERE r.stage_id=s.id AND r.owner=s.owner) reflection_count FROM stages s ";
+    private static final String ENTRIES="SELECT e.*,s.title stage_title FROM entries e LEFT JOIN stages s ON s.id=e.stage_id AND s.owner=e.owner ";
+    private static final RowMapper<Stage> STAGE=(r,n)->new Stage(r.getString("id"),r.getString("title"),r.getString("summary"),(Integer)r.getObject("start_year"),(Integer)r.getObject("end_year"),r.getBoolean("ongoing"),r.getLong("version"),r.getLong("experience_count"),r.getLong("reflection_count"));
+    private static final RowMapper<Entry> ENTRY=(r,n)->mapEntry(r);
+    private static Entry mapEntry(ResultSet r)throws SQLException {
+        LocalDate date=r.getObject("occurred_on",LocalDate.class);String precision=r.getString("date_precision"),category=r.getString("category");
+        return new Entry(r.getString("id"),r.getString("stage_id"),r.getString("stage_title"),r.getString("title"),r.getString("body"),r.getString("feelings"),date,precision,category,r.getString("mood"),r.getString("place"),r.getString("tags"),r.getBoolean("highlight"),r.getLong("version"),r.getObject("deleted_at")!=null,dateLabel(date,precision),categoryLabel(category));
+    }
+    public List<Stage> findStages(String owner){return db.query(STAGES+"WHERE s.owner=? ORDER BY CASE WHEN s.start_year IS NULL THEN 1 ELSE 0 END,s.start_year,s.created_at",STAGE,owner);}
+    public Optional<Stage> findStage(String owner,String id){return db.query(STAGES+"WHERE s.owner=? AND s.id=?",STAGE,owner,id).stream().findFirst();}
+    public Optional<Entry> findEntry(String owner,String id,boolean includeTrash){return db.query(ENTRIES+"WHERE e.owner=? AND e.id=?"+(includeTrash?"":" AND e.deleted_at IS NULL"),ENTRY,owner,id).stream().findFirst();}
+    public List<Entry> findEntries(String owner,EntrySearch search){
+        String q=search.q();Integer year=search.year();String category=search.category(),stageId=search.stageId();boolean highlight=search.highlight(),trash=search.trash();int page=search.page();
+        StringBuilder sql=new StringBuilder(ENTRIES+"WHERE e.owner=? AND e.deleted_at IS "+(trash?"NOT ":"")+"NULL");List<Object> params=new ArrayList<>();params.add(owner);
+        if(q!=null&&!q.isBlank()) {sql.append(" AND (LOWER(e.title) LIKE ? ESCAPE '!' OR LOWER(e.body) LIKE ? ESCAPE '!' OR LOWER(e.feelings) LIKE ? ESCAPE '!' OR LOWER(e.tags) LIKE ? ESCAPE '!' OR LOWER(e.place) LIKE ? ESCAPE '!')");String s="%"+q.toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%";for(int i=0;i<5;i++)params.add(s);}
+        if(year!=null){sql.append(" AND EXTRACT(YEAR FROM e.occurred_on)=?");params.add(year);}
+        if(category!=null&&!category.isBlank()){sql.append(" AND e.category=?");params.add(category);}
+        if(stageId!=null&&!stageId.isBlank()){sql.append(" AND e.stage_id=?");params.add(stageId);}
+        if(highlight)sql.append(" AND e.highlight=TRUE");
+        sql.append(" ORDER BY CASE WHEN e.occurred_on IS NULL THEN 1 ELSE 0 END,e.occurred_on DESC,e.created_at DESC,e.id LIMIT 21 OFFSET ?");params.add((long)Math.max(0,Math.min(page,100000))*20);
+        return db.query(sql.toString(),ENTRY,params.toArray());
+    }
+    public List<Entry> findStageEntries(String owner,String id){return db.query(ENTRIES+"WHERE e.owner=? AND e.stage_id=? AND e.deleted_at IS NULL ORDER BY CASE WHEN e.occurred_on IS NULL THEN 1 ELSE 0 END,e.occurred_on,e.created_at LIMIT 20",ENTRY,owner,id);}
+}

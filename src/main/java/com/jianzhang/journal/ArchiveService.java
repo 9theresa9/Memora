@@ -1,15 +1,14 @@
 package com.jianzhang.journal;
 
 import com.jianzhang.journal.media.port.PhotoStorage;
+import com.jianzhang.journal.archive.port.ArchiveReadRepository;
+import com.jianzhang.journal.archive.port.ArchiveReadRepository.EntrySearch;
 
 import static com.jianzhang.journal.archive.domain.ArchiveModels.*;
 import static com.jianzhang.journal.Forms.*;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -18,27 +17,17 @@ import org.springframework.web.multipart.MultipartFile;
 public class ArchiveService {
     private final JdbcTemplate db;
     private final PhotoAssets assets;
-    public ArchiveService(JdbcTemplate db,PhotoAssets assets){this.db=db;this.assets=assets;}
-    private static final String STAGES="SELECT s.*, (SELECT COUNT(*) FROM entries e WHERE e.stage_id=s.id AND e.owner=s.owner AND e.deleted_at IS NULL) experience_count, (SELECT COUNT(*) FROM reflections r WHERE r.stage_id=s.id AND r.owner=s.owner) reflection_count FROM stages s ";
-    private static final String ENTRIES="SELECT e.*,s.title stage_title FROM entries e LEFT JOIN stages s ON s.id=e.stage_id AND s.owner=e.owner ";
-    private static final RowMapper<Stage> STAGE=(r,n)->new Stage(r.getString("id"),r.getString("title"),r.getString("summary"),(Integer)r.getObject("start_year"),(Integer)r.getObject("end_year"),r.getBoolean("ongoing"),r.getLong("version"),r.getLong("experience_count"),r.getLong("reflection_count"));
-    private static final RowMapper<Entry> ENTRY=(r,n)->mapEntry(r);
-    private static Entry mapEntry(ResultSet r)throws SQLException {
-        LocalDate date=r.getObject("occurred_on",LocalDate.class);String precision=r.getString("date_precision"),category=r.getString("category");
-        return new Entry(r.getString("id"),r.getString("stage_id"),r.getString("stage_title"),r.getString("title"),r.getString("body"),r.getString("feelings"),date,precision,category,r.getString("mood"),r.getString("place"),r.getString("tags"),r.getBoolean("highlight"),r.getLong("version"),r.getObject("deleted_at")!=null,dateLabel(date,precision),categoryLabel(category));
-    }
-    public List<Stage> stages(String owner){return db.query(STAGES+"WHERE s.owner=? ORDER BY CASE WHEN s.start_year IS NULL THEN 1 ELSE 0 END,s.start_year,s.created_at",STAGE,owner);}
-    public Stage stage(String owner,String id){return db.query(STAGES+"WHERE s.owner=? AND s.id=?",STAGE,owner,id).stream().findFirst().orElseThrow(ArchiveProblem::missing);}
-    public Entry entry(String owner,String id,boolean includeTrash){return db.query(ENTRIES+"WHERE e.owner=? AND e.id=?"+(includeTrash?"":" AND e.deleted_at IS NULL"),ENTRY,owner,id).stream().findFirst().orElseThrow(ArchiveProblem::missing);}
+    private final ArchiveReadRepository reads;
+    public ArchiveService(JdbcTemplate db,PhotoAssets assets,ArchiveReadRepository reads){this.db=db;this.assets=assets;this.reads=reads;}
+    public List<Stage> stages(String owner){return reads.findStages(owner);}
+    public Stage stage(String owner,String id){return reads.findStage(owner,id).orElseThrow(ArchiveProblem::missing);}
+    public Entry entry(String owner,String id,boolean includeTrash){return reads.findEntry(owner,id,includeTrash).orElseThrow(ArchiveProblem::missing);}
     public List<Entry> entries(String owner,String q,Integer year,String category,String stageId,boolean highlight,boolean trash,int page){
-        StringBuilder sql=new StringBuilder(ENTRIES+"WHERE e.owner=? AND e.deleted_at IS "+(trash?"NOT ":"")+"NULL");List<Object> params=new ArrayList<>();params.add(owner);
-        if(q!=null&&!q.isBlank()) {if(q.length()>200)throw new ArchiveProblem(400,"搜索词请控制在 200 字以内。");sql.append(" AND (LOWER(e.title) LIKE ? ESCAPE '!' OR LOWER(e.body) LIKE ? ESCAPE '!' OR LOWER(e.feelings) LIKE ? ESCAPE '!' OR LOWER(e.tags) LIKE ? ESCAPE '!' OR LOWER(e.place) LIKE ? ESCAPE '!')");String s="%"+q.toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%";for(int i=0;i<5;i++)params.add(s);}
-        if(year!=null){if(year<1||year>9999)throw new ArchiveProblem(400,"年份需要在 1 到 9999 之间。");sql.append(" AND EXTRACT(YEAR FROM e.occurred_on)=?");params.add(year);}
-        if(category!=null&&!category.isBlank()){validateOption(category,CATEGORIES);sql.append(" AND e.category=?");params.add(category);}
-        if(stageId!=null&&!stageId.isBlank()){stage(owner,stageId);sql.append(" AND e.stage_id=?");params.add(stageId);}
-        if(highlight)sql.append(" AND e.highlight=TRUE");
-        sql.append(" ORDER BY CASE WHEN e.occurred_on IS NULL THEN 1 ELSE 0 END,e.occurred_on DESC,e.created_at DESC,e.id LIMIT 21 OFFSET ?");params.add((long)Math.max(0,Math.min(page,100000))*20);
-        return db.query(sql.toString(),ENTRY,params.toArray());
+        if(q!=null&&!q.isBlank()){if(q.length()>200)throw new ArchiveProblem(400,"搜索词请控制在 200 字以内。");}
+        if(year!=null){if(year<1||year>9999)throw new ArchiveProblem(400,"年份需要在 1 到 9999 之间。");}
+        if(category!=null&&!category.isBlank())validateOption(category,CATEGORIES);
+        if(stageId!=null&&!stageId.isBlank())stage(owner,stageId);
+        return reads.findEntries(owner,new EntrySearch(q,year,category,stageId,highlight,trash,page));
     }
     record EntryAssociations(List<Photo> photos,List<Reflection> reflections,List<Photo> removedPhotos) {}
     Map<String,EntryAssociations> entryAssociations(String owner,List<Entry> entries){
@@ -62,7 +51,7 @@ public class ArchiveService {
             },params.toArray());
         return result;
     }
-    public List<Entry> stageEntries(String owner,String id){stage(owner,id);return db.query(ENTRIES+"WHERE e.owner=? AND e.stage_id=? AND e.deleted_at IS NULL ORDER BY CASE WHEN e.occurred_on IS NULL THEN 1 ELSE 0 END,e.occurred_on,e.created_at LIMIT 20",ENTRY,owner,id);}
+    public List<Entry> stageEntries(String owner,String id){stage(owner,id);return reads.findStageEntries(owner,id);}
     public List<Reflection> reflections(String owner,String stageId,String entryId){
         String column=stageId!=null?"stage_id":"entry_id",id=stageId!=null?stageId:entryId;
         return db.query("SELECT id,body,created_at FROM reflections WHERE owner=? AND "+column+"=? ORDER BY created_at,id",(r,n)->new Reflection(r.getString(1),r.getString(2),DatabaseTime.date(r,"created_at")),owner,id);
