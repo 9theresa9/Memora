@@ -1,6 +1,6 @@
 # 简章 API、HTML 表单与管理员 CLI 契约
 
-2026-10-19 backend overview separation: seven read queries now use archive.port.ArchiveOverviewQueries and JDBC adapter; existing44API contracts/behavior unchanged. H2 bounded38/38, post-fixture H2/date4/4, actual MySQL overview/list/expected-account17/17 pass. Broader MySQL92run remains67pass6fail10error9skip before correcting two test-only FK fixtures; Windows photo/POSIX failures and restore-schema prerequisites remain explicit. Independent review0openfindings. See docs/migration/2026-10-19-archive-overview-verification.md.
+2026-10-19 backend overview separation: seven read queries now use archive.port.ArchiveOverviewQueries and JDBC adapter; existing44API contracts/behavior unchanged. H2 bounded38/38, post-fixture H2/date4/4, actual MySQL overview/list/expected-account17/17 pass. Broader MySQL92run remains67pass6fail10error9skip before correcting two test-only FK fixtures; Windows photo/POSIX failures remain explicit. The earlier9restore skips were subsequently executed with fresh isolated restore schemas:9total3fail6error0skip, all blocked by existing POSIX requirements; restore-schema setup is now resolved. Independent review0openfindings. See docs/migration/2026-10-19-archive-overview-verification.md.
 
 版本基线：`9theresa9/personal-journal` / `62c1b800cc337848cf93fe9ac136a749ca9c7ebf`。核对日期：2026-10-17 UTC。本文从当前 Java 21 / Spring Boot 实现与测试提取；不是新后端的已完成声明。
 
