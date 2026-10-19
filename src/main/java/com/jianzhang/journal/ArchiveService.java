@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.media.port.PhotoStorage;
+
 import static com.jianzhang.journal.archive.domain.ArchiveModels.*;
 import static com.jianzhang.journal.Forms.*;
 import java.sql.ResultSet;

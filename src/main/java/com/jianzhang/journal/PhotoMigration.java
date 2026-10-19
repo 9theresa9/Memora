@@ -1,12 +1,14 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.media.port.PhotoStorage;
+
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.multipart.MultipartFile;
+import com.jianzhang.journal.media.port.PhotoUpload;
 
 /** Offline, repeatable storage migration. No source BLOB, asset metadata or published file is deleted. */
 final class PhotoMigration {
@@ -61,7 +63,7 @@ final class PhotoMigration {
     }
     private PhotoStorage.Asset asset(String id){return db.queryForObject("SELECT * FROM photo_assets WHERE id=?",(r,n)->new PhotoStorage.Asset(r.getString("id"),r.getString("content_type"),r.getLong("byte_length"),r.getString("sha256"),r.getLong("thumbnail_length"),r.getString("thumbnail_sha256")),id);}
     private static byte[] bytes(Object value){if(value==null)return null;if(value instanceof byte[] bytes)return bytes;try{var blob=(java.sql.Blob)value;return blob.getBytes(1,(int)blob.length());}catch(java.sql.SQLException e){throw new IllegalStateException(e);}}
-    private record BytesFile(byte[] bytes)implements MultipartFile{
-        public String getName(){return "files";}public String getOriginalFilename(){return "legacy-photo";}public String getContentType(){return "application/octet-stream";}public boolean isEmpty(){return bytes.length==0;}public long getSize(){return bytes.length;}public byte[] getBytes(){return bytes;}public InputStream getInputStream(){return new ByteArrayInputStream(bytes);}public void transferTo(File target)throws IOException{Files.write(target.toPath(),bytes);}
+    private record BytesFile(byte[] bytes)implements PhotoUpload{
+        public long size(){return bytes.length;}public InputStream openStream(){return new ByteArrayInputStream(bytes);}
     }
 }

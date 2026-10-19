@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.media.port.PhotoStorage;
+
 import java.io.*;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
@@ -9,7 +11,7 @@ import java.util.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.web.multipart.MultipartFile;
+import com.jianzhang.journal.media.port.PhotoUpload;
 
 /** Single-instance private store. Published bytes are never removed on database rollback or uncertain commit. */
 @Component
@@ -25,13 +27,13 @@ public final class DiskPhotoStorage implements PhotoStorage {
     }
     public static DiskPhotoStorage defaults(){return new DiskPhotoStorage(Path.of(System.getenv().getOrDefault("JOURNAL_PHOTO_DIR","./data/photos")),DEFAULT_QUOTA,DEFAULT_RESERVE);}
     @Override public Path root(){return root;}
-    @Override public synchronized Asset store(MultipartFile file){
-        if(file.getSize()>MAX_BYTES)throw new ArchiveProblem(400,"单张照片不能超过 8 MiB。");
+    @Override public synchronized Asset store(PhotoUpload file){
+        if(file.size()>MAX_BYTES)throw new ArchiveProblem(400,"单张照片不能超过 8 MiB。");
         Path staged=null,thumbnail=null;
         try{
-            initialize();capacity(Math.min(MAX_BYTES,Math.max(0,file.getSize()))+512*1024L);
+            initialize();capacity(Math.min(MAX_BYTES,Math.max(0,file.size()))+512*1024L);
             staged=temporary();MessageDigest digest=digest();long count=0;
-            try(InputStream input=file.getInputStream();OutputStream output=Files.newOutputStream(staged,LinkOption.NOFOLLOW_LINKS)){
+            try(InputStream input=file.openStream();OutputStream output=Files.newOutputStream(staged,LinkOption.NOFOLLOW_LINKS)){
                 byte[] buffer=new byte[65536];int n;while((n=input.read(buffer))!=-1){count+=n;if(count>MAX_BYTES)throw new ArchiveProblem(400,"单张照片不能超过 8 MiB。");digest.update(buffer,0,n);output.write(buffer,0,n);}
             }
             PhotoSanitizer.CleanPhoto preview=sanitizer.thumbnail(staged);thumbnail=temporary();Files.write(thumbnail,preview.bytes(),LinkOption.NOFOLLOW_LINKS);

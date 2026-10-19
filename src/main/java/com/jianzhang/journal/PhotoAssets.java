@@ -1,5 +1,8 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.media.port.PhotoStorage;
+import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
+
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -12,7 +15,7 @@ public final class PhotoAssets {
     private final JdbcTemplate db;private final PhotoStorage storage;private final PhotoSanitizer sanitizer;
     public PhotoAssets(JdbcTemplate db,PhotoStorage storage,PhotoSanitizer sanitizer){this.db=db;this.storage=storage;this.sanitizer=sanitizer;}
     PhotoStorage.Asset save(MultipartFile file){
-        PhotoStorage.Asset asset=storage.store(file);
+        PhotoStorage.Asset asset=storage.store(new MultipartPhotoUpload(file));
         db.update("INSERT INTO photo_assets(id,content_type,byte_length,sha256,thumbnail_length,thumbnail_sha256) VALUES(?,?,?,?,?,?)",asset.id(),asset.contentType(),asset.byteLength(),asset.sha256(),asset.thumbnailLength(),asset.thumbnailSha256());
         return asset;
     }

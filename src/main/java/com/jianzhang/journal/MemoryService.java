@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.media.port.PhotoStorage;
+
 import com.jianzhang.journal.archive.domain.ArchiveModels;
 
 import static com.jianzhang.journal.MemoryModels.*;

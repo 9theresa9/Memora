@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.media.port.PhotoStorage;
+
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;

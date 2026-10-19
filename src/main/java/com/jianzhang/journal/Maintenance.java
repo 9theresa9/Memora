@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.media.port.PhotoStorage;
+
 import java.io.Console;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;

@@ -10,7 +10,7 @@ import java.util.Iterator;
 import javax.imageio.*;
 import javax.imageio.stream.ImageInputStream;
 import org.springframework.stereotype.Component;
-import org.springframework.web.multipart.MultipartFile;
+import com.jianzhang.journal.media.port.PhotoUpload;
 
 @Component
 public class PhotoSanitizer {
@@ -18,14 +18,14 @@ public class PhotoSanitizer {
     private static final int MAX_BYTES=8*1024*1024;
     public record CleanPhoto(byte[] bytes,String contentType) {}
     // Personal-site workload: only one large pixel decode runs at a time.
-    public CleanPhoto clean(MultipartFile file){ synchronized(PIXELS){return process(file,false);} }
+    public CleanPhoto clean(PhotoUpload file){ synchronized(PIXELS){return process(file,false);} }
     public CleanPhoto thumbnail(java.nio.file.Path path){
         synchronized(PIXELS){try { return process(new StoredFile(path),true); } catch(IOException e){throw invalid();}}
     }
     public CleanPhoto thumbnail(byte[] bytes){ synchronized(PIXELS){return process(new StoredFile(bytes),true);} }
-    private CleanPhoto process(MultipartFile file,boolean thumbnail){
-        if(file.getSize()>MAX_BYTES)throw new ArchiveProblem(400,"单张照片不能超过 8 MiB。");
-        try(InputStream input=file.getInputStream()){
+    private CleanPhoto process(PhotoUpload file,boolean thumbnail){
+        if(file.size()>MAX_BYTES)throw new ArchiveProblem(400,"单张照片不能超过 8 MiB。");
+        try(InputStream input=file.openStream()){
             byte[] source=input.readNBytes(MAX_BYTES+1);if(source.length>MAX_BYTES)throw new ArchiveProblem(400,"单张照片不能超过 8 MiB。");
             try(ImageInputStream stream=ImageIO.createImageInputStream(new ByteArrayInputStream(source))){
                 if(stream==null)throw invalid();Iterator<ImageReader> readers=ImageIO.getImageReaders(stream);if(!readers.hasNext())throw invalid();ImageReader reader=readers.next();
@@ -54,9 +54,9 @@ public class PhotoSanitizer {
             }
         }catch(ArchiveProblem e){throw e;}catch(IOException|RuntimeException e){throw invalid();}
     }
-    private record StoredFile(byte[] bytes) implements MultipartFile {
+    private record StoredFile(byte[] bytes) implements PhotoUpload {
         StoredFile(java.nio.file.Path path)throws IOException{this(java.nio.file.Files.readAllBytes(path));}
-        public String getName(){return "files";}public String getOriginalFilename(){return "photo";}public String getContentType(){return "application/octet-stream";}public boolean isEmpty(){return bytes.length==0;}public long getSize(){return bytes.length;}public byte[] getBytes(){return bytes;}public InputStream getInputStream(){return new ByteArrayInputStream(bytes);}public void transferTo(java.io.File target)throws IOException{java.nio.file.Files.write(target.toPath(),bytes);}
+        public long size(){return bytes.length;}public InputStream openStream(){return new ByteArrayInputStream(bytes);}
     }
     private int orientation(byte[] source){
         try{var metadata=ImageMetadataReader.readMetadata(new ByteArrayInputStream(source));var directory=metadata.getFirstDirectoryOfType(ExifIFD0Directory.class);Integer value=directory==null?null:directory.getInteger(ExifIFD0Directory.TAG_ORIENTATION);return value!=null&&value>=1&&value<=8?value:1;}catch(Exception ignored){return 1;}

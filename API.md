@@ -10,6 +10,8 @@
 - 后端结构性提交必须原样兼容以下 path/method、字段、认证围栏和错误状态；前端提取状态机也不能更改未知结果恢复语义。若必须改契约，先增量兼容，再独立前端提交，最后组合验证；不把前后端未配对状态叫可上线。
 - 本文没有承诺新增注册、阶段删除、感悟编辑、永久清理、云同步或自动备份接口。
 
+2026-10-19 media boundary: PhotoStorage and PhotoUpload now live in media.port; Spring multipart adaptation is confined to media.adapter.web. HTTP/HTML/CLI contracts and private disk publication rules are unchanged. Targeted Java tests: 19/19; full regression: 352 total, 147 pass, 16 failures, 103 errors, 86 MySQL skipped. POSIX disk, real MySQL and combined browser validation remain pending. See docs/migration/2026-10-19-media-port-verification.md.
+
 ## B. 通用 HTTP 契约
 
 ### B1. Origin、认证与头
