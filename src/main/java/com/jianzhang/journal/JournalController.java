@@ -1,6 +1,6 @@
 package com.jianzhang.journal;
 
-import static com.jianzhang.journal.Models.*;
+import static com.jianzhang.journal.archive.domain.ArchiveModels.*;
 import static com.jianzhang.journal.Forms.*;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;

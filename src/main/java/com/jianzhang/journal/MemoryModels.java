@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.archive.domain.ArchiveModels;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.*;
 import java.time.LocalDate;
@@ -13,11 +15,11 @@ public final class MemoryModels {
     public record Fragment(String id, String body, LocalDate occurredOn, String precision, long version,
                            boolean deleted, String convertedEntryId, boolean convertedEntryUnavailable,
                            String dateLabel, String createdAt, String updatedAt) {}
-    public record FragmentDetail(Fragment fragment, List<Models.Photo> photos, List<Models.Photo> removedPhotos) {}
+    public record FragmentDetail(Fragment fragment, List<ArchiveModels.Photo> photos, List<ArchiveModels.Photo> removedPhotos) {}
     public record Topic(String id, String title, String description, long version, long entryCount,
                         String createdAt, String updatedAt) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record TopicEntry(String entryId, boolean unavailable, Models.Entry entry) {}
+    public record TopicEntry(String entryId, boolean unavailable, ArchiveModels.Entry entry) {}
     public record TopicDetail(Topic topic, List<TopicEntry> entries) {}
 
     public static final class FragmentRequest {

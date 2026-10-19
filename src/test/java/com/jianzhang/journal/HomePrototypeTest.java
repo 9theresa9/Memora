@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.archive.domain.ArchiveModels;
+
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.*;
@@ -95,7 +97,7 @@ class HomePrototypeTest {
         var other=new Forms.StageForm();other.setTitle("Another owner's secret chapter");other.setOngoing(true);
         service.saveStage("other-"+owner,null,other);
         var result=mvc.perform(get("/").with(user(owner))).andExpect(status().isOk()).andReturn();
-        var selected=(Models.Stage)result.getModelAndView().getModel().get("coverStage");
+        var selected=(ArchiveModels.Stage)result.getModelAndView().getModel().get("coverStage");
         assertThat(selected).isNotNull();assertThat(selected.id()).isEqualTo(currentId);
         String html=result.getResponse().getContentAsString();
         assertThat(html).contains("class=\"chapter-cover\"", "class=\"reflection-excerpt", "/entries/new?stageId="+currentId);
@@ -115,7 +117,7 @@ class HomePrototypeTest {
         var earlier=new Forms.StageForm();earlier.setTitle("Earlier");earlier.setStartYear(2010);service.saveStage(owner,null,earlier);
         var later=new Forms.StageForm();later.setTitle("Later");later.setStartYear(2024);String laterId=service.saveStage(owner,null,later);
         var result=mvc.perform(get("/").with(user(owner))).andExpect(status().isOk()).andReturn();
-        var selected=(Models.Stage)result.getModelAndView().getModel().get("coverStage");
+        var selected=(ArchiveModels.Stage)result.getModelAndView().getModel().get("coverStage");
         assertThat(selected).isNotNull();assertThat(selected.id()).isEqualTo(laterId);
         assertThat(home("brand-new-"+UUID.randomUUID())).contains("故事，从这一页开始。").doesNotContain("第 00 章");
     }

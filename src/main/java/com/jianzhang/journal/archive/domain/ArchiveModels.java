@@ -1,10 +1,10 @@
-package com.jianzhang.journal;
+package com.jianzhang.journal.archive.domain;
 
 import java.time.LocalDate;
 import java.util.List;
 
-public final class Models {
-    private Models() {}
+public final class ArchiveModels {
+    private ArchiveModels() {}
     public record Option(String value, String label) {}
     public record Count(String label, long count) {}
     public record Stage(String id, String title, String summary, Integer startYear, Integer endYear,

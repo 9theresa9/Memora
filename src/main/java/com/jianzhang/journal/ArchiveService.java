@@ -1,6 +1,6 @@
 package com.jianzhang.journal;
 
-import static com.jianzhang.journal.Models.*;
+import static com.jianzhang.journal.archive.domain.ArchiveModels.*;
 import static com.jianzhang.journal.Forms.*;
 import java.sql.ResultSet;
 import java.sql.SQLException;

@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.archive.domain.ArchiveModels;
+
 import static com.jianzhang.journal.MemoryModels.*;
 import java.time.LocalDate;
 import java.util.*;
@@ -24,7 +26,7 @@ public class MemoryService {
         LocalDate date=r.getObject("occurred_on",LocalDate.class);String precision=r.getString("date_precision");
         return new Fragment(r.getString("id"),r.getString("body"),date,precision,r.getLong("version"),
             r.getObject("deleted_at")!=null,r.getString("converted_entry_id"),r.getBoolean("converted_unavailable"),
-            Models.dateLabel(date,precision),DatabaseTime.instant(r,r.findColumn("created_at")).toString(),
+            ArchiveModels.dateLabel(date,precision),DatabaseTime.instant(r,r.findColumn("created_at")).toString(),
             DatabaseTime.instant(r,r.findColumn("updated_at")).toString());
     };
     private static final String TOPICS="SELECT t.*, (SELECT COUNT(*) FROM topic_entries te WHERE te.topic_id=t.id AND te.owner=t.owner) entry_count FROM topics t ";
@@ -48,11 +50,11 @@ public class MemoryService {
         return db.query(select+"WHERE f.owner=? AND f.id=?"+(includeTrash?"":" AND f.deleted_at IS NULL")+(lock?" FOR UPDATE":""),FRAGMENT,owner,id)
             .stream().findFirst().orElseThrow(ArchiveProblem::missing);
     }
-    private List<Models.Photo> photos(String owner,String id) {return photos(owner,id,false);}
-    private List<Models.Photo> removedPhotos(String owner,String id) {return photos(owner,id,true);}
-    private List<Models.Photo> photos(String owner,String id,boolean removed) {
+    private List<ArchiveModels.Photo> photos(String owner,String id) {return photos(owner,id,false);}
+    private List<ArchiveModels.Photo> removedPhotos(String owner,String id) {return photos(owner,id,true);}
+    private List<ArchiveModels.Photo> photos(String owner,String id,boolean removed) {
         return db.query("SELECT p.id FROM fragment_photos p JOIN fragments f ON p.fragment_id=f.id WHERE f.owner=? AND f.id=? AND p.deleted_at IS "+(removed?"NOT ":"")+"NULL ORDER BY p.created_at,p.id",
-            (r,n)->new Models.Photo(r.getString(1)),owner,id);
+            (r,n)->new ArchiveModels.Photo(r.getString(1)),owner,id);
     }
     @Transactional
     public String saveFragment(String owner,String id,FragmentRequest form,List<MultipartFile> files) {
@@ -206,7 +208,7 @@ public class MemoryService {
         ApiSupport.require((!nonblank||(value!=null&&!value.isBlank()))&&(value==null||value.length()<=max),field,"请填写有效内容，最多 "+max+" 字。");
     }
     private LocalDate normalizeDate(LocalDate date,String precision) {
-        ArchiveService.validateOption(precision,Models.PRECISIONS);
+        ArchiveService.validateOption(precision,ArchiveModels.PRECISIONS);
         if("UNKNOWN".equals(precision))return null;
         if(date==null||date.getYear()<1||date.getYear()>9999)throw new ArchiveProblem(400,"请填写回忆的时间，或选择「时间记不清了」。");
         return switch(precision) {case "YEAR"->date.withDayOfYear(1);case "MONTH"->date.withDayOfMonth(1);default->date;};

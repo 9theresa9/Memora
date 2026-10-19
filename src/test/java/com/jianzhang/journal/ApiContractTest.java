@@ -1,0 +1,75 @@
+package com.jianzhang.journal;
+
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import tools.jackson.databind.json.JsonMapper;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+class ApiContractTest {
+    @Autowired WebApplicationContext context;
+    @Autowired ArchiveService archive;
+    private MockMvc mvc() { return MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build(); }
+
+    @Test void registeredApiOperationsMatchTheApprovedContract() throws Exception {
+        var operations = new TreeSet<String>();
+        context.getBean("requestMappingHandlerMapping", RequestMappingHandlerMapping.class)
+            .getHandlerMethods().keySet().forEach(mapping -> {
+                for (String path : mapping.getPatternValues()) if (path.startsWith("/api/"))
+                    for (var method : mapping.getMethodsCondition().getMethods())
+                        operations.add(method.name() + " " + path);
+            });
+        try (var resource = getClass().getResourceAsStream("/contracts/api-routes.json")) {
+            assertThat(resource).isNotNull();
+            String[] expected = new JsonMapper().readValue(new String(resource.readAllBytes(), StandardCharsets.UTF_8), String[].class);
+            assertThat(operations).hasSize(44).containsExactly(expected);
+        }
+    }
+
+    @Test void ownerScopedProjectionKeepsFieldsAndDateOnlyReflections() throws Exception {
+        String owner = "contract-" + UUID.randomUUID();
+        var form = new Forms.EntryForm();
+        form.setTitle("A private entry"); form.setBody("Body"); form.setFeelings("Quiet");
+        form.setOccurredOn(LocalDate.of(2026, 3, 1)); form.setPrecision("MONTH");
+        String id = archive.saveEntry(owner, null, form, List.of());
+        archive.reflect(owner, null, id, "Later reflection", UUID.randomUUID().toString());
+        mvc().perform(get("/api/entries/" + id).with(user(owner)))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store")))
+            .andExpect(jsonPath("$.entry.*", hasSize(17)))
+            .andExpect(jsonPath("$.entry.id", is(id))).andExpect(jsonPath("$.entry.occurredOn", is("2026-03-01")))
+            .andExpect(jsonPath("$.entry.precision", is("MONTH"))).andExpect(jsonPath("$.entry.version", is(0)))
+            .andExpect(jsonPath("$.entry.dateLabel", is("2026 年 3 月")))
+            .andExpect(jsonPath("$.reflections[0].createdAt", matchesPattern("\\d{4}-\\d{2}-\\d{2}")))
+            .andExpect(jsonPath("$.entry.owner").doesNotExist());
+        mvc().perform(get("/api/entries/" + id).with(user("other-" + owner))).andExpect(status().isNotFound());
+    }
+
+    @Test void writesStillRequireCsrfAndTheConfirmedAccount() throws Exception {
+        String owner = "contract-" + UUID.randomUUID();
+        String body = "{\"title\":\"Chapter\",\"summary\":\"\",\"ongoing\":false,\"submissionKey\":\"" + UUID.randomUUID() + "\"}";
+        mvc().perform(post("/api/stages").with(user(owner)).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isForbidden());
+        mvc().perform(post("/api/stages").with(user(owner)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code", is("EXPECTED_ACCOUNT_REQUIRED")));
+        mvc().perform(post("/api/stages").with(user(owner)).with(csrf()).header("X-Archive-Account", "other")
+            .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code", is("SESSION_CHANGED")));
+        mvc().perform(post("/api/stages").with(user(owner)).with(csrf()).header("X-Archive-Account", owner)
+            .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.stage.title", is("Chapter")));
+    }
+}

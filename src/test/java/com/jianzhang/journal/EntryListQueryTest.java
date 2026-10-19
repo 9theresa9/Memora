@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.archive.domain.ArchiveModels;
+
 import java.lang.reflect.*;
 import java.sql.*;
 import java.time.*;
@@ -195,8 +197,8 @@ class EntryListQueryTest {
         assertThat(childIds(page.at("/items/0/reflections"))).containsExactly(ownReflection);
         assertThat(page.toString()).doesNotContain(foreign,foreignPhoto,foreignReflection,"Inconsistent foreign reflection");
         var associations = archive.entryAssociations(owner,List.of(archive.entry(owner,own,false),archive.entry(foreignOwner,foreign,false)));
-        assertThat(associations.get(own).photos()).extracting(Models.Photo::id).containsExactly(ownPhoto);
-        assertThat(associations.get(own).reflections()).extracting(Models.Reflection::id).containsExactly(ownReflection);
+        assertThat(associations.get(own).photos()).extracting(ArchiveModels.Photo::id).containsExactly(ownPhoto);
+        assertThat(associations.get(own).reflections()).extracting(ArchiveModels.Reflection::id).containsExactly(ownReflection);
         assertThat(associations.get(foreign).photos()).isEmpty();
         assertThat(associations.get(foreign).removedPhotos()).isEmpty();
         assertThat(associations.get(foreign).reflections()).isEmpty();

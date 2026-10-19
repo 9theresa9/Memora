@@ -1,6 +1,6 @@
 package com.jianzhang.journal;
 
-import static com.jianzhang.journal.Models.*;
+import static com.jianzhang.journal.archive.domain.ArchiveModels.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.security.Principal;
