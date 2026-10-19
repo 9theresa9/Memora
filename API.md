@@ -12,6 +12,8 @@
 
 2026-10-19 media boundary: PhotoStorage and PhotoUpload now live in media.port; Spring multipart adaptation is confined to media.adapter.web. HTTP/HTML/CLI contracts and private disk publication rules are unchanged. Targeted Java tests: 19/19; full regression: 352 total, 147 pass, 16 failures, 103 errors, 86 MySQL skipped. POSIX disk, real MySQL and combined browser validation remain pending. See docs/migration/2026-10-19-media-port-verification.md.
 
+Architecture review follow-up: archive.domain now rejects java.sql and javax.sql, with permanent compiled JDBC regression fixtures; targeted contract/architecture tests 6/6 pass. No API behavior changes. See docs/migration/2026-10-19-architecture-review-fix.md.
+
 ## B. 通用 HTTP 契约
 
 ### B1. Origin、认证与头

@@ -1,11 +1,12 @@
 package com.jianzhang.journal;
 
-import com.jianzhang.journal.media.port.PhotoStorage;
-
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Checks compiled dependencies, including method bodies, using the project's required JDK. */
 class ArchitectureBoundaryTest {
@@ -37,6 +38,22 @@ class ArchitectureBoundaryTest {
     @Test void archiveModelsExistAndDependOnlyOnJavaAndTheirDomain() throws Exception {
         Path domain = Path.of("target/classes/com/jianzhang/journal/archive/domain");
         assertThat(domain.resolve("ArchiveModels.class")).exists();
+        assertArchiveDependencies(domain);
+    }
+
+    @Test void archiveGateRejectsCompiledStandardJdbcDependencies(@TempDir Path directory) throws Exception {
+        Path source = directory.resolve("JdbcDependencyFixture.java");
+        for (String dependency : new String[]{"java.sql.Connection", "javax.sql.DataSource"}) {
+            Files.writeString(source, "package com.jianzhang.journal.archive.domain; "
+                + "class JdbcDependencyFixture { Object dependency(){return " + dependency + ".class;} }");
+            assertThat(ToolProvider.getSystemJavaCompiler().run(null, null, null,
+                "-d", directory.toString(), source.toString())).isZero();
+            assertThatThrownBy(() -> assertArchiveDependencies(directory))
+                .isInstanceOf(AssertionError.class).hasMessageContaining(dependency);
+        }
+    }
+
+    private static void assertArchiveDependencies(Path domain) throws Exception {
         Path jdeps = Path.of(System.getProperty("java.home"), "bin",
             System.getProperty("os.name").startsWith("Windows") ? "jdeps.exe" : "jdeps");
         var process = new ProcessBuilder(jdeps.toString(), "--ignore-missing-deps", "-recursive",
@@ -49,7 +66,8 @@ class ArchitectureBoundaryTest {
             if (edge.length == 2 && edge[0].startsWith("com.jianzhang.journal.archive.domain.")) {
                 dependencies++;
                 String target = edge[1].split("\\s+")[0];
-                assertThat(target.startsWith("java.") || target.startsWith("com.jianzhang.journal.archive.domain."))
+                assertThat(target.startsWith("java.lang.") || target.startsWith("java.time.")
+                    || target.startsWith("java.util.") || target.startsWith("com.jianzhang.journal.archive.domain."))
                     .as("Pure archive domain dependency: %s", line).isTrue();
             }
         }
