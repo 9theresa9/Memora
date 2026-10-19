@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.shared.adapter.jdbc.DatabaseTime;
+
 import java.nio.file.*;
 import java.sql.*;
 import java.time.*;

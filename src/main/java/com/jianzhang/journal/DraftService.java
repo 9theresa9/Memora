@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.shared.adapter.jdbc.DatabaseTime;
+
 import static com.jianzhang.journal.DraftModels.*;
 import java.sql.Timestamp;
 import java.time.*;

@@ -44,6 +44,7 @@ class ArchitectureBoundaryTest {
     @Test void archiveReadPortHasNoPersistenceFrameworkOrWebDependencies() throws Exception {
         Path port=Path.of("target/classes/com/jianzhang/journal/archive/port");
         assertThat(port.resolve("ArchiveReadRepository.class")).exists();
+        assertThat(port.resolve("ArchiveOverviewQueries.class")).exists();
         assertArchiveDependencies(port,"com.jianzhang.journal.archive.port.");
     }
 

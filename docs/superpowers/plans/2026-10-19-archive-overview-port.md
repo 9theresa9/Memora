@@ -1,0 +1,8 @@
+# Archive overview read boundary
+
+Continue the approved Java modular-monolith refactor inline on the isolated backend worktree. Keep the existing44API operations and all write transactions, ownership, submission-key, CAS/conflict, drafts/media/storage/snapshot behavior. This batch is a move of read SQL, not a product behavior change.
+
+1. Add failing real-H2 tests for the overview query port: owner/trash/missing-target reflection preview, stable ordering and360-character excerpt, UTC dates, count fallthrough, year/stage/category counts and category order/labels. Preserve the exact existing filters and public service methods.
+2. Introduce pure ArchiveOverviewQueries port and JDBC adapter for reflections/latest/count/years/yearCount/yearStages/categoryCounts. Keep application validation and write SQL in ArchiveService. Move the unchanged shared JDBC date conversion helper into shared.adapter.jdbc and update existing imports; verify offset-aware H2 and UTC MySQL date semantics.
+3. Wire the service and direct-constructor tests explicitly; extend the existing compiled port gate. Run bounded H2/MockMvc contracts/list/year regressions. Use the newly available official task-local MySQL8.4.11 for real read/migration tests; distinguish unrelated Windows POSIX storage blockers and actual failures, with no skip inflation or production DB access.
+4. Independent read-only review, fix findings, document actual commands/results, update API.md, commit only backend changes. Keep local bundles and remote publication pause; no deployment/main merge. Continue later modules autonomously after this checkpoint.

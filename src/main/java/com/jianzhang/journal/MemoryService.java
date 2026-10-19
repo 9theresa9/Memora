@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.shared.adapter.jdbc.DatabaseTime;
+
 import com.jianzhang.journal.media.port.PhotoStorage;
 
 import com.jianzhang.journal.archive.domain.ArchiveModels;

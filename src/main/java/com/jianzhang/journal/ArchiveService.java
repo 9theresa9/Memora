@@ -1,7 +1,10 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.shared.adapter.jdbc.DatabaseTime;
+
 import com.jianzhang.journal.media.port.PhotoStorage;
 import com.jianzhang.journal.archive.port.ArchiveReadRepository;
+import com.jianzhang.journal.archive.port.ArchiveOverviewQueries;
 import com.jianzhang.journal.archive.port.ArchiveReadRepository.EntrySearch;
 
 import static com.jianzhang.journal.archive.domain.ArchiveModels.*;
@@ -18,7 +21,8 @@ public class ArchiveService {
     private final JdbcTemplate db;
     private final PhotoAssets assets;
     private final ArchiveReadRepository reads;
-    public ArchiveService(JdbcTemplate db,PhotoAssets assets,ArchiveReadRepository reads){this.db=db;this.assets=assets;this.reads=reads;}
+    private final ArchiveOverviewQueries overview;
+    public ArchiveService(JdbcTemplate db,PhotoAssets assets,ArchiveReadRepository reads,ArchiveOverviewQueries overview){this.db=db;this.assets=assets;this.reads=reads;this.overview=overview;}
     public List<Stage> stages(String owner){return reads.findStages(owner);}
     public Stage stage(String owner,String id){return reads.findStage(owner,id).orElseThrow(ArchiveProblem::missing);}
     public Entry entry(String owner,String id,boolean includeTrash){return reads.findEntry(owner,id,includeTrash).orElseThrow(ArchiveProblem::missing);}
@@ -52,26 +56,12 @@ public class ArchiveService {
         return result;
     }
     public List<Entry> stageEntries(String owner,String id){stage(owner,id);return reads.findStageEntries(owner,id);}
-    public List<Reflection> reflections(String owner,String stageId,String entryId){
-        String column=stageId!=null?"stage_id":"entry_id",id=stageId!=null?stageId:entryId;
-        return db.query("SELECT id,body,created_at FROM reflections WHERE owner=? AND "+column+"=? ORDER BY created_at,id",(r,n)->new Reflection(r.getString(1),r.getString(2),DatabaseTime.date(r,"created_at")),owner,id);
-    }
-    public Optional<ReflectionPreview> latestReflection(String owner) {
-        // Both the reflection and its live target must belong to this owner.
-        // A trashed experience must never reappear through the home-page preview.
-        String sql="SELECT SUBSTRING(r.body,1,360) body,r.created_at,r.stage_id,r.entry_id,COALESCE(s.title,e.title) target_title "
-            +"FROM reflections r LEFT JOIN stages s ON s.id=r.stage_id AND s.owner=r.owner "
-            +"LEFT JOIN entries e ON e.id=r.entry_id AND e.owner=r.owner "
-            +"WHERE r.owner=? AND (s.id IS NOT NULL OR (e.id IS NOT NULL AND e.deleted_at IS NULL)) "
-            +"ORDER BY r.created_at DESC,r.id DESC LIMIT 1";
-        return db.query(sql,(r,n)->new ReflectionPreview(r.getString("body"),
-            DatabaseTime.date(r,"created_at"),
-            r.getString("target_title"),(r.getString("stage_id")!=null?"/stages/"+r.getString("stage_id"):"/entries/"+r.getString("entry_id"))+"#reflections-heading"),owner).stream().findFirst();
-    }
+    public List<Reflection> reflections(String owner,String stageId,String entryId){return overview.reflections(owner,stageId,entryId);}
+    public Optional<ReflectionPreview> latestReflection(String owner){return overview.latestReflection(owner);}
     public List<Photo> photos(String owner,String entryId){return photos(owner,entryId,false);}
     public List<Photo> removedPhotos(String owner,String entryId){return photos(owner,entryId,true);}
     private List<Photo> photos(String owner,String entryId,boolean removed){entry(owner,entryId,true);return db.query("SELECT id FROM photos WHERE entry_id=? AND deleted_at IS "+(removed?"NOT ":"")+"NULL ORDER BY created_at,id",(r,n)->new Photo(r.getString(1)),entryId);}
-    public long count(String owner,String what){return switch(what){case "reflections"->db.queryForObject("SELECT COUNT(*) FROM reflections WHERE owner=?",Long.class,owner);case "highlights"->db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL AND highlight=TRUE",Long.class,owner);default->db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL",Long.class,owner);};}
+    public long count(String owner,String what){return overview.count(owner,what);}
     @Transactional
     public String saveStage(String owner,String id,StageForm f){
         if(f.getStartYear()!=null&&f.getEndYear()!=null&&f.getEndYear()<f.getStartYear())throw new ArchiveProblem(400,"结束年份不能早于开始年份。");
@@ -123,10 +113,10 @@ public class ArchiveService {
     }
     public PhotoSanitizer.CleanPhoto photo(String owner,String id){return photo(owner,id,false);}
     public PhotoSanitizer.CleanPhoto photo(String owner,String id,boolean thumbnail){return assets.read(owner,id,false,thumbnail);}
-    public List<Integer> years(String owner){return db.query("SELECT DISTINCT EXTRACT(YEAR FROM occurred_on) y FROM entries WHERE owner=? AND occurred_on IS NOT NULL AND deleted_at IS NULL ORDER BY y DESC",(r,n)->r.getInt(1),owner);}
-    public long yearCount(String owner,int year,boolean highlights){return db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL AND EXTRACT(YEAR FROM occurred_on)=?"+(highlights?" AND highlight=TRUE":""),Long.class,owner,year);}
-    public long yearStages(String owner,int year){return db.queryForObject("SELECT COUNT(DISTINCT stage_id) FROM entries WHERE owner=? AND deleted_at IS NULL AND EXTRACT(YEAR FROM occurred_on)=?",Long.class,owner,year);}
-    public List<Count> categoryCounts(String owner,int year){return CATEGORIES.stream().map(c->new Count(c.label(),db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL AND EXTRACT(YEAR FROM occurred_on)=? AND category=?",Long.class,owner,year,c.value()))).toList();}
+    public List<Integer> years(String owner){return overview.years(owner);}
+    public long yearCount(String owner,int year,boolean highlights){return overview.yearCount(owner,year,highlights);}
+    public long yearStages(String owner,int year){return overview.yearStages(owner,year);}
+    public List<Count> categoryCounts(String owner,int year){return overview.categoryCounts(owner,year);}
     private void lockEntry(String owner,String id,long version){
         // A locking first read avoids a stale repeatable-read photo-count snapshot after waiting for another writer.
         Long current=db.query("SELECT version FROM entries WHERE owner=? AND id=? FOR UPDATE",(r,n)->r.getLong(1),owner,id).stream().findFirst().orElseThrow(ArchiveProblem::missing);

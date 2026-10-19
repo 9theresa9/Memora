@@ -58,7 +58,7 @@ class EntryListQueryTest {
         reflection("foreign-" + owner, foreign, "Private foreign reflection", LocalDateTime.of(2025,1,1,0,0));
 
         QueryLog queries = new QueryLog(db.getDataSource());
-        ApiController controller = new ApiController(new ArchiveService(new JdbcTemplate(queries), assets, new com.jianzhang.journal.archive.adapter.jdbc.JdbcArchiveReadRepository(new JdbcTemplate(queries))), exports);
+        ApiController controller = new ApiController(new ArchiveService(new JdbcTemplate(queries), assets, new com.jianzhang.journal.archive.adapter.jdbc.JdbcArchiveReadRepository(new JdbcTemplate(queries)),new com.jianzhang.journal.archive.adapter.jdbc.JdbcArchiveOverviewQueries(new JdbcTemplate(queries))), exports);
         ApiController.Page page = controller.entries(() -> owner, "", null, "", "", false, false, 0);
         List<String> expected = new ArrayList<>(ids); Collections.reverse(expected);
         assertThat(page.items()).extracting(item -> item.entry().id()).containsExactlyElementsOf(expected.stream().limit(20).toList());
@@ -136,7 +136,7 @@ class EntryListQueryTest {
         assertThat(entryIds(list(get("/api/entries").param("q","literal %_! needle").param("year","2024")
             .param("category","WORK").param("stageId",stage).param("highlight","true")))).containsExactly(chosen);
         QueryLog queries = new QueryLog(db.getDataSource());
-        ApiController controller = new ApiController(new ArchiveService(new JdbcTemplate(queries), assets, new com.jianzhang.journal.archive.adapter.jdbc.JdbcArchiveReadRepository(new JdbcTemplate(queries))), exports);
+        ApiController controller = new ApiController(new ArchiveService(new JdbcTemplate(queries), assets, new com.jianzhang.journal.archive.adapter.jdbc.JdbcArchiveReadRepository(new JdbcTemplate(queries)),new com.jianzhang.journal.archive.adapter.jdbc.JdbcArchiveOverviewQueries(new JdbcTemplate(queries))), exports);
         assertThat(controller.entries(() -> owner,"literal %_! needle",2024,"WORK",stage,true,false,0).items()).hasSize(1);
         assertThat(queries.executions).as("stage ownership validation adds one query").hasSize(4);
         JsonNode trash = list(get("/api/entries").param("trash","true"));

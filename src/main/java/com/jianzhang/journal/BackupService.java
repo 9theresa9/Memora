@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.shared.adapter.jdbc.DatabaseTime;
+
 import java.time.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
