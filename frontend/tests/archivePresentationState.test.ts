@@ -60,3 +60,12 @@ test('shared reflection composer clearly distinguishes public demo from private 
  assert.ok(composer.includes('本次演示将追加'));
  assert.ok(composer.includes('保存后将追加'));
 });
+
+test('timeline reading style stays scoped and adds no animation or external assets',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const css=readFileSync(new URL('../src/production/production.css',import.meta.url),'utf8');
+ const block=css.match(/\/\* Archive reading rhythm \*\/([\s\S]*)$/)?.[1]??'';
+ assert.match(block,/\.j-timeline \.j-entry-date\s*\{/);
+ assert.match(block,/\.j-timeline \.j-then-feeling\s*\{/);
+ assert.doesNotMatch(block,/url\(|animation\s*:|transition\s*:|position\s*:\s*(fixed|sticky)/);
+});

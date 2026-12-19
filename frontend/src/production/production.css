@@ -19,3 +19,29 @@
 .j-entry-card>h2 a{display:inline-flex;align-items:center;min-height:44px}.j-entry-kicker>a{min-height:44px}
 
 .j-outcome-unknown{padding:16px 19px;border:1px solid #c5b585;background:#fffbee;color:#705f2c;font-size:14px;line-height:1.9;margin-bottom:25px}.j-reflection-form .j-outcome-unknown{margin:16px 0 0}
+
+/* Archive reading rhythm */
+.j-timeline .j-entry-date{
+  color:#315b78;
+  font-weight:600;
+  letter-spacing:.025em;
+}
+.j-timeline .j-entry-card{
+  border-radius:8px 16px 16px 8px;
+  box-shadow:0 8px 22px #244e6f0c;
+}
+.j-timeline .j-entry-card>h2{
+  color:#18364e;
+  font-family:"Songti SC","Noto Serif CJK SC",STSong,SimSun,serif;
+  font-weight:600;
+  text-wrap:pretty;
+}
+.j-timeline .j-entry-excerpt,.j-timeline .j-then-feeling>p{
+  color:#36536b;
+  max-inline-size:44em;
+}
+.j-timeline .j-then-feeling{
+  background:#edf6fc;
+  border-inline-start:2px solid #8aafca;
+  border-radius:0 8px 8px 0;
+}
