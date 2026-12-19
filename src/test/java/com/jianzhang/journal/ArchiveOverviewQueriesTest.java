@@ -80,9 +80,6 @@ class ArchiveOverviewQueriesTest {
             @Override public <T> T queryForObject(String sql,RowMapper<T> mapper,Object... args){
                 calls.add(sql);return super.queryForObject(sql,mapper,args);
             }
-            @Override public <T> T queryForObject(String sql,Class<T> type,Object... args){
-                calls.add(sql);return super.queryForObject(sql,type,args);
-            }
         };
         var overview=new JdbcArchiveOverviewQueries(counting);
         for(int year:List.of(2026,1901)){
