@@ -1,4 +1,6 @@
 /** Same-origin production transport. No demo state or browser persistence belongs here. */
+import {requestResponse} from './httpTransport.ts';
+
 export type DatePrecision = 'DAY' | 'MONTH' | 'YEAR' | 'UNKNOWN';
 export type Category = 'WORK' | 'GROWTH' | 'TRAVEL' | 'RELATIONSHIPS' | 'DAILY' | 'MILESTONE';
 
@@ -368,11 +370,9 @@ export class ApiClient {
     catch (error) { throw new ApiError(error instanceof SyntaxError ? 502 : 0, error instanceof SyntaxError ? RESPONSE_MESSAGE : NETWORK_MESSAGE); }
   }
   private async response(path: string, options: RequestInit): Promise<Response> {
-    const headers = new Headers(options.headers);
-    if (!headers.has('Accept')) headers.set('Accept', 'application/json');
     let response: Response;
     try {
-      response = await this.fetcher(path, { ...options, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
+      response = await requestResponse(this.fetcher, path, options);
     } catch { throw new ApiError(0, NETWORK_MESSAGE); }
     if (!response.ok) {
       if (response.status === 403) this.invalidateCsrf();
