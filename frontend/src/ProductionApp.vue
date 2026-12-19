@@ -2,7 +2,7 @@
 import {watch,computed,nextTick,onMounted,onUnmounted,reactive,ref} from 'vue';
 import {api,ApiError} from './services/api';
 import type {EntryDetail,EntryPage,StageDetail,FragmentDetail,TopicDetail} from './services/api';
-import {ambiguousOutcome,captureMemoryAttempt,captureConversionAttempt,choosePhotoFiles,createFragmentDraft,createTopicDraft,createConversionDraft,failMemoryAttempt,isMemoryDirty,memoryChangedSinceAttempt,retainMemoryChanges,selectComparisonReflection,beginSessionCheck,canLeave,categories,chooseCover,clearPrivateState,createPrivacyGate,finishSessionCheck,lockPrivateScreen,createEntryDraft,createPrivateState,createReadFence,createStageDraft,captureDraftAttempt,captureReflectionAttempt,confirmReflectionChanges,draftChangedSinceAttempt,failDraftAttempt,failReflectionAttempt,hasReflectionDraft,reflectionChangedSinceAttempt,retainLaterDraftChanges,entryPayload,favoriteNeedsRefresh,isDraftDirty,isSessionExpired,parseRoute,reflectionTargetHash,resumeForUser,routeHash,stagePayload,stageYears} from './production/state';
+import {applyArchiveDetail,asEntryCards,ambiguousOutcome,captureMemoryAttempt,captureConversionAttempt,choosePhotoFiles,createFragmentDraft,createTopicDraft,createConversionDraft,failMemoryAttempt,isMemoryDirty,memoryChangedSinceAttempt,retainMemoryChanges,selectComparisonReflection,beginSessionCheck,canLeave,categories,chooseCover,clearPrivateState,createPrivacyGate,finishSessionCheck,lockPrivateScreen,createEntryDraft,createPrivateState,createReadFence,createStageDraft,captureDraftAttempt,captureReflectionAttempt,confirmReflectionChanges,draftChangedSinceAttempt,failDraftAttempt,failReflectionAttempt,hasReflectionDraft,reflectionChangedSinceAttempt,retainLaterDraftChanges,entryPayload,favoriteNeedsRefresh,isDraftDirty,isSessionExpired,parseRoute,reflectionTargetHash,resumeForUser,routeHash,stagePayload,stageYears} from './production/state';
 import type {Draft,DraftAttempt,Filters,ListKind,Route,MemoryAttempt} from './production/state';
 import EditorForm from './production/EditorForm.vue';
 import ReflectionSection from './production/ReflectionSection.vue';
@@ -55,9 +55,9 @@ const listRoute=computed(()=>['entries','timeline','trash'].includes(route.value
 const chapter= computed(()=>state.chapter?.stage);
 const entry=computed(()=>state.entry?.entry);
 const cover=computed(()=>chooseCover(state.home?.stages||[]));
-const stageEntries=computed<EntryDetail[]>(()=>state.chapter?.entries.map(entry=>({entry,photos:[],removedPhotos:[],reflections:[]}))||[]);
-const recentEntries=computed<EntryDetail[]>(()=>state.home?.recentEntries.map(entry=>({entry,photos:[],removedPhotos:[],reflections:[]}))||[]);
-const reviewEntries=computed<EntryDetail[]>(()=>state.review?.entries.map(entry=>({entry,photos:[],removedPhotos:[],reflections:[]}))||[]);
+const stageEntries=computed<EntryDetail[]>(()=>asEntryCards(state.chapter?.entries));
+const recentEntries=computed<EntryDetail[]>(()=>asEntryCards(state.home?.recentEntries));
+const reviewEntries=computed<EntryDetail[]>(()=>asEntryCards(state.review?.entries));
 const serverVersionLink=computed(()=>state.draft?.id?`/${state.draft.kind==='entry'?'entries':'stages'}/${encodeURIComponent(state.draft.id)}`:'');
 
 const recoveryState=reactive(createRecoveryState()),safetyState=reactive(createSafetyState());
@@ -337,14 +337,6 @@ function openReflection(kind:'entry'|'chapter',id:string,title:string){
  void nextTick(()=>document.getElementById(`reflection-${id}`)?.focus());
 }
 function cancelReflection(){if(busy.value||recoveryBusy.value)return;if(hasReflectionDraft(state.reflection)&&!window.confirm(state.reflection?.attempt?.uncertain?'上次感悟提交可能已经保存，结果尚未确认。确定放弃本页重试信息吗？':'丢弃这则未保存的感悟吗？'))return;state.reflection=null;resetFeedback();}
-function updateDetail(data:EntryDetail|StageDetail){
- if('entry' in data){if(state.entry?.entry.id===data.entry.id)state.entry=data;
-  if(state.page)state.page={...state.page,items:state.page.items.map(item=>item.entry.id===data.entry.id?data:item)};
-  if(state.chapter)state.chapter={...state.chapter,entries:state.chapter.entries.map(item=>item.id===data.entry.id?data.entry:item)};
-  if(state.home)state.home={...state.home,recentEntries:state.home.recentEntries.map(item=>item.id===data.entry.id?data.entry:item)};
-  if(state.review)state.review={...state.review,entries:state.review.entries.map(item=>item.id===data.entry.id?data.entry:item)};
- }else if(state.chapter?.stage.id===data.stage.id)state.chapter=data;
-}
 async function saveReflection(){
  const draft=state.reflection;if(busy.value||recoveryBusy.value||privacyLocked.value||!draft||(!draft.attempt&&!draft.body.trim())||!state.username)return;
  busy.value=true;resetFeedback();const owner=state.username;
@@ -354,7 +346,7 @@ async function saveReflection(){
   if(!data||!Array.isArray(data.reflections))throw new ApiError(502,'服务器响应无法确认感悟是否保存，请按原内容重试。');
   const changed=state.reflection!==draft||reflectionChangedSinceAttempt(draft,attempt);
   if(changed){if(state.reflection===draft)confirmReflectionChanges(draft);}else state.reflection=null;
-  if(state.username!==owner)return;updateDetail(data);
+  if(state.username!==owner)return;applyArchiveDetail(state,data);
   notice.value=changed?'原来的感悟已确认追加。后来输入的文字仍保留，尚未保存。':'这则感悟已追加，原来的记录保持不变。';
  }catch(reason){failReflectionAttempt(draft,reason instanceof ApiError?reason.status:undefined);failure(reason,true);}
  finally{busy.value=false;}
@@ -362,7 +354,7 @@ async function saveReflection(){
 
 async function favorite(item:EntryDetail){
  if(busy.value||recoveryBusy.value||privacyLocked.value||!state.username)return;busy.value=true;resetFeedback();const owner=state.username;
- try{const form=createEntryDraft(item.entry).form;form.highlight=!form.highlight;const data=await api.saveEntry(form,item.entry.id);if(state.username!==owner)return;updateDetail(data);notice.value=data.entry.highlight?'已珍藏这个时刻。':'已取消珍藏。';if(favoriteNeedsRefresh(route.value,data.entry.highlight)&&!dirty.value)await loadRoute();}
+ try{const form=createEntryDraft(item.entry).form;form.highlight=!form.highlight;const data=await api.saveEntry(form,item.entry.id);if(state.username!==owner)return;applyArchiveDetail(state,data);notice.value=data.entry.highlight?'已珍藏这个时刻。':'已取消珍藏。';if(favoriteNeedsRefresh(route.value,data.entry.highlight)&&!dirty.value)await loadRoute();}
  catch(reason){failure(reason,true);}finally{busy.value=false;}
 }
 async function moveToTrash(){
@@ -384,7 +376,7 @@ async function readPhotoChange(pending:PhotoChange){
   if(state.username!==pending.owner||privateGeneration!==pending.generation)return;
   const record='entry' in data?data.entry:data.fragment;
   if(record.id!==pending.recordId||!Array.isArray(data.photos)||!Array.isArray(data.removedPhotos))throw new ApiError(502,'照片状态响应无法读取。');
-  if('entry' in data)updateDetail(data);else state.fragments=state.fragments.map(item=>item.fragment.id===data.fragment.id?data:item);
+  if('entry' in data)applyArchiveDetail(state,data);else state.fragments=state.fragments.map(item=>item.fragment.id===data.fragment.id?data:item);
   const confirmed=(pending.restoring?data.photos:data.removedPhotos).some(photo=>photo.id===pending.photoId);
   photoChangePending.value=null;resetFeedback();
   notice.value=confirmed?(pending.restoring?'已确认照片恢复。':'已确认照片移除，原照片仍私密保留，可在下方恢复。'):'服务器当前照片状态与这次操作不一致，操作结果未确认。请核对当前列表，如仍需修改，请再次明确操作。';

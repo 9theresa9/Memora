@@ -209,3 +209,21 @@ export function retainMemoryChanges(draft:MemoryDraft,attempt:MemoryAttempt,resu
 export function selectComparisonReflection(reflections:readonly Reflection[],id?:string):Reflection|null {
  return id?reflections.find(r=>r.id===id)||null:reflections.at(-1)||null;
 }
+
+export function asEntryCards(entries?: readonly Entry[]): EntryDetail[] {
+  return entries?.map(entry=>({entry,photos:[],removedPhotos:[],reflections:[]}))??[];
+}
+
+export function applyArchiveDetail(state: PrivateState, data: EntryDetail|StageDetail): void {
+  if('stage' in data){
+    if(state.chapter?.stage.id===data.stage.id)state.chapter=data;
+    return;
+  }
+  const entry=data.entry;
+  const replace=(items:Entry[])=>items.map(item=>item.id===entry.id?entry:item);
+  if(state.entry?.entry.id===entry.id)state.entry=data;
+  if(state.page)state.page={...state.page,items:state.page.items.map(item=>item.entry.id===entry.id?data:item)};
+  if(state.chapter)state.chapter={...state.chapter,entries:replace(state.chapter.entries)};
+  if(state.home)state.home={...state.home,recentEntries:replace(state.home.recentEntries)};
+  if(state.review)state.review={...state.review,entries:replace(state.review.entries)};
+}
