@@ -1,6 +1,8 @@
 package com.jianzhang.journal;
 
 import com.jianzhang.journal.archive.port.ArchiveOverviewQueries;
+import com.jianzhang.journal.archive.adapter.jdbc.JdbcArchiveOverviewQueries;
+import org.springframework.jdbc.core.RowMapper;
 import static com.jianzhang.journal.archive.domain.ArchiveModels.*;
 import java.time.*;
 import java.util.*;
@@ -65,5 +67,31 @@ class ArchiveOverviewQueriesTest {
         assertThat(reads.categoryCounts(owner,2026)).extracting(Count::label).containsExactlyElementsOf(CATEGORIES.stream().map(Option::label).toList());
         assertThat(reads.categoryCounts(owner,2026)).extracting(Count::count).containsExactly(1L,0L,0L,0L,1L,0L);
         assertThat(reads.years(owner())).isEmpty();assertThat(reads.yearCount(owner(),2026,false)).isZero();
+    }
+
+    @Test void categoryCountsUseOneQueryAndRetainDatabaseComparisonRules(){
+        String owner=owner();
+        String legacy=entry(owner,null,2026,"WORK",false);
+        db.update("UPDATE entries SET category=? WHERE owner=? AND id=?","work",owner,legacy);
+        entry(owner,null,2026,"DAILY",true);
+        entry(owner(),null,2026,"TRAVEL",false);
+        var calls=new ArrayList<String>();
+        var counting=new JdbcTemplate(db.getDataSource()){
+            @Override public <T> T queryForObject(String sql,RowMapper<T> mapper,Object... args){
+                calls.add(sql);return super.queryForObject(sql,mapper,args);
+            }
+            @Override public <T> T queryForObject(String sql,Class<T> type,Object... args){
+                calls.add(sql);return super.queryForObject(sql,type,args);
+            }
+        };
+        var overview=new JdbcArchiveOverviewQueries(counting);
+        for(int year:List.of(2026,1901)){
+            calls.clear();
+            var expected=CATEGORIES.stream().map(c->new Count(c.label(),
+                db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL AND EXTRACT(YEAR FROM occurred_on)=? AND category=?",
+                    Long.class,owner,year,c.value()))).toList();
+            assertThat(overview.categoryCounts(owner,year)).containsExactlyElementsOf(expected);
+            assertThat(calls).hasSize(1);
+        }
     }
 }

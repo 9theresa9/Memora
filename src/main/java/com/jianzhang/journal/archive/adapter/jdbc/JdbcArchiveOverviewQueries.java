@@ -31,5 +31,16 @@ public class JdbcArchiveOverviewQueries implements ArchiveOverviewQueries {
     public List<Integer> years(String owner){return db.query("SELECT DISTINCT EXTRACT(YEAR FROM occurred_on) y FROM entries WHERE owner=? AND occurred_on IS NOT NULL AND deleted_at IS NULL ORDER BY y DESC",(r,n)->r.getInt(1),owner);}
     public long yearCount(String owner,int year,boolean highlights){return db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL AND EXTRACT(YEAR FROM occurred_on)=?"+(highlights?" AND highlight=TRUE":""),Long.class,owner,year);}
     public long yearStages(String owner,int year){return db.queryForObject("SELECT COUNT(DISTINCT stage_id) FROM entries WHERE owner=? AND deleted_at IS NULL AND EXTRACT(YEAR FROM occurred_on)=?",Long.class,owner,year);}
-    public List<Count> categoryCounts(String owner,int year){return CATEGORIES.stream().map(c->new Count(c.label(),db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL AND EXTRACT(YEAR FROM occurred_on)=? AND category=?",Long.class,owner,year,c.value()))).toList();}
+    public List<Count> categoryCounts(String owner,int year){
+        // Keep SQL equality (including the column's collation), even for legacy category values.
+        String columns=String.join(",",Collections.nCopies(CATEGORIES.size(),"COUNT(CASE WHEN category=? THEN 1 END)"));
+        List<Object> args=new ArrayList<>(CATEGORIES.stream().map(Option::value).toList());
+        args.add(owner);args.add(year);
+        return db.queryForObject("SELECT "+columns+" FROM entries WHERE owner=? AND deleted_at IS NULL AND EXTRACT(YEAR FROM occurred_on)=?",
+            (row,n)->{
+                List<Count> counts=new ArrayList<>(CATEGORIES.size());
+                for(int i=0;i<CATEGORIES.size();i++) counts.add(new Count(CATEGORIES.get(i).label(),row.getLong(i+1)));
+                return List.copyOf(counts);
+            },args.toArray());
+    }
 }
