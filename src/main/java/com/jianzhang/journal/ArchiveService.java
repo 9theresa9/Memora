@@ -113,6 +113,7 @@ public class ArchiveService {
     }
     public PhotoSanitizer.CleanPhoto photo(String owner,String id){return photo(owner,id,false);}
     public PhotoSanitizer.CleanPhoto photo(String owner,String id,boolean thumbnail){return assets.read(owner,id,false,thumbnail);}
+    AnnualReview annualReview(String owner,Integer year){return AnnualReview.load(owner,year,reads,overview);}
     public List<Integer> years(String owner){return overview.years(owner);}
     public long yearCount(String owner,int year,boolean highlights){return overview.yearCount(owner,year,highlights);}
     public long yearStages(String owner,int year){return overview.yearStages(owner,year);}

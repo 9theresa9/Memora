@@ -61,7 +61,13 @@ public class JournalController {
     @PostMapping("/entries/{id}/photos/{photoId}/restore") String restorePhoto(@PathVariable String id,@PathVariable String photoId,@RequestParam long version,Principal p,RedirectAttributes flash){service.restorePhoto(p.getName(),id,photoId,version);flash.addFlashAttribute("notice","照片已经恢复。");return "redirect:/entries/"+id;}
     @PostMapping("/entries/{id}/photos/{photoId}/remove") String removePhoto(@PathVariable String id,@PathVariable String photoId,@RequestParam long version,Principal p,RedirectAttributes flash){service.removePhoto(p.getName(),id,photoId,version);flash.addFlashAttribute("notice","照片已移除。");return "redirect:/entries/"+id;}
     @GetMapping("/media/{id}") ResponseEntity<byte[]> media(@PathVariable String id,@RequestParam(defaultValue="false") boolean thumbnail,Principal p){PhotoSanitizer.CleanPhoto photo=service.photo(p.getName(),id,thumbnail);return ResponseEntity.ok().contentType(MediaType.parseMediaType(photo.contentType())).header("Cache-Control","no-store").header("X-Content-Type-Options","nosniff").header("Content-Disposition","inline; filename=photo"+(photo.contentType().equals("image/png")?".png":".jpg")).body(photo.bytes());}
-    @GetMapping("/review") String review(@RequestParam(required=false) Integer year,Principal p,Model m){if(year==null)year=LocalDate.now().getYear();if(year<1||year>9999)throw new ArchiveProblem(400,"请选择有效年份。");String owner=p.getName();m.addAttribute("year",year);List<Integer> years=new ArrayList<>(service.years(owner));if(!years.contains(year))years.add(year);years.sort(Comparator.reverseOrder());m.addAttribute("years",years);m.addAttribute("total",service.yearCount(owner,year,false));m.addAttribute("highlights",service.yearCount(owner,year,true));m.addAttribute("stageCount",service.yearStages(owner,year));m.addAttribute("categoryCounts",service.categoryCounts(owner,year));m.addAttribute("entries",service.entries(owner,null,year,null,null,true,false,0).stream().limit(20).toList());return "review";}
+    @GetMapping("/review") String review(@RequestParam(required=false) Integer year,Principal p,Model m){
+        var result=service.annualReview(p.getName(),year);
+        m.addAttribute("year",result.year());m.addAttribute("years",result.years());
+        m.addAttribute("total",result.total());m.addAttribute("highlights",result.highlights());
+        m.addAttribute("stageCount",result.stageCount());m.addAttribute("categoryCounts",result.categoryCounts());
+        m.addAttribute("entries",result.entries());return "review";
+    }
     @GetMapping("/settings") String settings(){return "settings";}
     @PostMapping("/export") ResponseEntity<StreamingResponseBody> export(Principal p){String owner=p.getName();return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/zip")).header("Content-Disposition","attachment; filename=jianzhang-archive.zip").header("Cache-Control","no-store").body(out->exports.write(owner,out));}
 }

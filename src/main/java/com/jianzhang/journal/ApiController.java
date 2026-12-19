@@ -4,7 +4,6 @@ import static com.jianzhang.journal.archive.domain.ArchiveModels.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.security.Principal;
-import java.time.LocalDate;
 import java.util.*;
 import org.springframework.http.*;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -113,15 +112,9 @@ public class ApiController {
     }
 
     @GetMapping("/review") Review review(@RequestParam(required=false) Integer year, Principal principal) {
-        int selected = year == null ? LocalDate.now().getYear() : year;
-        if (selected < 1 || selected > 9999) throw new ArchiveProblem(400, "请选择有效年份。");
-        String owner = principal.getName();
-        List<Integer> years = new ArrayList<>(archive.years(owner));
-        if (!years.contains(selected)) years.add(selected);
-        years.sort(Comparator.reverseOrder());
-        return new Review(selected, years, archive.yearCount(owner, selected, false), archive.yearCount(owner, selected, true),
-            archive.yearStages(owner, selected), archive.categoryCounts(owner, selected),
-            archive.entries(owner, null, selected, null, null, true, false, 0).stream().limit(20).toList());
+        var result = archive.annualReview(principal.getName(), year);
+        return new Review(result.year(), result.years(), result.total(), result.highlights(),
+            result.stageCount(), result.categoryCounts(), result.entries());
     }
     @PostMapping("/export") ResponseEntity<StreamingResponseBody> export(Principal principal) {
         String owner = principal.getName();
