@@ -122,7 +122,7 @@ final class DatabaseSnapshot {
                         if(!dryRun)inspect(copy,connection,state);
                         connection.commit();
                     } catch(Exception error) {
-                        if(state.assetsAttempted)throw new IOException("Restore failed; immutable photo files may remain in "+storage.root()+". Database commit is not confirmed. Keep these files, inspect the database, and use a fresh empty target for a new restore.",error);
+                        if(state.assetsAttempted)throw new IOException("Restore failed; immutable photo files may remain in "+storage.description()+". Database commit is not confirmed. Keep these files, inspect the database, and use a fresh empty target for a new restore.",error);
                         throw error;
                     }
                 } catch(Exception error) {try{connection.rollback();}catch(Exception rollback){error.addSuppressed(rollback);}throw error;}

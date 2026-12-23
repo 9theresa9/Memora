@@ -15,6 +15,7 @@ import com.jianzhang.journal.media.port.PhotoUpload;
 
 /** Single-instance private store. Published bytes are never removed on database rollback or uncertain commit. */
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="journal.photos.backend",havingValue="disk",matchIfMissing=true)
 public final class DiskPhotoStorage implements PhotoStorage {
     public static final long DEFAULT_QUOTA=10L*1024*1024*1024, DEFAULT_RESERVE=256L*1024*1024;
     private static final int MAX_BYTES=8*1024*1024;
@@ -26,7 +27,8 @@ public final class DiskPhotoStorage implements PhotoStorage {
         this.root=root.toAbsolutePath().normalize();this.quota=quota;this.reserve=reserve;
     }
     public static DiskPhotoStorage defaults(){return new DiskPhotoStorage(Path.of(System.getenv().getOrDefault("JOURNAL_PHOTO_DIR","./data/photos")),DEFAULT_QUOTA,DEFAULT_RESERVE);}
-    @Override public Path root(){return root;}
+    public Path root(){return root;}
+    @Override public String description(){return root.toString();}
     @Override public synchronized Asset store(PhotoUpload file){
         if(file.size()>MAX_BYTES)throw new ArchiveProblem(400,"单张照片不能超过 8 MiB。");
         Path staged=null,thumbnail=null;
@@ -66,6 +68,30 @@ public final class DiskPhotoStorage implements PhotoStorage {
         try{checkAncestors(root);if(!Files.exists(root,LinkOption.NOFOLLOW_LINKS))return true;if(!Files.isDirectory(root,LinkOption.NOFOLLOW_LINKS))throw unavailable();
             try(var paths=Files.walk(root)){return paths.noneMatch(p->!p.equals(root)&&!Files.isDirectory(p,LinkOption.NOFOLLOW_LINKS));}
         }catch(IOException e){throw unavailable();}
+    }
+    @Override public synchronized Inventory inventory(String[] knownIds)throws IOException{
+        Set<String> known=new HashSet<>(Arrays.asList(knownIds));
+        long originals=0,thumbnails=0,unknown=0,staging=0;
+        checkAncestors(root);
+        if(Files.exists(root,LinkOption.NOFOLLOW_LINKS)){
+            if(!Files.isDirectory(root,LinkOption.NOFOLLOW_LINKS))throw new IOException("Photo root is not a directory");
+            try(var paths=Files.walk(root)){
+                var iterator=paths.iterator();
+                while(iterator.hasNext()){
+                    Path file=iterator.next();
+                    if(Files.isSymbolicLink(file))throw new IOException("Photo inventory refuses symlinks");
+                    if(Files.isDirectory(file,LinkOption.NOFOLLOW_LINKS))continue;
+                    Path relative=root.relativize(file);if(relative.getNameCount()!=2){unknown++;continue;}
+                    String kind=relative.getName(0).toString(),id=relative.getName(1).toString();
+                    if(kind.equals("originals"))originals++;
+                    else if(kind.equals("thumbnails"))thumbnails++;
+                    else if(kind.equals("staging")){staging++;continue;}
+                    else {unknown++;continue;}
+                    if(!known.contains(id))unknown++;
+                }
+            }
+        }
+        return new Inventory(originals,thumbnails,unknown,staging);
     }
     private void initialize()throws IOException{
         privateDirectory(root);for(String name:List.of("originals","thumbnails","staging"))privateDirectory(root.resolve(name));

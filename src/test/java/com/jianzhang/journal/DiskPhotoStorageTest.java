@@ -71,4 +71,17 @@ class DiskPhotoStorageTest {
         assertThatThrownBy(()->target.restore(asset,new byte[]{1},source.read(asset,true))).isInstanceOf(ArchiveProblem.class);
         assertThat(target.isEmpty()).isTrue();target.restore(asset,original,source.read(asset,true));assertThat(target.read(asset,false)).isEqualTo(original);
     }
+    @Test void inventoryUsesStoragePortAndCountsUnreferencedAndStagingBytes() throws Exception {
+        var disk=storage(); PhotoStorage port=disk;
+        var asset=port.store(upload("files","x.png","image/png",png()));
+        Files.writeString(disk.root().resolve("originals").resolve("unreferenced"),"retained");
+        Files.writeString(disk.root().resolve("staging").resolve("upload-test.tmp"),"retained");
+        var result=port.inventory(new String[]{asset.id()});
+        assertThat(result.originalFiles()).isEqualTo(2);
+        assertThat(result.thumbnailFiles()).isEqualTo(1);
+        assertThat(result.unreferencedFiles()).isEqualTo(1);
+        assertThat(result.stagingFiles()).isEqualTo(1);
+        assertThat(port.description()).contains("photos");
+        assertThat(Files.exists(disk.root().resolve("originals").resolve("unreferenced"))).isTrue();
+    }
 }

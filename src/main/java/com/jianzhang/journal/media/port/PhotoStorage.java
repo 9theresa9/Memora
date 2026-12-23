@@ -1,6 +1,6 @@
 package com.jianzhang.journal.media.port;
 
-import java.nio.file.Path;
+import java.io.IOException;
 
 /** Immutable private assets. Publishing never implies that the database transaction committed. */
 public interface PhotoStorage {
@@ -9,5 +9,7 @@ public interface PhotoStorage {
     byte[] read(Asset asset,boolean thumbnail);
     void restore(Asset asset,byte[] original,byte[] thumbnail);
     boolean isEmpty();
-    Path root();
+    record Inventory(long originalFiles,long thumbnailFiles,long unreferencedFiles,long stagingFiles) {}
+    Inventory inventory(String[] knownIds) throws IOException;
+    String description();
 }

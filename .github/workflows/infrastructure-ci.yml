@@ -1,0 +1,30 @@
+name: Optional infrastructure verification
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  s3-and-proxy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Storage port and modeled backend safety
+        run: mvn -B -ntp -Dtest=DiskPhotoStorageTest,S3PhotoStorageModelTest,PhotoMigrationTest,PhotoBackupTest,ArchitectureBoundaryTest test
+      - name: Real isolated S3 endpoint
+        run: bash scripts/s3-ci.sh
+      - name: Reverse proxy configuration contract
+        run: python3 scripts/test-nginx-infra-config.py && python3 scripts/test-photo-storage-config.py
+      - name: Nginx syntax with temporary certificate
+        run: |
+          work="$(mktemp -d)"
+          openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=journal.example.com -keyout "$work/privkey.pem" -out "$work/fullchain.pem" >/dev/null 2>&1
+          cp deploy/nginx.conf.example "$work/default.conf"
+          docker run --rm -v "$work/default.conf:/etc/nginx/conf.d/default.conf:ro" -v "$work:/etc/letsencrypt/live/journal.example.com:ro" nginx:1.28-alpine nginx -t
+          rm -rf "$work"

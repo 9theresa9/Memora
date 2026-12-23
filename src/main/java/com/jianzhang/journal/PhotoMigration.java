@@ -3,7 +3,6 @@ package com.jianzhang.journal;
 import com.jianzhang.journal.media.port.PhotoStorage;
 
 import java.io.*;
-import java.nio.file.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -46,20 +45,9 @@ final class PhotoMigration {
         return new Report(inspected,changed);
     }
     Inventory inventory()throws IOException{
-        Set<String> known=new HashSet<>(db.query("SELECT id FROM photo_assets",(r,n)->r.getString(1)));
-        long originals=0,thumbnails=0,unknown=0,staging=0;Path root=storage.root();
-        for(Path p=root;p!=null;p=p.getParent())if(Files.isSymbolicLink(p))throw new IOException("Photo root contains a symlink");
-        if(Files.exists(root,LinkOption.NOFOLLOW_LINKS))try(var paths=Files.walk(root)){
-            for(Path file:paths.toList()){
-                if(Files.isSymbolicLink(file))throw new IOException("Photo inventory refuses symlinks");
-                if(Files.isDirectory(file,LinkOption.NOFOLLOW_LINKS))continue;
-                Path relative=root.relativize(file);if(relative.getNameCount()!=2){unknown++;continue;}
-                String kind=relative.getName(0).toString(),id=relative.getName(1).toString();
-                if(kind.equals("originals"))originals++;else if(kind.equals("thumbnails"))thumbnails++;else if(kind.equals("staging")){staging++;continue;}
-                if(!known.contains(id))unknown++;
-            }
-        }
-        return new Inventory(known.size(),originals,thumbnails,unknown,staging);
+        String[] known=db.query("SELECT id FROM photo_assets",(r,n)->r.getString(1)).toArray(String[]::new);
+        var files=storage.inventory(known);
+        return new Inventory(known.length,files.originalFiles(),files.thumbnailFiles(),files.unreferencedFiles(),files.stagingFiles());
     }
     private PhotoStorage.Asset asset(String id){return db.queryForObject("SELECT * FROM photo_assets WHERE id=?",(r,n)->new PhotoStorage.Asset(r.getString("id"),r.getString("content_type"),r.getLong("byte_length"),r.getString("sha256"),r.getLong("thumbnail_length"),r.getString("thumbnail_sha256")),id);}
     private static byte[] bytes(Object value){if(value==null)return null;if(value instanceof byte[] bytes)return bytes;try{var blob=(java.sql.Blob)value;return blob.getBytes(1,(int)blob.length());}catch(java.sql.SQLException e){throw new IllegalStateException(e);}}
