@@ -22,7 +22,14 @@ public class ArchiveService {
     private final PhotoAssets assets;
     private final ArchiveReadRepository reads;
     private final ArchiveOverviewQueries overview;
-    public ArchiveService(JdbcTemplate db,PhotoAssets assets,ArchiveReadRepository reads,ArchiveOverviewQueries overview){this.db=db;this.assets=assets;this.reads=reads;this.overview=overview;}
+    private final ReviewStatsCache reviewCache;
+    public ArchiveService(JdbcTemplate db,PhotoAssets assets,ArchiveReadRepository reads,ArchiveOverviewQueries overview){
+        this(db,assets,reads,overview,ReviewStatsCache.disabled());
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    ArchiveService(JdbcTemplate db,PhotoAssets assets,ArchiveReadRepository reads,ArchiveOverviewQueries overview,ReviewStatsCache reviewCache){
+        this.db=db;this.assets=assets;this.reads=reads;this.overview=overview;this.reviewCache=reviewCache;
+    }
     public List<Stage> stages(String owner){return reads.findStages(owner);}
     public Stage stage(String owner,String id){return reads.findStage(owner,id).orElseThrow(ArchiveProblem::missing);}
     public Entry entry(String owner,String id,boolean includeTrash){return reads.findEntry(owner,id,includeTrash).orElseThrow(ArchiveProblem::missing);}
@@ -68,6 +75,7 @@ public class ArchiveService {
         if(f.getOngoing())f.setEndYear(null);
         if(id==null){submissionLock();validateKey(f.getSubmissionKey());String existing=existing("stages",owner,f.getSubmissionKey());if(existing!=null)return existing;id=UUID.randomUUID().toString();db.update("INSERT INTO stages(id,owner,title,summary,start_year,end_year,ongoing,submission_key) VALUES(?,?,?,?,?,?,?,?)",id,owner,f.getTitle().trim(),safe(f.getSummary()),f.getStartYear(),f.getEndYear(),f.getOngoing(),f.getSubmissionKey());}
         else{stage(owner,id);int changed=db.update("UPDATE stages SET title=?,summary=?,start_year=?,end_year=?,ongoing=?,version=version+1 WHERE id=? AND owner=? AND version=?",f.getTitle().trim(),safe(f.getSummary()),f.getStartYear(),f.getEndYear(),f.getOngoing(),id,owner,f.getVersion());if(changed!=1)throw ArchiveProblem.conflict();}
+        reviewCache.invalidateAfterCommit();
         return id;
     }
     @Transactional
@@ -85,12 +93,14 @@ public class ArchiveService {
         else {int changed=db.update("UPDATE entries SET stage_id=?,title=?,body=?,feelings=?,occurred_on=?,date_precision=?,category=?,mood=?,place=?,tags=?,highlight=?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=? AND owner=? AND version=? AND deleted_at IS NULL",stageId,title,f.getBody(),safe(f.getFeelings()),date,f.getPrecision(),f.getCategory(),safe(f.getMood()),safe(f.getPlace()),safe(f.getTags()),f.getHighlight(),id,owner,f.getVersion());if(changed!=1)throw ArchiveProblem.conflict();}
         int count=db.queryForObject("SELECT COUNT(*) FROM photos WHERE entry_id=? AND deleted_at IS NULL",Integer.class,id);if(count+clean.size()>6)throw new ArchiveProblem(400,"每段经历最多放 6 张照片，请先移除一些再添加。");
         for(MultipartFile file:clean){PhotoStorage.Asset photo=assets.save(file);db.update("INSERT INTO photos(id,entry_id,content_type,asset_id) VALUES(?,?,?,?)",UUID.randomUUID().toString(),id,photo.contentType(),photo.id());}
+        reviewCache.invalidateAfterCommit();
         return id;
     }
     @Transactional
     public void changeTrash(String owner,String id,long version,boolean trash){
         Entry old=entry(owner,id,true);if(old.deleted()==trash)return;
         int changed=db.update("UPDATE entries SET deleted_at="+(trash?"CURRENT_TIMESTAMP(6)":"NULL")+",version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE owner=? AND id=? AND version=?",owner,id,version);if(changed!=1)throw ArchiveProblem.conflict();
+        reviewCache.invalidateAfterCommit();
     }
     @Transactional
     public void reflect(String owner,String stageId,String entryId,String body,String token){
@@ -113,7 +123,7 @@ public class ArchiveService {
     }
     public PhotoSanitizer.CleanPhoto photo(String owner,String id){return photo(owner,id,false);}
     public PhotoSanitizer.CleanPhoto photo(String owner,String id,boolean thumbnail){return assets.read(owner,id,false,thumbnail);}
-    AnnualReview annualReview(String owner,Integer year){return AnnualReview.load(owner,year,reads,overview);}
+    AnnualReview annualReview(String owner,Integer year){return AnnualReview.load(owner,year,reads,overview,reviewCache,java.time.Clock.systemDefaultZone());}
     public List<Integer> years(String owner){return overview.years(owner);}
     public long yearCount(String owner,int year,boolean highlights){return overview.yearCount(owner,year,highlights);}
     public long yearStages(String owner,int year){return overview.yearStages(owner,year);}

@@ -214,3 +214,11 @@ Vue 生产与演示的依赖由 `frontend/package-lock.json` 固定；前端依�
 ## 可选 S3 与 Nginx 基础设施
 
 磁盘存储仍为默认；可选 S3 后端的配置、迁移边界、Nginx 加固和 Redis 接入条件，见 [基础设施说明](docs/infrastructure-s3.md)。不要在原库上直接切换存储后端。
+
+## 性能优化（开发版）
+
+- 已发布照片不可变；磁盘读取不再等待正在上传的文件，仍验证路径、长度与 SHA-256。上传和恢复仍串行校验磁盘容量，目录遍历改为流式，保留原配额和空间预留规则。
+- 相册及片段列表使用低优先级缩略图；详情页首张提前读取，其余延迟加载，原图仍由用户主动打开。
+- Redis 仅缓存年度统计项（年份列表、数量和分类统计），不保存照片、正文、会话或密码。数据库始终为权威数据源；TTL 两分钟；新增、修改、跨年、回收及恢复成功提交后使全部年度缓存失效。Redis 不可达时直接读取数据库。此缓存针对单应用实例，不支持多副本间失效同步。
+- 默认无需 Redis。如需启用，私密 .env 文件中设置 JOURNAL_REDIS_ENABLED=true 和独立 JOURNAL_REDIS_PASSWORD，然后运行 `docker compose --profile cache up -d`；Redis 仅在内部数据库网络上可用，无持久化、无宿主端口。单实例开启即可，停用时设 JOURNAL_REDIS_ENABLED=false。
+- Micrometer 记录 journal.review.cache（命中、未命中、读写失败）和 journal.photo.operation（上传、缩略图/原图读取耗时与结果）；Actuator 不对外开放。后续可通过受控的本地监控收集。

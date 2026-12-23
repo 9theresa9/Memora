@@ -16,7 +16,18 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Storage port and modeled backend safety
-        run: mvn -B -ntp -Dtest=DiskPhotoStorageTest,S3PhotoStorageModelTest,PhotoMigrationTest,PhotoBackupTest,ArchitectureBoundaryTest test
+        run: mvn -B -ntp -Dtest=DiskPhotoStorageTest,S3PhotoStorageModelTest,PhotoMigrationTest,PhotoBackupTest,ArchitectureBoundaryTest,ReviewStatsCacheTest,AnnualReviewTest test
+      - name: Real isolated Redis endpoint and outage fallback
+        run: |
+          docker run --rm -d --name journal-ci-redis -p 127.0.0.1:16379:6379 redis:7.4-alpine redis-server --requirepass journal-ci-private-fixture
+          trap 'docker rm -f journal-ci-redis >/dev/null 2>&1 || true' EXIT
+          for try in $(seq 1 30); do
+            if docker exec journal-ci-redis redis-cli -a journal-ci-private-fixture ping 2>/dev/null | grep -qx PONG; then break; fi
+            sleep 1
+          done
+          JOURNAL_TEST_REDIS_PORT=16379 JOURNAL_TEST_REDIS_PASSWORD=journal-ci-private-fixture mvn -B -ntp -Dtest=RealRedisReviewCacheTest test
+          docker rm -f journal-ci-redis
+          JOURNAL_TEST_REDIS_OUTAGE_PORT=16379 mvn -B -ntp -Dtest=RealRedisOutageFallbackTest test
       - name: Real isolated S3 endpoint
         run: bash scripts/s3-ci.sh
       - name: Reverse proxy configuration contract

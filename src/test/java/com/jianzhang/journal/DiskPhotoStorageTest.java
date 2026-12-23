@@ -84,4 +84,29 @@ class DiskPhotoStorageTest {
         assertThat(port.description()).contains("photos");
         assertThat(Files.exists(disk.root().resolve("originals").resolve("unreferenced"))).isTrue();
     }
+
+    @Test void publishedPhotoRemainsReadableWhileAnotherUploadWaits() throws Exception {
+        var disk=storage();
+        byte[] bytes=png();
+        var asset=disk.store(upload("files","x.png","image/png",bytes));
+        var entered=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var jobs=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var pending=jobs.submit(()->disk.store(new PhotoUpload(){
+                public long size(){return bytes.length;}
+                public InputStream openStream() throws IOException {
+                    entered.countDown();
+                    try { if(!release.await(10,java.util.concurrent.TimeUnit.SECONDS))throw new IOException("test upload timed out"); }
+                    catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException(e);}
+                    return new ByteArrayInputStream(bytes);
+                }
+            }));
+            assertThat(entered.await(5,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            var reading=jobs.submit(()->disk.read(asset,false));
+            try {assertThat(reading.get(2,java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(bytes);}
+            finally {release.countDown();}
+            assertThat(pending.get(10,java.util.concurrent.TimeUnit.SECONDS)).isNotNull();
+        } finally {release.countDown();jobs.shutdownNow();}
+    }
 }

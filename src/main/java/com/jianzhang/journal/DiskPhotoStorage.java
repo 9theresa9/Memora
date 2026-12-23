@@ -45,7 +45,8 @@ public final class DiskPhotoStorage implements PhotoStorage {
             publish(staged,path("originals",id));publish(thumbnail,path("thumbnails",id));return asset;
         }catch(ArchiveProblem e){throw e;}catch(IOException e){throw unavailable();}finally{removeTemporary(staged);removeTemporary(thumbnail);}
     }
-    @Override public synchronized byte[] read(Asset asset,boolean thumbnail){
+    // Published assets are immutable; a concurrent upload does not need to block verified reads.
+    @Override public byte[] read(Asset asset,boolean thumbnail){
         validate(asset);try{
             checkAncestors(root);Path file=path(thumbnail?"thumbnails":"originals",asset.id());
             if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS))throw unavailable();
@@ -115,10 +116,12 @@ public final class DiskPhotoStorage implements PhotoStorage {
     }
     private Path temporary()throws IOException{return Files.createTempFile(root.resolve("staging"),"upload-",".tmp",PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));}
     private void capacity(long additional)throws IOException{
-        long used=0;try(var paths=Files.walk(root)){for(Path path:paths.toList()){
+        long used=0;try(var paths=Files.walk(root)){var iterator=paths.iterator();while(iterator.hasNext()){
+            Path path=iterator.next();
             if(Files.isSymbolicLink(path))throw unavailable();if(Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)){long length=Files.size(path);if(length>quota-used)throw full();used+=length;}
         }}
-        if(additional>quota-used||Files.getFileStore(root).getUsableSpace()<reserve||additional>Files.getFileStore(root).getUsableSpace()-reserve)throw full();
+        long usable=Files.getFileStore(root).getUsableSpace();
+        if(additional>quota-used||usable<reserve||additional>usable-reserve)throw full();
     }
     private static void publish(Path temporary,Path target)throws IOException{
         try(FileChannel channel=FileChannel.open(temporary,StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS)){channel.force(true);}

@@ -18,6 +18,9 @@ services:
       JOURNAL_S3_SECRET_KEY: ${JOURNAL_S3_SECRET_KEY:-}
       JOURNAL_PHOTO_QUOTA_BYTES: ${JOURNAL_PHOTO_QUOTA_BYTES:-10737418240}
       JOURNAL_PHOTO_RESERVE_BYTES: ${JOURNAL_PHOTO_RESERVE_BYTES:-268435456}
+      JOURNAL_REDIS_ENABLED: ${JOURNAL_REDIS_ENABLED:-false}
+      JOURNAL_REDIS_HOST: redis
+      JOURNAL_REDIS_PASSWORD: ${JOURNAL_REDIS_PASSWORD:-}
       JOURNAL_BIND: 0.0.0.0
       JOURNAL_SECURE: "true"
       PORT: "8080"
@@ -53,6 +56,17 @@ services:
       retries: 30
       start_period: 30s
     mem_limit: 1g
+    security_opt:
+      - no-new-privileges:true
+  redis:
+    image: redis:7.4-alpine
+    profiles: [cache]
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${JOURNAL_REDIS_PASSWORD:-}
+    command: ["sh", "-c", 'test -n "$$REDIS_PASSWORD" && exec redis-server --requirepass "$$REDIS_PASSWORD" --save "" --appendonly no --maxmemory 64mb --maxmemory-policy allkeys-lru']
+    networks: [database]
+    mem_limit: 128m
     security_opt:
       - no-new-privileges:true
 networks:
