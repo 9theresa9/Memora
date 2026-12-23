@@ -3,6 +3,18 @@
 (() => {
   'use strict';
 
+  // The legacy login redirects to this authenticated home page. Other visible
+  // app windows may not receive blur/visibility events (e.g. side-by-side
+  // windows). Send only a hint; the receiving app must verify its own session.
+  if (document.body?.hasAttribute('data-auth-recheck') && typeof window.BroadcastChannel === 'function') {
+    try {
+      const auth = new window.BroadcastChannel('jianzhang-auth');
+      auth.postMessage('recheck');
+      auth.close();
+    } catch { /* Focus verification remains the fallback. */ }
+  }
+
+
   document.querySelectorAll('form[data-confirm]').forEach((form) => {
     form.addEventListener('submit', (event) => {
       if (!window.confirm(form.dataset.confirm)) event.preventDefault();
