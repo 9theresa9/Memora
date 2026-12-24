@@ -10,6 +10,7 @@ import EntryCollection from './production/EntryCollection.vue';
 import PhotoGallery from './demo/components/PhotoGallery.vue';
 import './production/production.css';
 import './glass.css';
+import './album/editorial.css';
 import MemoryToolsView from './memory/MemoryToolsView.vue';
 import {memoryPreview} from './services/memoryPreview';
 
@@ -211,7 +212,7 @@ onUnmounted(()=>{fence.invalidate();window.removeEventListener('popstate',histor
 </script>
 
 <template>
- <div class="j-app preview-mode glass-surface" @click.capture="linkClick">
+ <div class="j-app preview-mode glass-surface editorial-app" @click.capture="linkClick">
   <a href="#main" class="j-skip" @click.prevent="main?.focus()">跳到主要内容</a>
   <header class="j-header"><div class="j-header-inner"><a href="#/" class="j-brand" aria-label="简章首页"><span aria-hidden="true">简</span>简章</a><nav v-if="state.username" aria-label="主导航" class="j-nav"><a href="#/" :aria-current="activeNav==='home'?'page':undefined">人生章节</a><a href="#/timeline" :aria-current="activeNav==='timeline'?'page':undefined">人生时间轴</a><a href="#/entries" :aria-current="activeNav==='entries'?'page':undefined">经历与感悟</a><a href="#/review" :aria-current="activeNav==='review'?'page':undefined">年度回望</a><a href="#/settings" :aria-current="activeNav==='settings'?'page':undefined">整理与备份</a></nav><a v-if="state.username" href="#/write" class="j-header-write">＋ <span>记一段经历</span></a><span v-else class="j-private-label">私人生活档案</span></div></header>
   <div class="j-preview-ribbon"><strong>示例预览 · 未连接后端 · 刷新后重置</strong><span>仅使用虚构内容，请勿填写真实私密信息</span></div>

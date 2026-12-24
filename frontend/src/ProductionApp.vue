@@ -24,6 +24,7 @@ import AlbumIcon from './album/AlbumIcon.vue';
 import './memory/memory.css';
 import './album/album.css';
 import './album/productionAlbum.css';
+import './album/editorial.css';
 
 const base=import.meta.env.BASE_URL;
 const initialHash=location.hash||`#/${location.pathname.startsWith(base)?location.pathname.slice(base.length):''}${location.search}`;
@@ -575,7 +576,7 @@ onUnmounted(()=>{stopAccountWatch();stopDraftWatch();stopSafetyWatch();recoveryM
 </script>
 
 <template>
- <div class="j-app album-app" :class="{'album-focused':focusedReading&&route.kind==='entry'}" @click.capture="linkClick">
+ <div class="j-app album-app editorial-app" :class="{'album-focused':focusedReading&&route.kind==='entry'}" @click.capture="linkClick">
   <a href="#main" class="j-skip" @click.prevent="main?.focus()">跳到主要内容</a>
   <header class="j-header"><div class="j-header-inner"><a href="#/" class="j-brand" aria-label="简章首页"><AlbumIcon name="book"/>简章<span class="album-brand-caption">我的人生档案</span></a><nav v-if="state.username" aria-label="主导航" class="j-nav"><a href="#/" :aria-current="activeNav==='home'?'page':undefined">人生章节</a><a href="#/timeline" :aria-current="activeNav==='timeline'?'page':undefined">人生时间轴</a><a href="#/entries" :aria-current="activeNav==='entries'?'page':undefined">经历与感悟</a><a href="#/review" :aria-current="activeNav==='review'?'page':undefined">年度回望</a><a href="#/settings" :aria-current="activeNav==='settings'?'page':undefined">整理与备份</a></nav><a v-if="state.username" href="#/write" class="j-header-write"><AlbumIcon name="write"/><span>写一页</span></a><span v-else class="j-private-label">私人生活档案</span></div></header>
   <main id="main" ref="main" tabindex="-1" class="j-main">
