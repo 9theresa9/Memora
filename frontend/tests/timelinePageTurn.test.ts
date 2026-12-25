@@ -7,7 +7,7 @@ import postcss from 'postcss';
 
 const component=readFileSync(new URL('../src/album/TimelineBook.vue',import.meta.url),'utf8');
 const stylesheet = new URL('../src/album/timeline-page-turn.css',import.meta.url);
-const source=component.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'');
+const source=component.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'').replaceAll('import.meta.env.BASE_URL',JSON.stringify('/app/'));
 const javascript=ts.transpile(source,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext});
 function mount(reduced=false){
  const props=vue.reactive({items:[...['September','August','July'].map((id)=>({entry:{id,title:id},reflections:[]}))],active:true,busy:false});

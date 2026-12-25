@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import {computed,onBeforeUnmount,ref,watch} from 'vue';
-import type {EntryDetail} from '../services/api';
+import type {EntryDetail,Stage} from '../services/api';
 import AlbumIcon from './AlbumIcon.vue';
 import './timeline-page-turn.css';
 
-const props=defineProps<{items:EntryDetail[];busy?:boolean;active?:boolean}>();
+const props=defineProps<{items:EntryDetail[];chapter?:Stage;busy?:boolean;active?:boolean}>();
 const emit=defineEmits<{favorite:[EntryDetail]}>();
+const coverImage=import.meta.env.BASE_URL+'album-ocean.jpg';
 const selectedId=ref(props.items[0]?.entry.id||'');
 const index=computed(()=>Math.max(0,props.items.findIndex(item=>item.entry.id===selectedId.value)));
 const selected=computed(()=>props.items[index.value]);
@@ -62,14 +63,16 @@ function favorite(item:EntryDetail){
 </script>
 <template>
  <section v-if="selected" class="timeline-book" aria-label="时间轴书册" :class="{'is-inactive':active===false}">
+   <div class="timeline-opening-hinge" aria-hidden="true"><div class="timeline-opening-cover" :style="{backgroundImage: `linear-gradient(145deg,#274d61dc,#16344cef),url(${coverImage})`}"><span>简章</span><i></i><strong>{{chapter?.title||'时间之书'}}</strong><small>每一页，都是走过的日子</small></div><div class="timeline-opening-inside"></div></div>
   <aside class="timeline-book-index">
-   <div class="timeline-index-head"><span>这一册</span><h2>时间目录</h2><p>选择日期，翻开那一页。</p></div>
+   <div class="timeline-index-head"><span>{{chapter?.title||'这一册'}}</span><h2>时间目录</h2><p>选择日期，翻开那一页。</p></div>
    <ol class="timeline-leaf-list" aria-label="本页时间目录">
     <li v-for="(item,i) in items" :key="item.entry.id"><button type="button" :aria-current="i===index?'true':undefined" :aria-label="`翻到 ${item.entry.dateLabel}，${item.entry.title}`" :disabled="active===false" @click="turn(i)"><span class="timeline-leaf-node" aria-hidden="true"></span><span class="timeline-leaf-caption"><time>{{item.entry.dateLabel}}</time><strong>{{item.entry.title}}</strong></span><span class="timeline-leaf-number" aria-hidden="true">{{String(i+1).padStart(2,'0')}}</span></button></li>
    </ol>
-   <span class="timeline-index-foot">{{items.length}} 页记忆</span>
+   <div class="timeline-index-foot"><span>{{items.length}} 页记忆</span><a v-if="chapter" :href="`#/chapters/${chapter.id}`" class="j-text-link">本章简介与感悟</a></div>
   </aside>
   <div class="timeline-book-leaves">
+
    <div class="timeline-book-backing" aria-hidden="true"></div>
    <div class="timeline-leaf-window" :class="{'is-flipping':motion}" :aria-busy="!!motion" aria-live="polite">
     <div v-for="leaf in sheets" :key="leaf.renderKey"

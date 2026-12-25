@@ -237,13 +237,13 @@ test('primary navigation keeps the current page during real target read, then ch
  let release!:(value:any)=>void;const page={items:[],page:0,hasNext:false};
  const app=makeApp({session:async()=>({username:'alice'}),home:async()=>emptyHome(),entries:async()=>await new Promise(resolve=>release=resolve),stages:async()=>[]});
  await app.mount();app.applyRoute('#/');await flush();assert.equal(app.route.value.kind,'home');assert.ok(app.state.home);
- app.applyRoute('#/timeline');assert.equal(app.route.value.kind,'home');assert.equal(app.primaryIndex.value,1);assert.ok(app.state.home);assert.equal(app.loading.value,false);
+ app.applyRoute('#/timeline');assert.equal(app.route.value.kind,'home');assert.equal(app.primaryIndex.value,0);assert.ok(app.state.home);assert.equal(app.loading.value,false);
  release(page);await flush();await flush();assert.equal(app.route.value.kind,'timeline');assert.deepEqual(app.state.page,page);assert.equal(app.state.home,null);assert.equal(app.pendingPrimary.value,null);assert.equal(app.sectionMotion.value,'forward');app.unmount();
 });
 test('a rapid primary hop cannot restore a stale page after account clearing',async()=>{
  let release!:(value:any)=>void;const app=makeApp({session:async()=>({username:'alice'}),home:async()=>emptyHome(),entries:async()=>await new Promise(resolve=>release=resolve),stages:async()=>[],review:async()=>({year:2026,years:[],entries:[]})});
  await app.mount();app.applyRoute('#/');await flush();
- app.applyRoute('#/timeline');app.applyRoute('#/review');await flush();await flush();assert.equal(app.route.value.kind,'review');assert.equal(app.primaryIndex.value,3);
+ app.applyRoute('#/timeline');app.applyRoute('#/review');await flush();await flush();assert.equal(app.route.value.kind,'review');assert.equal(app.primaryIndex.value,2);
  release({items:[{entry:{id:'stale'}}],page:0,hasNext:false});await flush();assert.equal(app.route.value.kind,'review');assert.equal(app.state.page,null);
  app.applyRoute('#/timeline');stateFns.clearPrivateState(app.state,false);release({items:[{entry:{id:'private'}}],page:0,hasNext:false});await flush();await flush();assert.equal(app.state.page,null);assert.equal(app.pendingPrimary.value,null);app.unmount();
 });

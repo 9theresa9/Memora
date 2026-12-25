@@ -6,7 +6,7 @@ import {renderToString} from '@vue/server-renderer';
 import {compile} from '@vue/compiler-dom';
 import ts from 'typescript';
 import {localPhotoUrl} from '../src/services/localPhotos.ts';
-import {stageYears,reflectionTargetHash,categories,precisions,changeDatePrecision,choosePhotoFiles,createEntryDraft} from '../src/production/state.ts';
+import {stageYears,reflectionTargetHash,routeHash,categories,precisions,changeDatePrecision,choosePhotoFiles,createEntryDraft} from '../src/production/state.ts';
 
 function component(name:string,props:Record<string,unknown>){
  const path=new URL(`../src/album/${name}.vue`,import.meta.url);
@@ -15,9 +15,9 @@ function component(name:string,props:Record<string,unknown>){
  const script=source.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'').replaceAll('import.meta.env.BASE_URL',JSON.stringify('/app/'));
  const names=ts.createSourceFile('component.ts',script,ts.ScriptTarget.ES2022,true).statements.flatMap(s=>ts.isFunctionDeclaration(s)&&s.name?[s.name.text]:ts.isVariableStatement(s)?s.declarationList.declarations.flatMap(d=>ts.isIdentifier(d.name)?[d.name.text]:[]):[]);
  const events:unknown[][]=[];
- const bindings=new Function('deps',`const {computed,ref,localPhotoUrl,stageYears,reflectionTargetHash,categories,precisions,changeDatePrecision,choosePhotoFiles,defineProps,defineEmits,withDefaults}=deps;${ts.transpile(script,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext})};return {${names.join(',')}};`)({...vue,localPhotoUrl,stageYears,reflectionTargetHash,categories,precisions,changeDatePrecision,choosePhotoFiles,withDefaults:(value:any,defaults:any)=>({...defaults,...value}),defineProps:()=>props,defineEmits:()=>(...args:unknown[])=>events.push(args)});
+ const bindings=new Function('deps',`const {computed,ref,localPhotoUrl,stageYears,reflectionTargetHash,routeHash,categories,precisions,changeDatePrecision,choosePhotoFiles,defineProps,defineEmits,withDefaults}=deps;${ts.transpile(script,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext})};return {${names.join(',')}};`)({...vue,localPhotoUrl,stageYears,reflectionTargetHash,routeHash,categories,precisions,changeDatePrecision,choosePhotoFiles,withDefaults:(value:any,defaults:any)=>({...defaults,...value}),defineProps:()=>props,defineEmits:()=>(...args:unknown[])=>events.push(args)});
  const render=new Function('Vue',ts.transpile(compile(source.match(/<template>([\s\S]*)<\/template>/)![1],{mode:'function',prefixIdentifiers:true,expressionPlugins:['typescript']}).code,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}))(vue);
- const view=vue.defineComponent({props:Object.keys(props),setup:()=>({...bindings,stageYears,reflectionTargetHash,categories,precisions}),render});
+ const view=vue.defineComponent({props:Object.keys(props),setup:()=>({...bindings,stageYears,reflectionTargetHash,routeHash,categories,precisions}),render});
  return {bindings,events,async html(){const app=vue.createSSRApp(view,props);app.component('AlbumIcon',{render:()=>vue.h('svg',{'aria-hidden':true})});return await renderToString(app);}};
 }
 const entry=(id='private-id')=>({id,title:'保留标题（示例）',body:'示例记录：这是用户原文 <script>',feelings:'原有感受',dateLabel:'时间不详',categoryLabel:'日常',stageId:null,stageTitle:null,highlight:false,deleted:false});

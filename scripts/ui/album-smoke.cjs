@@ -67,17 +67,17 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  await page.getByRole('button',{name:'翻开档案',exact:true}).click();await ready();
  await page.emulateMedia({reducedMotion:'reduce'});
  await go('#/');await page.locator('.album-home').waitFor();await capture('home-desktop');await noOverflow();
- assert.equal(await page.locator('.j-nav a').count(),2);assert.equal(await page.locator('.archive-more-menu').isVisible(),false);
+ assert.equal(await page.locator('.j-nav a').count(),3);assert.equal(await page.locator('.archive-more-menu').isVisible(),false);
  await page.locator('.archive-more > summary').click();
  await page.locator('.archive-more-menu').waitFor();
- await page.locator('.archive-more-menu').getByRole('link',{name:'年度回望'}).click();
+ await page.locator('.archive-more > summary').click();await page.locator('.j-nav').getByRole('link',{name:'年度回望'}).click();
  await page.locator('.annual-review').waitFor();assert.equal(await page.locator('.archive-more-menu').isVisible(),false);
  await go('#/');await page.locator('.album-home').waitFor();assert.equal(await page.locator('.album-summary-spread img').count(),0);
  // Follow the real home → chapter → entry path rather than only direct hashes.
  assert.equal(await page.locator('.album-cover').evaluate(el=>getComputedStyle(el).animationName),'none');
  await page.getByRole('link',{name:'翻开这一章',exact:true}).click();
- await page.locator('.album-chapter-cover').waitFor();
- await page.getByRole('link',{name:titles[0],exact:true}).first().click();
+ await page.locator('.timeline-book').waitFor();assert.match(page.url(),/stageId=qa-stage/);
+ await page.getByRole('link',{name:/读完整这一页/}).click();
  await page.locator('.album-entry-page').waitFor();
  const photo=page.locator('.j-photo-grid img').first();
  await photo.waitFor();await page.waitForFunction(()=>document.querySelector('.j-photo-grid img')?.naturalWidth>0);

@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import {computed,ref} from 'vue';
 import type {Home,Stage} from '../services/api';
-import {stageYears,reflectionTargetHash} from '../production/state';
+import {stageYears,reflectionTargetHash,routeHash} from '../production/state';
 import AlbumIcon from './AlbumIcon.vue';
-defineProps<{home:Home;cover:Stage|null|undefined}>();
+const props=defineProps<{home:Home;cover:Stage|null|undefined}>();
+const selectedId=ref('');
+const cover=computed(()=>props.home.stages.find(stage=>stage.id===selectedId.value)||props.cover);
+const chapterHash=(id:string)=>routeHash('timeline',{stageId:id});
 const base=import.meta.env.BASE_URL;
 </script>
 <template>
@@ -10,13 +14,13 @@ const base=import.meta.env.BASE_URL;
   <h1 class="archive-sr-title">我的人生书册</h1>
   <div class="archive-home-book">
    <section class="album-chapter-section archive-contents-page"><div class="archive-contents-heading"><span>目录</span><a href="#/chapters/new" class="j-text-link" aria-label="开启新章节">＋ 新章</a></div>
-    <ol v-if="home.stages.length" class="album-chapter-index"><li v-for="(item,index) in home.stages" :key="item.id"><a :href="`#/chapters/${item.id}`" :aria-current="cover?.id===item.id?'true':undefined"><span class="album-chapter-spine">{{String(index+1).padStart(2,'0')}}</span><div class="album-chapter-info"><span>{{stageYears(item)}}</span><h3>{{item.title}}</h3><p>{{item.summary||'还没有写下这一章的简介。'}}</p><p class="album-chapter-counts">{{item.experienceCount}} 段经历 / {{item.reflectionCount}} 则感悟</p></div><span class="archive-chapter-arrow" aria-hidden="true">›</span></a></li></ol>
+    <ol v-if="home.stages.length" class="album-chapter-index"><li v-for="(item,index) in home.stages" :key="item.id"><a :href="chapterHash(item.id)" @click.prevent="selectedId=item.id" :aria-current="cover?.id===item.id?'true':undefined"><span class="album-chapter-spine">{{String(index+1).padStart(2,'0')}}</span><div class="album-chapter-info"><span>{{stageYears(item)}}</span><h3>{{item.title}}</h3><p>{{item.summary||'还没有写下这一章的简介。'}}</p><p class="album-chapter-counts">{{item.experienceCount}} 段经历 / {{item.reflectionCount}} 则感悟</p></div><span class="archive-chapter-arrow" aria-hidden="true">›</span></a></li></ol>
     <div v-else class="archive-contents-empty"><p>还没有章节。可以先写经历，等想好名字时再归入章节。</p><a href="#/chapters/new" class="j-text-link">开启第一章</a></div>
     <div class="archive-contents-footer"><span>慢慢写，不必急。</span></div>
    </section>
    <section class="album-cover archive-contents-cover" :aria-label="cover?'人生章节封面':'开始你的人生档案'">
     <img :src="base+'album-ocean.jpg'" alt="AI 生成的蓝色海面与远帆，装饰封面" fetchpriority="high" width="1672" height="941">
-    <div class="album-cover-content"><span class="album-cover-date">{{cover?stageYears(cover):'给日子留一页'}} <span v-if="cover?.ongoing">正在经历</span></span><h2>{{cover?.title||'你的人生，未完待续。'}}</h2><p>{{cover?.summary||'把值得记得的日子，慢慢收成一本书。'}}</p><a :href="cover?`#/chapters/${cover.id}`:'#/chapters/new'" class="album-cover-open"><AlbumIcon name="book"/>{{cover?'翻开这一章':'开启第一章'}}</a></div>
+    <div class="album-cover-content"><span class="album-cover-date">{{cover?stageYears(cover):'给日子留一页'}} <span v-if="cover?.ongoing">正在经历</span></span><h2>{{cover?.title||'你的人生，未完待续。'}}</h2><p>{{cover?.summary||'把值得记得的日子，慢慢收成一本书。'}}</p><a :href="cover?chapterHash(cover.id):'#/chapters/new'" class="album-cover-open"><AlbumIcon name="book"/>{{cover?'翻开这一章':'开启第一章'}}</a></div>
     <span class="album-image-note">AI 生成装饰封面</span>
    </section>
   </div>

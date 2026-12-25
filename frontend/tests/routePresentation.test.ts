@@ -25,7 +25,18 @@ test('distinct arrival motion belongs to the actual book, date rail, photo cards
  assert.match(css,/\.archive-book-enter-active \.archive-contents-page[^}]*archive-left-leaf-open/);
  assert.match(css,/\.archive-book-enter-active \.archive-contents-cover[^}]*archive-right-leaf-open/);
  assert.match(css,/\.archive-time-enter-active \.timeline-leaf-list>li[^}]*archive-time-tick/);
- assert.match(css,/\.archive-time-enter-active \.timeline-book-leaves[^}]*archive-time-paper-open/);
+ assert.match(css,/\.archive-time-enter-active \.timeline-opening-hinge[^}]*chapter-board-open/);
+ assert.match(css,/chapter-board-open[\s\S]*rotateY\(-180deg\)/);
  assert.match(css,/\.archive-gallery-enter-active \.album-grid>li[^}]*archive-photo-fan/);
  assert.match(css,/\.archive-review-enter-active \.annual-year-digits>span[^}]*archive-annual-digit/);
+});
+
+test('chapters open their own scoped timeline while the top tab remains book',()=>{
+ const home=read('../src/album/AlbumHome.vue'),app=read('../src/ProductionApp.vue'),book=read('../src/album/TimelineBook.vue');
+ assert.match(home,/routeHash\('timeline',\{stageId:id\}\)/);
+ assert.match(home,/cover\?chapterHash\(cover.id\)/);
+ assert.match(app,/:chapter="timelineChapter"/);
+ assert.match(app,/stageId:timelineChapter.value\?\.id\|\|filter.stageId/);
+ assert.match(book,/class="timeline-opening-hinge" aria-hidden="true"/);
+ assert.match(book,/本章简介与感悟/);
 });

@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {primaryTabs,primarySectionIndex,primarySectionMotion} from '../src/album/primaryNavigation.ts';
 
-test('the four approved destinations are kept in a single order across desktop and mobile',()=>{
- assert.deepEqual(primaryTabs.map(item=>[item.label,item.href]),[['书册','#/'],['时间轴','#/timeline'],['经历与相册','#/entries'],['年度回望','#/review']]);
- for(const [kind,index] of Object.entries({home:0,chapter:0,chapterEditor:0,timeline:1,entries:2,entry:2,entryEditor:2,review:3,settings:-1,trash:-1,topics:-1,fragments:-1,compare:-1}))assert.equal(primarySectionIndex(kind),index,kind);
+test('the three approved destinations are kept in a single order across desktop and mobile',()=>{
+ assert.deepEqual(primaryTabs.map(item=>[item.label,item.href]),[['书册','#/'],['经历与相册','#/entries'],['年度回望','#/review']]);
+ for(const [kind,index] of Object.entries({home:0,chapter:0,chapterEditor:0,timeline:0,entries:1,entry:1,entryEditor:1,review:2,settings:-1,trash:-1,topics:-1,fragments:-1,compare:-1}))assert.equal(primarySectionIndex(kind),index,kind);
 });
 test('every pair of primary destinations has the correct reversible direction',()=>{
- const routes=['home','timeline','entries','review'];
+ const routes=['home','entries','review'];
+ assert.equal(primarySectionMotion('home','timeline'),'forward');
+ assert.equal(primarySectionMotion('timeline','home'),'backward');
  for(let i=0;i<routes.length;i++)for(let j=0;j<routes.length;j++)
    assert.equal(primarySectionMotion(routes[i],routes[j]),i<j?'forward':i>j?'backward':'');
  assert.equal(primarySectionMotion('settings','home'),'');
@@ -26,7 +28,7 @@ test('desktop and mobile consume the same destinations and secondary menu exclud
  assert.match(menu,/href="#\/write">写一页/);
  assert.match(css,/\.archive-edition[^\n]*\.j-header-inner\s*\{[^}]*grid-template-columns:minmax\(44px,1fr\) auto minmax\(44px,1fr\)/);
  assert.match(css,/\.archive-nav-group\s*\{[^}]*align-items:center/);
- assert.match(css,/grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+ assert.match(css,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
  assert.match(css,/prefers-reduced-motion:reduce/);
 });
 

@@ -284,9 +284,9 @@ async function main() {
     assert.equal(evidence.timerReceiverProbe.foreignReceiverRejected, true,
       'Chromium must exercise the native timer receiver boundary reproduced by the checkpoint regression');
     await login(page, true);
-    step('approved four-destination centered navigation');
-    const primaryLabels=['书册','时间轴','经历与相册','年度回望'];
-    const primaryThemes=['book','time','gallery','review'];
+    step('approved three-destination centered navigation');
+    const primaryLabels=['书册','经历与相册','年度回望'];
+    const primaryThemes=['book','gallery','review'];
     for (const width of [1440,390,320]) {
       await page.setViewportSize({width,height:width===1440?1080:844});
       await go('#/');
@@ -296,7 +296,7 @@ async function main() {
       if(width===1440)assert.ok(await page.locator('.archive-nav-group').evaluate(el=>{
         const group=el.getBoundingClientRect(),header=el.closest('.j-header-inner').getBoundingClientRect();
         return Math.abs(group.x+group.width/2-header.x-header.width/2)<=2;
-      }),'The four primary destinations are centered');
+      }),'The three primary destinations are centered');
       assert.equal((await page.locator('.archive-more summary').textContent()).trim(),'','More is icon-only');
       assert.ok(await page.locator('.archive-more').evaluate(el=>{
         const button=el.getBoundingClientRect(),header=el.closest('.j-header-inner').getBoundingClientRect();
@@ -323,15 +323,14 @@ async function main() {
     const desktopPrimary=page.getByRole('navigation',{name:'主导航',exact:true});
     await desktopPrimary.getByRole('link',{name:'经历与相册',exact:true}).click();
     await desktopPrimary.getByRole('link',{name:'年度回望',exact:true}).click();
-    await desktopPrimary.getByRole('link',{name:'时间轴',exact:true}).click();await ready();
-    assert.equal(await desktopPrimary.getAttribute('data-active-tab'),'1');
-    assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').getAttribute('data-section-motion'),'backward');
+    await go('#/timeline');await ready();
+    assert.equal(await desktopPrimary.getAttribute('data-active-tab'),'0');
     await page.goBack();await ready();
-    assert.equal(await desktopPrimary.getAttribute('data-active-tab'),'3');
+    assert.equal(await desktopPrimary.getAttribute('data-active-tab'),'2');
     assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').getAttribute('data-section-motion'),'forward');
     await desktopPrimary.getByRole('link',{name:'书册',exact:true}).click();await ready();
     await page.emulateMedia({reducedMotion:'reduce'});
-    evidence.checks.push('centered icon-only desktop chrome; all four desktop/mobile destinations, direction, narrow viewport and reduced motion');
+    evidence.checks.push('centered icon-only desktop chrome; all three desktop/mobile destinations, direction, narrow viewport and reduced motion');
     step('guarded stage fixture');
     const stage = await post('/api/stages', {title: 'Synthetic browser photo chapter',
       summary: 'Disposable CI acceptance only.', startYear: 2026, endYear: null, ongoing: true,

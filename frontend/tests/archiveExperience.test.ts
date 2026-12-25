@@ -20,7 +20,7 @@ test('the public entrance is a cover, with an explicit login reveal and no legac
  assert.doesNotMatch(s,/使用原来的登录界面|打开原界面/);
  assert.match(s,/v-model="password"[^>]*autocomplete="current-password"/);
 });
-test('private navigation shares four destinations while secondary tools remain reachable',()=>{
+test('private navigation shares three destinations while secondary tools remain reachable',()=>{
  const s=app();
  assert.match(s,/aria-label="主导航" class="j-nav" :data-active-tab="primaryIndex"/);
  assert.match(s,/v-for="\(tab,index\) in primaryTabs"/);
