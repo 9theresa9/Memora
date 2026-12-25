@@ -1855,9 +1855,9 @@
 .archive-title-line {display:block;line-height:1.15;}
 .archive-book-stage {
  --book-height:clamp(440px,67vh,680px);
- position:absolute;z-index:3;left:75%;top:50%;
+ position:absolute;z-index:3;left:72%;top:50%;
  width:min(100%,1040px,calc(var(--book-height) * 1.54));height:var(--book-height);
- transform:translate(-75%,-50%) perspective(1800px) rotateY(-9deg) rotateZ(-7deg);
+ transform:translate(-75%,-50%) perspective(1800px) rotateY(-9deg) rotateZ(-7deg) scale(.91);
  transform-style:preserve-3d;transform-origin:center center;perspective:1600px;
  transition:left 830ms cubic-bezier(.20,.72,.18,1),transform 830ms cubic-bezier(.20,.72,.18,1);
 }
