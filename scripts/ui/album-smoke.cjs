@@ -15,9 +15,11 @@ const details=titles.map((title,i)=>({entry:{id:'qa-entry-'+i,stageId:'qa-stage'
 const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.jpg')?'image/jpeg':file.endsWith('.png')?'image/png':'text/html';
 (async()=>{await mkdir(out,{recursive:true});const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage',...(process.env.CHROMIUM_EXTRA_ARGS||'').split(' ').filter(Boolean)]});const errors=[],requests=[];try{
  const context=await browser.newContext({viewport:{width:1440,height:1080},reducedMotion:'reduce'});const page=await context.newPage();page.setDefaultTimeout(30000);page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!m.text().startsWith('Failed to load resource:'))errors.push(m.text());});
- let sessionValid=true,failEntries=false;const drafts=new Map();
+ let sessionValid=true,failEntries=false,sessionDelay=0;const drafts=new Map();
  await context.route('**/*',async route=>{const url=new URL(route.request().url());assert.equal(url.origin,base,'No external request may escape synthetic QA');requests.push(url.pathname);const json=(value,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(value)});
-  if(url.pathname==='/api/session')return sessionValid?json({username:'synthetic-qa'}):json({message:'Session expired'},401);
+  if(url.pathname==='/login'&&route.request().method()==='POST'){const form=new URLSearchParams(route.request().postData()||'');if(form.get('username')!=='demo'||form.get('password')!=='demo')return json({message:'示例密码不正确'},401);sessionValid=true;return json({username:'synthetic-qa'});}
+  if(url.pathname==='/logout'&&route.request().method()==='POST'){sessionValid=false;return route.fulfill({status:204});}
+  if(url.pathname==='/api/session'){if(sessionDelay)await new Promise(resolve=>setTimeout(resolve,sessionDelay));return sessionValid?json({username:'synthetic-qa'}):json({message:'Session expired'},401);}
   if(url.pathname==='/api/csrf')return json({token:'synthetic-only',headerName:'X-CSRF-TOKEN'});
   if(url.pathname==='/api/home')return json({stages,recentEntries:details.slice(0,3).map(x=>x.entry),latestReflection:{body:details[0].reflections[1].body,createdAt:'2026-10-08',targetTitle:titles[0],targetPath:'/entries/qa-entry-0'}});
   if(url.pathname==='/api/stages')return json(stages);
@@ -39,20 +41,38 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  const go=async hash=>{await page.goto(base+'/app/'+hash);await ready();};
  const screenshots=process.env.ALBUM_QA_SCREENSHOTS!=='0';const capture=async name=>{if(screenshots)await page.screenshot({path:path.join(out,name+'.jpg'),fullPage:true,type:'jpeg',quality:88,timeout:60000});};
  const noOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'No horizontal page overflow');
- // First impression: unauthenticated real Vue route, no private fixture data visible.
+ // The public cover is separate from the login form, including on narrow screens.
  sessionValid=false;
  await page.emulateMedia({reducedMotion:'no-preference'});
  for (const [name,width,height] of [['desktop',1440,900],['mobile',390,844],['narrow',320,700]]) {
-   await page.setViewportSize({width,height});await page.goto(base+'/app/#/');
-   await page.locator('.j-login').waitFor();assert.equal(await page.locator('.j-private-region').count(),0);
-   assert.equal(await page.locator('.j-login-form').evaluate(el=>getComputedStyle(el).animationName),'editorial-book-open');
-   await page.waitForTimeout(480);await page.locator('#username').focus();assert.equal(await page.locator('#username').evaluate(el=>el===document.activeElement),true);
+   await page.setViewportSize({width,height});await page.goto(base+'/app/#/');sessionDelay=name==='desktop'?500:0;await page.reload();
+   if(sessionDelay){await page.locator('.archive-arrival-loader').waitFor({state:'visible'});await page.locator('.archive-arrival-loader').waitFor({state:'hidden'});sessionDelay=0;}
+   await page.locator('.archive-entrance').waitFor();await page.getByRole('button',{name:/登录/}).waitFor();
+   await page.waitForFunction(()=>!document.querySelector('#archive-login-trigger')?.disabled);await page.waitForTimeout(680);
+   assert.equal(await page.locator('#password').count(),0);assert.equal(await page.locator('.j-private-region').count(),0);
+   assert.equal(await page.locator('.archive-horizon').evaluate(el=>getComputedStyle(el).animationName),'archive-hero-drift');
    await noOverflow();
+   if(screenshots)await page.screenshot({path:path.join(out,'cover-'+name+'-viewport.jpg'),type:'jpeg',quality:90,timeout:120000});
+   await page.getByRole('button',{name:/登录/}).click();await page.locator('.archive-login-spread').waitFor();
+   assert.equal(await page.locator('#password').count(),1);
+   assert.equal(await page.locator('.archive-login-form').evaluate(el=>getComputedStyle(el).animationName),'archive-login-open');
+   await page.waitForTimeout(620);await noOverflow();
    assert.equal(await page.locator('#password').getAttribute('autocomplete'),'current-password');
    if(screenshots)await page.screenshot({path:path.join(out,'login-'+name+'-viewport.jpg'),type:'jpeg',quality:90,timeout:120000});
+   await page.getByRole('button',{name:/返回封面/}).click();assert.equal(await page.locator('#password').count(),0);
  }
- sessionValid=true;await page.emulateMedia({reducedMotion:'reduce'});await page.setViewportSize({width:1440,height:1080});await page.reload();
- await go('#/');await page.locator('.album-home').waitFor();await capture('home-desktop');await noOverflow();assert.equal(await page.locator('.album-summary-spread img').count(),0);
+ await page.setViewportSize({width:1440,height:1080});
+ await page.getByRole('button',{name:/登录/}).click();
+ await page.locator('#username').fill('demo');await page.locator('#password').fill('demo');
+ await page.getByRole('button',{name:'登录并翻开档案',exact:true}).click();await ready();
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await go('#/');await page.locator('.album-home').waitFor();await capture('home-desktop');await noOverflow();
+ assert.equal(await page.locator('.j-nav a').count(),2);assert.equal(await page.locator('.archive-more-menu').isVisible(),false);
+ await page.locator('.archive-more > summary').click();
+ await page.locator('.archive-more-menu').waitFor();
+ await page.locator('.archive-more-menu').getByRole('link',{name:'年度回望'}).click();
+ await page.locator('.album-year-plate').waitFor();assert.equal(await page.locator('.archive-more-menu').isVisible(),false);
+ await go('#/');await page.locator('.album-home').waitFor();assert.equal(await page.locator('.album-summary-spread img').count(),0);
  // Follow the real home → chapter → entry path rather than only direct hashes.
  assert.equal(await page.locator('.album-cover').evaluate(el=>getComputedStyle(el).animationName),'none');
  await page.getByRole('link',{name:'翻开这一章',exact:true}).click();
@@ -75,7 +95,19 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  await go('#/entries');await page.locator('.album-grid').waitFor();assert.equal(await page.locator('.album-grid>li').count(),6);await capture('library-desktop');await noOverflow();
  await page.getByRole('button',{name:'列表',exact:true}).click();await page.locator('.j-entry-list').waitFor();assert.equal(await page.getByRole('button',{name:'列表',exact:true}).getAttribute('aria-pressed'),'true');
  await page.getByRole('link',{name:'下一页',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.j-results-caption')?.textContent.includes('第 2 页'));assert.equal(await page.getByRole('button',{name:'列表',exact:true}).getAttribute('aria-pressed'),'true');assert.equal(await page.locator('.j-entry-item').count(),1);
- await go('#/timeline');await page.locator('.j-timeline').waitFor();await capture('timeline-desktop');await noOverflow();
+ await go('#/timeline');await page.locator('.timeline-book').waitFor();await capture('timeline-desktop');await noOverflow();
+ assert.equal(await page.locator('.timeline-readable-leaf h2').innerText(),titles[0]);
+ assert.equal(await page.getByRole('button',{name:/上一页/,exact:false}).first().isEnabled(),false);
+ await page.locator('.timeline-book-controls').getByRole('button',{name:/下一页/}).click();
+ await page.waitForFunction(()=>document.querySelector('.timeline-readable-leaf h2')?.textContent==='普通日子里的一点光');
+ await page.locator('.timeline-leaf-list button').nth(4).click();
+ await page.waitForFunction(()=>document.querySelector('.timeline-readable-leaf h2')?.textContent==='和朋友慢慢吃的一顿饭');
+ assert.equal(await page.locator('.timeline-leaf-list button[aria-current="true"]').count(),1);
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await page.locator('.timeline-book-controls').getByRole('button',{name:/上一页/}).click();
+ await page.waitForFunction(()=>document.querySelector('.timeline-readable-leaf h2')?.textContent==='重新开始学一件小事');
+ await page.emulateMedia({reducedMotion:'reduce'});
+
  await go('#/entries/qa-entry-0');await page.locator('.album-entry-page').waitFor();await page.locator('.j-photo-grid img').first().scrollIntoViewIfNeeded();await page.waitForFunction(()=>document.querySelector('.j-photo-grid img')?.naturalWidth>0);await page.evaluate(()=>window.scrollTo(0,0));await capture('reading-desktop');await noOverflow();
  const focus=page.getByRole('button',{name:'专注阅读',exact:true});await focus.focus();await page.keyboard.press('Enter');assert.equal(await page.locator('.j-header').isVisible(),false);await page.getByRole('button',{name:'退出专注',exact:true}).click();assert.equal(await page.locator('.j-header').isVisible(),true);
  await page.getByRole('button',{name:'专注阅读',exact:true}).click();await page.locator('.j-back-link[href="#/entries"]').click();await page.locator('.j-entry-list').waitFor();assert.equal(await page.locator('.j-header').isVisible(),true);assert.equal(await page.getByRole('button',{name:'列表',exact:true}).getAttribute('aria-pressed'),'true');await page.getByRole('button',{name:'相册',exact:true}).click();await page.locator('.album-grid').waitFor();
@@ -83,7 +115,7 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  await go('#/write');await page.locator('#entry-body').fill('合成未保存正文，必须保留。');await page.locator('#entry-photos').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from('synthetic file identity check')});await capture('editor-desktop');await noOverflow();
  await page.evaluate(()=>{window.__qaPicker=document.querySelector('#entry-photos');window.__qaFile=window.__qaPicker.files[0];window.dispatchEvent(new Event('blur'));});assert.equal(await page.locator('.j-private-region').isVisible(),false);assert.equal(await page.locator('.j-private-region').getAttribute('inert'),'');
  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await ready();assert.ok(await page.evaluate(()=>window.__qaPicker===document.querySelector('#entry-photos')&&window.__qaFile===document.querySelector('#entry-photos').files[0]));assert.equal(await page.locator('#entry-body').inputValue(),'合成未保存正文，必须保留。');
- page.once('dialog',dialog=>dialog.dismiss());await page.getByRole('link',{name:'人生章节',exact:true}).click();assert.match(page.url(),/#\/write$/);assert.equal(await page.locator('#entry-body').inputValue(),'合成未保存正文，必须保留。');
+ page.once('dialog',dialog=>dialog.dismiss());await page.getByRole('link',{name:'书册',exact:true}).click();assert.match(page.url(),/#\/write$/);assert.equal(await page.locator('#entry-body').inputValue(),'合成未保存正文，必须保留。');
  // Fresh documents keep subsequent fixture checks independent of the dirty-editor guard.
  page.once('dialog',dialog=>dialog.accept());await go('#/settings');await page.locator('#sessions-title').waitFor();await capture('settings-desktop');await noOverflow();
  await go('#/review');await page.locator('.album-year-plate').waitFor();await capture('review-desktop');
@@ -95,9 +127,9 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
      await go(hash);await page.getByRole('heading',{name:label,exact:true}).waitFor();await noOverflow();
    }
  }
- for(const width of [390,320]){await page.setViewportSize({width,height:844});for(const [name,hash,selector] of [['home','#/','.album-home'],['library','#/entries','.album-grid'],['reading','#/entries/qa-entry-0','.album-entry-page'],['comparison','#/compare?entry=qa-entry-0&reflection=qa-reflection-exact','.comparison-spread'],['editor','#/write','.album-editor-layout'],['settings','#/settings','#sessions-title']]){await go(hash);await page.locator(selector).waitFor();await noOverflow();if(width===390)await capture(name+'-mobile');}}
+ for(const width of [390,320]){await page.setViewportSize({width,height:844});for(const [name,hash,selector] of [['home','#/','.album-home'],['timeline','#/timeline','.timeline-book'],['library','#/entries','.album-grid'],['reading','#/entries/qa-entry-0','.album-entry-page'],['comparison','#/compare?entry=qa-entry-0&reflection=qa-reflection-exact','.comparison-spread'],['editor','#/write','.album-editor-layout'],['settings','#/settings','#sessions-title']]){await go(hash);await page.locator(selector).waitFor();await noOverflow();if(width===390)await capture(name+'-mobile');}}
  await page.setViewportSize({width:390,height:844});await go('#/entries?q=no-results');await page.getByRole('heading',{name:'还没有找到这一段。'}).waitFor();
  failEntries=true;await go('#/entries');await page.locator('.j-error').waitFor();failEntries=false;await page.getByRole('button',{name:'重新读取这一页'}).click();await page.locator('.album-grid').waitFor();
- sessionValid=false;await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));window.dispatchEvent(new Event('focus'));});await page.locator('.j-login').waitFor();assert.equal(await page.locator('#username').count(),1);assert.equal(await page.locator('#password').count(),1);assert.equal(await page.locator('.j-login-form').evaluate(el=>getComputedStyle(el).animationName),'none');await noOverflow();assert.equal(await page.locator('.j-private-region').count(),0);await capture('login-mobile');
- assert.deepEqual(errors,[]);await writeFile(path.join(out,'results.json'),JSON.stringify({status:'passed',data:'synthetic in-process HTTP fixtures only',viewports:[1440,390,320],screenshots:screenshots?20:0,checks:['unauthenticated book login at desktop and two mobile widths','fragment, topic and trash layouts at three widths','bounded album/list and paging','unknown dates','home without fabricated photos','home→chapter→entry and authorized synthetic photo','back navigation and scroll reset','normal motion and reduced motion','focus keyboard entry/exit and navigation reset','exact comparison reflection','real editor file input identity across blur/focus','dirty navigation rejection','hidden/inert privacy region','chapter bounded list link','empty and failed reads/retry','auth expiry purge','no horizontal overflow','reduced motion','zero browser page errors'],requests:requests.length},null,2));console.log('PASS: production UI synthetic Chromium checks; output '+out);
+ sessionValid=false;await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));window.dispatchEvent(new Event('focus'));});await page.locator('.archive-entrance').waitFor();assert.equal(await page.locator('#password').count(),0);await page.getByRole('button',{name:/登录/}).click();assert.equal(await page.locator('#username').count(),1);assert.equal(await page.locator('#password').count(),1);assert.equal(await page.locator('.archive-login-form').evaluate(el=>getComputedStyle(el).animationName),'none');await noOverflow();assert.equal(await page.locator('.j-private-region').count(),0);await capture('login-mobile');
+ assert.deepEqual(errors,[]);await writeFile(path.join(out,'results.json'),JSON.stringify({status:'passed',data:'synthetic in-process HTTP fixtures only',viewports:[1440,390,320],screenshots:screenshots?24:0,checks:['animated public cover, actual state-based loading, explicit login reveal and successful demo authentication at three widths','timeline book turns and date selection','secondary menu navigation and closing','fragment, topic and trash layouts at three widths','bounded album/list and paging','unknown dates','home without fabricated photos','home→chapter→entry and authorized synthetic photo','back navigation and scroll reset','normal motion and reduced motion','focus keyboard entry/exit and navigation reset','exact comparison reflection','real editor file input identity across blur/focus','dirty navigation rejection','hidden/inert privacy region','chapter bounded list link','empty and failed reads/retry','auth expiry purge','no horizontal overflow','reduced motion','zero browser page errors'],requests:requests.length},null,2));console.log('PASS: production UI synthetic Chromium checks; output '+out);
  }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

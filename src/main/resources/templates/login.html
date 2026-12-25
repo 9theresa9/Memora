@@ -1,65 +1,12 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments :: head('登录你的档案')}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>简章 · 人生书册</title>
+  <meta http-equiv="refresh" content="0;url=/app/">
 </head>
-<body class="login-page">
-<a href="#main" class="skip-link">跳到登录表单</a>
-<div class="login-shell">
-<section class="login-story">
-<a class="brand login-brand" th:href="@{/login}" aria-label="简章">
-<span class="brand-mark" aria-hidden="true">简</span>
-<span class="brand-name">简章<small>我的人生档案</small>
-</span>
-</a>
-<div class="login-story-content">
-<span class="eyebrow">THE STORY IS STILL UNFOLDING.</span>
-<h1>有些故事，<br>写给自己<br>就很好。</h1>
-<p>留存经历，允许感悟生长。<br>在不同的人生阶段，重新读懂自己。</p>
-<div class="login-art" aria-hidden="true">
-<span>
-</span>
-<span>
-</span>
-<span>
-</span>
-</div>
-</div>
-<span class="login-story-bottom">一页一页，成为自己。</span>
-</section>
-<main id="main" class="login-main">
-<div class="login-form-wrap">
-<span class="login-lock">
-<svg th:replace="~{fragments :: icon('lock')}">
-</svg>
-</span>
-<span class="eyebrow">WELCOME BACK TO YOURSELF</span>
-<h2>翻开你的档案</h2>
-<p class="login-intro">这是只属于你的书写空间。</p>
-<p th:if="${param.error != null}" class="notice notice-error" role="alert">暂时无法登录。请检查用户名和密码；若尝试过于频繁，请稍后再试。</p>
-<p th:if="${param.logout != null}" class="notice" role="status">你已安全退出，写下的记录会留在这里。</p>
-<div th:replace="~{fragments :: notices}">
-</div>
-<form method="post" th:action="@{/login}" class="login-form">
-<div class="field">
-<label for="username">用户名</label>
-<input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
-</div>
-<div class="field">
-<label for="password">密码</label>
-<input id="password" name="password" type="password" autocomplete="current-password" required>
-</div>
-<button class="button button-primary" type="submit">进入我的档案<svg th:replace="~{fragments :: icon('arrow')}">
-</svg>
-</button>
-</form>
-<div class="login-guidance">
-<span class="small-line">
-</span>
-<p>首次使用？请先由部署者按照项目说明，<br>在服务器终端创建你的个人账户。</p>
-</div>
-</div>
-<span class="login-bottom">简章 · 写给自己的长篇</span>
-</main>
-</div>
+<body>
+  <main><p>正在翻开简章。</p><a href="/app/" th:href="@{/app/}">打开人生书册</a></main>
 </body>
 </html>

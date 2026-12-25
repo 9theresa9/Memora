@@ -3,6 +3,7 @@ package com.jianzhang.journal;
 import static com.jianzhang.journal.archive.domain.ArchiveModels.*;
 import static com.jianzhang.journal.Forms.*;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import java.time.LocalDate;
@@ -15,13 +16,22 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+import org.springframework.web.servlet.view.RedirectView;
 
 @Controller
 public class JournalController {
     private final ArchiveService service;private final ExportService exports;
     public JournalController(ArchiveService service,ExportService exports){this.service=service;this.exports=exports;}
     @ModelAttribute void common(Model model,Principal p){model.addAttribute("categories",CATEGORIES);model.addAttribute("precisions",PRECISIONS);model.addAttribute("username",p==null?"":p.getName());model.addAttribute("stages",p==null?List.of():service.stages(p.getName()));}
-    @GetMapping("/login") String login(){return "login";}
+    @GetMapping("/login") RedirectView login(HttpServletRequest request){
+        // The single public entrance is the Vue book cover; POST /login remains Spring Security.
+        String target="/app/";
+        if(request.getParameterMap().containsKey("error"))target+="?login=error";
+        else if(request.getParameterMap().containsKey("logout"))target+="?login=logout";
+        RedirectView redirect=new RedirectView(target,true);
+        redirect.setExposeModelAttributes(false);
+        return redirect;
+    }
     @GetMapping("/healthz") @ResponseBody String health(){return "ok";}
     @GetMapping("/") String home(Principal p,Model m,@ModelAttribute("stages") List<Stage> stages){
         String owner=p.getName();

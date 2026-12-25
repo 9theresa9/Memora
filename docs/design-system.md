@@ -1,6 +1,6 @@
 # 简章设计语言：浮光书册
 
-本设计语言面向私人时间档案，是 Vue 生产端 `/app/` 与独立虚构演示的共同视觉层；不导入外部 UI 框架、字体、脚本或真实个人媒体。原有权限、表单、数据服务、分页、照片读写和路由不变。Spring 原生 /login 页面通过独立作用域复用相同的视觉语言。
+本设计语言面向私人时间档案，是 Vue 生产端 `/app/` 与独立虚构演示的共同视觉层；不导入外部 UI 框架、字体、脚本或真实个人媒体。原有权限、表单、数据服务、分页、照片读写和路由不变。Spring 原生 GET /login 统一转至 Vue 书册封面；POST /login 与认证机制保持独立不变。
 
 ## 参考资料与实际应用
 
@@ -32,3 +32,12 @@
 - 进入阅读和整理页面时使用 360ms 以内的轻翻页进入动画，登录纸页 440ms，动画仅处理当前元素的 transform 与 opacity。通过 CSS 退化为静态页面，遵从系统降低动态效果；不复制离开的私人内容，不重建私密区域，不改历史和未保存草稿。
 - [Apple Motion](https://developer.apple.com/design/human-interface-guidelines/motion) 和 [Materials](https://developer.apple.com/design/human-interface-guidelines/materials)：状态变化有衔接、导航玻璃与正文区分、动效不阻塞输入。[Material canonical layouts](https://m3.material.io/foundations/layout/canonical-layouts)：宽屏并列、窄屏顺序阅读。Fluent 2 / Carbon / Atlassian 的间距刻度用于标题、表单和书页；Ant Design 的栅格原则用于列宽与对齐。
 - 用户提供的组件参考中，[Sonner](https://github.com/emilkowalski/sonner) 的反馈思路用于轻量状态提示，[cmdk](https://github.com/pacocoursey/cmdk) 的搜索思路用于保留清晰的查找入口，[Floating UI](https://floating-ui.com/docs/tooltip) 的提示设计用于后续浮层。数字动效、轮播、拖拽、日历、文件上传、表格只是相应业务出现时的参考；沿用 Vue 与现有原生控件，不无意义引入 React 库。
+
+
+## 时间之书 · 2026-12-25（二次产品调整）
+
+**入口。** 访问时先显示全屏的天空与海、实体书封、书名和一句话。右上角的登录按钮才会揭开纸页、显示表单；未打开前不渲染账号密码输入、无旧登录界面的入口。会话检查显示真实的翻书加载状态，不伪造进度或延迟；登录失败保留表单和明确反馈。旧 GET /login（包括 error/logout 参数）只重定向，POST、CSRF、速率限制、账号隔离和会话安全不变。
+
+**书册与时间轴。** 登录后主导航只有书册、时间轴和写一页；相册、年度回望、片段、专题、对照、整理、退出归入额外菜单，所有已有路由和内容保留。书册首页是一套目录与章节封面并合的展开书册，而不再堆叠入口卡。时间轴以真实日期为目录，选日期、上一页、下一页可翻阅本册中的记录。完整经历、感悟、照片与编辑仍通过详情页操作；跨册分页使用原 API，模糊时间保留原精度。当前翻页是视觉展示状态，不存历史私人快照，不重建受保护的编辑区。
+
+**动效。** 封面远景缓慢移动，精装书轻盈浮动，点击登录后纸页以书脊为轴打开；页面切换只对原有加载状态和当前叶片做 transform/opacity 动画，键盘操作直接可用，系统降低动态效果时禁用全部非必要动效。样式不请求外部字体或图像，保留原 Vue/Java 架构和真实日期、素材。

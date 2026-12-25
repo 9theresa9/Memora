@@ -1,0 +1,30 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const app=()=>readFileSync(new URL('../src/ProductionApp.vue',import.meta.url),'utf8');
+const css=()=>readFileSync(new URL('../src/album/editorial.css',import.meta.url),'utf8');
+test('the public entrance is a cover, with an explicit login reveal and no legacy login UI',()=>{
+ const s=app();
+ assert.match(s,/const loginOpen=ref\(/);
+ assert.match(s,/class="archive-entrance"/);
+ assert.match(s,/v-if="!loginPanelVisible(?:\|\|checking)?"[^>]*class="archive[^"]*"/);
+ assert.match(s,/class="archive-login-spread"[^>]*v-else|v-else[^>]*class="archive-login-spread"/);
+ assert.match(s,/class="archive-login-trigger"[^>]*@click="openLogin"/);
+ assert.match(s,/class="archive-arrival-loader"[^>]*role="status"|role="status"[^>]*class="archive-arrival-loader"/);
+ assert.doesNotMatch(s,/使用原来的登录界面|打开原界面/);
+ assert.match(s,/v-model="password"[^>]*autocomplete="current-password"/);
+});
+test('private navigation keeps a book and a timeline primary while secondary tools remain reachable',()=>{
+ const s=app();
+ const nav=s.match(/<nav v-if="state.username" aria-label="主导航" class="j-nav">([\s\S]*?)<\/nav>/)?.[1]||'';
+ assert.equal((nav.match(/<a /g)||[]).length,2);
+ assert.match(nav,/href="#\/"[^>]*>书册<\/a>/);
+ assert.match(nav,/href="#\/timeline"[^>]*>时间轴<\/a>/);
+ assert.match(s,/class="archive-more"/);
+ for(const route of ['entries','review','fragments','topics','compare','settings'])assert.match(s,new RegExp('href="#/'+route+'"'));
+ assert.match(s,/<TimelineBook[^>]*:items="state.page.items"/);
+ const c=css();
+ assert.match(c,/@keyframes archive-hero-drift/);
+ assert.match(c,/@keyframes archive-leaf-forward/);
+ assert.match(c,/prefers-reduced-motion:\s*reduce/);
+});

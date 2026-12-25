@@ -41,6 +41,11 @@ class SecurityAndValidationTest {
         mvc.perform(get("/signup").with(user("synthetic-owner"))).andExpect(status().isNotFound());
         mvc.perform(get("/login")).andExpect(header().string("Content-Security-Policy",containsString("frame-ancestors 'none'"))).andExpect(header().string("X-Content-Type-Options","nosniff"));
     }
+    @Test void legacyLoginEntryRedirectsToTheBookCover()throws Exception{
+        mvc.perform(get("/login")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/app/"));
+        mvc.perform(get("/login").param("error","")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/app/?login=error"));
+        mvc.perform(get("/login").param("logout","")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/app/?login=logout"));
+    }
     @Test void stageValidationAndStaleEditPreserveDraft()throws Exception{
         Forms.StageForm form=new Forms.StageForm();form.setTitle("Synthetic stage");String owner="stage-test-"+UUID.randomUUID(),id=service.saveStage(owner,null,form);
         mvc.perform(post("/stages/"+id).with(user(owner)).with(csrf()).param("title","Edited stage").param("version","0")).andExpect(status().is3xxRedirection());

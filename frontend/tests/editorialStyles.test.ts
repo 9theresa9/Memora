@@ -66,8 +66,7 @@ test('book opening is a progressive effect on real pages, not a remount of the p
   assert.match(region, /:hidden="privacyLocked"/);
   assert.match(region, /:inert="privacyLocked"/);
   assert.doesNotMatch(region, /:key=/);
-  const legacy = readFileSync(new URL('../../src/main/resources/static/journal.css',import.meta.url),'utf8');
-  assert.match(legacy, /@keyframes journal-login-open\s*\{/);
-  assert.match(legacy, /\.login-page\s+\.login-form-wrap\s*\{/);
-  assert.match(legacy, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+  const legacy = readFileSync(new URL('../../src/main/resources/templates/login.html',import.meta.url),'utf8');
+  assert.doesNotMatch(legacy, /<form|type="password"/);
+  assert.match(legacy, /href="\/app\/"/);
 });
