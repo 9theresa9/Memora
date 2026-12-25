@@ -67,6 +67,12 @@ test('book opening is a progressive effect on real pages, not a remount of the p
   assert.match(region, /:inert="privacyLocked"/);
   assert.doesNotMatch(region, /:key=/);
   const legacy = readFileSync(new URL('../../src/main/resources/templates/login.html',import.meta.url),'utf8');
-  assert.doesNotMatch(legacy, /<form|type="password"/);
-  assert.match(legacy, /href="\/app\/"/);
+  // The compatibility form is reachable only by an explicit no-script URL.
+  const controller=readFileSync(new URL('../../src/main/java/com/jianzhang/journal/JournalController.java',import.meta.url),'utf8');
+  assert.match(controller, /@GetMapping\(value="\/login",params="basic"\) String basicLogin/);
+  assert.match(controller, /@GetMapping\(value="\/login",params="!basic"\) RedirectView login/);
+  assert.match(legacy, /type="password"/);
+  assert.match(legacy, /th:href="@\{\/app\/\}"/);
+  const shell=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  assert.match(shell, /<noscript>%ARCHIVE_NOSCRIPT%<\/noscript>/);
 });

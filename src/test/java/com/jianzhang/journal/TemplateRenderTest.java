@@ -18,7 +18,7 @@ class TemplateRenderTest {
     @Autowired WebApplicationContext context;
     @Test void allEmptyScreensRenderWithoutTemplateErrors()throws Exception{
         MockMvc mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();Path directory=Path.of("target/rendered-pages");Files.createDirectories(directory);
-        Map<String,String> pages=Map.of("home","/","login","/login","entry-form","/entries/new","stage-form","/stages/new","timeline","/entries","trash","/trash","review","/review?year=2031","settings","/settings");
+        Map<String,String> pages=Map.of("home","/","login","/login?basic=1","entry-form","/entries/new","stage-form","/stages/new","timeline","/entries","trash","/trash","review","/review?year=2031","settings","/settings");
         for(var page:pages.entrySet()){
             String html=mvc.perform(get(page.getValue()).with(user("empty-synthetic-owner"))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();Files.writeString(directory.resolve(page.getKey()+".html"),html);
         }

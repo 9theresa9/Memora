@@ -18,8 +18,12 @@ class WebsiteTest {
     @Autowired WebApplicationContext context;
     MockMvc mvc;
     @BeforeEach void setup() { mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build(); }
-    @Test void loginIsARealPrivateNotebookPage() throws Exception {
-        mvc.perform(get("/login")).andExpect(status().isOk()).andExpect(content().string(containsString("简章")));
+    @Test void loginOpensTheBookCoverAndBasicAccessRetainsRealForm() throws Exception {
+        mvc.perform(get("/login")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/app/"));
+        mvc.perform(get("/login").param("basic","1")).andExpect(status().isOk())
+            .andExpect(content().string(containsString("简章")))
+            .andExpect(content().string(containsString("name=\"_csrf\"")))
+            .andExpect(content().string(containsString("name=\"password\"")));
     }
     @Test void authenticatedOwnerCanOpenLifeStageForm() throws Exception {
         mvc.perform(get("/stages/new").with(user("synthetic-owner"))).andExpect(status().isOk()).andExpect(content().string(containsString("阶段")));

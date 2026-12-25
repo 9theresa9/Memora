@@ -23,7 +23,8 @@ public class JournalController {
     private final ArchiveService service;private final ExportService exports;
     public JournalController(ArchiveService service,ExportService exports){this.service=service;this.exports=exports;}
     @ModelAttribute void common(Model model,Principal p){model.addAttribute("categories",CATEGORIES);model.addAttribute("precisions",PRECISIONS);model.addAttribute("username",p==null?"":p.getName());model.addAttribute("stages",p==null?List.of():service.stages(p.getName()));}
-    @GetMapping("/login") RedirectView login(HttpServletRequest request){
+    @GetMapping(value="/login",params="basic") String basicLogin(){return "login";}
+    @GetMapping(value="/login",params="!basic") RedirectView login(HttpServletRequest request){
         // The single public entrance is the Vue book cover; POST /login remains Spring Security.
         String target="/app/";
         if(request.getParameterMap().containsKey("error"))target+="?login=error";

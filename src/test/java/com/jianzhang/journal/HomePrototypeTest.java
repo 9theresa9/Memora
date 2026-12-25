@@ -60,7 +60,7 @@ class HomePrototypeTest {
         assertThat(home(owner)).contains("Keep this chapter reflection").doesNotContain("Do not promote a trashed memory");
     }
     @Test void everyRenderedStylesheetAndScriptHasAContentHashAndIsPublic() throws Exception {
-        String html=mvc.perform(get("/login")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String html=mvc.perform(get("/login").param("basic","1")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         var assets=Pattern.compile("(?:href|src)=\"(/(?:journal|home)-[a-f0-9]{32}\\.(?:css|js))\"").matcher(html);
         int count=0;
         while(assets.find()) {mvc.perform(get(assets.group(1))).andExpect(status().isOk());count++;}

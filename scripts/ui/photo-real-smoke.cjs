@@ -172,7 +172,9 @@ async function main() {
     async function reload() { await page.reload(); await ready(); }
     async function login(target = page) {
       await target.bringToFront();
-      await target.locator('.j-login').waitFor({state: 'visible'});
+      await target.locator('.archive-entrance').waitFor({state: 'visible'});
+      const showLogin=target.getByRole('button',{name:'登录',exact:true});
+      if(await showLogin.isVisible())await showLogin.click();
       await target.getByLabel('账号', {exact: true}).fill(config.username);
       await target.getByLabel('密码', {exact: true}).fill(config.password);
       const response = target.waitForResponse(response => new URL(response.url()).pathname === '/login' && response.request().method() === 'POST');
@@ -439,7 +441,7 @@ async function main() {
       {name: '移除照片', exact: true}).click(), true), 401);
     assert.ok(changedHeader, 'The request must actually carry the stale identity');
     assert.equal((await mismatch.json()).code, 'SESSION_CHANGED');
-    await page.locator('.j-login').waitFor();
+    await page.locator('.archive-entrance').waitFor();
     assert.equal(await page.locator('.j-private-region').count(), 0);
     assert.equal(await page.locator('img[src^="/media/"], img[src^="/api/fragments/photos/"]').count(), 0);
     assert.equal(await page.getByRole('button', {name: '恢复照片', exact: true}).count(), 0);
@@ -452,7 +454,7 @@ async function main() {
     evidence.checks.push('real SESSION_CHANGED rejects stale header, purges private DOM and leaves original server record unchanged');
 
     // The temporary fixture alone adds a second synthetic account. Signing in
-    // through the real legacy login form replaces the shared cookie without a
+    // through the real no-JavaScript-compatible login form replaces the shared cookie without a
     // logout broadcast; the original Vue tab must discover the changed owner.
     step('real account switch A to B');
     await go('#/write?id=' + lastEntry.id);
@@ -461,7 +463,7 @@ async function main() {
     const switcher = await context.newPage();
     switcher.setDefaultTimeout(20000);
     await switcher.bringToFront();
-    await switcher.goto(config.base + '/login');
+    await switcher.goto(config.base + '/login?basic=1');
     await switcher.getByLabel('用户名', {exact: true}).fill(config.secondUsername);
     await switcher.getByLabel('密码', {exact: true}).fill(config.password);
     const switched = switcher.waitForResponse(response => new URL(response.url()).pathname === '/login' && response.request().method() === 'POST');
@@ -477,10 +479,10 @@ async function main() {
     await go('#/', switcher);
     assert.equal(await switcher.locator('img[src^="/media/"], img[src^="/api/fragments/photos/"]').count(), 0);
     await page.bringToFront();
-    await page.locator('.j-login').waitFor();
+    await page.locator('.archive-entrance').waitFor();
     assert.equal(await page.locator('.j-private-region').count(), 0);
     assert.equal(await page.locator('#entry-body, #entry-photos').count(), 0);
-    assert.match(await page.locator('.j-auth-note').innerText(), /账号已改变/);
+    assert.match(await page.locator('.j-auth-note, .archive-cover-notice').innerText(), /账号已改变/);
     // Returning to A must reload the saved record, without replaying the old
     // in-memory text or selected file that belonged to the pre-switch page.
     step('real account switch B to A');
@@ -503,10 +505,10 @@ async function main() {
     other.setDefaultTimeout(20000);
     await go('#/entries/' + lastEntry.id, other);
     await other.getByRole('button', {name: '移除照片', exact: true}).waitFor();
-    await mutation('/logout', () => other.getByRole('button', {name: '退出登录', exact: true}).click(), 204, other);
-    await other.locator('.j-login').waitFor();
+    await mutation('/logout', () => other.locator('.j-footer').getByRole('button', {name: '退出登录', exact: true}).click(), 204, other);
+    await other.locator('.archive-entrance').waitFor();
     await page.bringToFront();
-    await page.locator('.j-login').waitFor();
+    await page.locator('.archive-entrance').waitFor();
     for (const tab of [page, other]) {
       assert.equal(await tab.locator('.j-private-region').count(), 0);
       assert.equal(await tab.locator('img[src^="/media/"], img[src^="/api/fragments/photos/"]').count(), 0);

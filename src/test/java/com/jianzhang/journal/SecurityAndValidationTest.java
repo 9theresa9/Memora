@@ -46,6 +46,11 @@ class SecurityAndValidationTest {
         mvc.perform(get("/login").param("error","")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/app/?login=error"));
         mvc.perform(get("/login").param("logout","")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/app/?login=logout"));
     }
+    @Test void basicLoginFailureKeepsTheAccessibleForm()throws Exception{
+        mvc.perform(post("/login").servletPath("/login").with(csrf()).param("basic","1").param("username","unknown-"+UUID.randomUUID()).param("password","synthetic-password-only"))
+            .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login?basic=1&error"));
+        mvc.perform(get("/login").param("basic","1").param("error","")).andExpect(status().isOk()).andExpect(content().string(containsString("暂时无法登录")));
+    }
     @Test void stageValidationAndStaleEditPreserveDraft()throws Exception{
         Forms.StageForm form=new Forms.StageForm();form.setTitle("Synthetic stage");String owner="stage-test-"+UUID.randomUUID(),id=service.saveStage(owner,null,form);
         mvc.perform(post("/stages/"+id).with(user(owner)).with(csrf()).param("title","Edited stage").param("version","0")).andExpect(status().is3xxRedirection());

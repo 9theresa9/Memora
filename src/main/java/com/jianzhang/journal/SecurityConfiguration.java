@@ -42,7 +42,7 @@ public class SecurityConfiguration {
                 .failureHandler((request,response,error)->{
                     events.record(loginUsername(request), SecurityEvents.Type.LOGIN, SecurityEvents.Result.FAILURE);
                     if(ApiSupport.wantsJson(request)) ApiSupport.error(response,401,"账号或密码不正确，请重新检查。");
-                    else response.sendRedirect(request.getContextPath()+"/login?error");
+                    else response.sendRedirect(request.getContextPath()+(request.getParameterMap().containsKey("basic")?"/login?basic=1&error":"/login?error"));
                 }).permitAll())
             .logout(l->l.logoutSuccessHandler((request,response,auth)->{
                     if(auth != null) events.record(auth.getName(), SecurityEvents.Type.LOGOUT, SecurityEvents.Result.SUCCESS);

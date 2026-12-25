@@ -1,12 +1,20 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>简章 · 人生书册</title>
-  <meta http-equiv="refresh" content="0;url=/app/">
-</head>
-<body>
-  <main><p>正在翻开简章。</p><a href="/app/" th:href="@{/app/}">打开人生书册</a></main>
+<head th:replace="~{fragments :: head('简章 · 兼容登录')}"></head>
+<body class="login-page">
+<main id="main" class="login-main">
+  <div class="login-form-wrap">
+    <a th:href="@{/app/}">简章 · 返回书册封面</a>
+    <h2>翻开你的档案</h2>
+    <p class="login-intro">此入口用于不支持 JavaScript 的浏览器。</p>
+    <p th:if="${param.error != null}" class="notice notice-error" role="alert">暂时无法登录，请检查用户名和密码。</p>
+    <form method="post" th:action="@{/login}" class="login-form">
+      <input type="hidden" name="basic" value="1">
+      <div class="field"><label for="username">用户名</label><input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+      <div class="field"><label for="password">密码</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+      <button class="button button-primary" type="submit">进入我的档案</button>
+    </form>
+  </div>
+</main>
 </body>
 </html>
