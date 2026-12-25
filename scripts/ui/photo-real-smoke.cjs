@@ -175,7 +175,21 @@ async function main() {
       if (verifyOpening) await target.emulateMedia({reducedMotion: 'no-preference'});
       await target.locator('.archive-entrance').waitFor({state: 'visible'});
       const showLogin=target.getByRole('button',{name:'登录',exact:true});
-      if(await showLogin.isVisible())await showLogin.click();
+      if(verifyOpening) {
+        assert.equal(await target.locator('input[type=password]').count(),0,'Closed book must not render credential inputs');
+        const physical=await target.locator('.archive-physical-book').elementHandle();
+        assert.ok(physical,'Persistent closed book must be present');
+        const hinge=await target.locator('.archive-cover-hinge').elementHandle();
+        const checkSame=async()=>assert.ok(await physical.evaluate(el=>el.isConnected&&document.querySelector('.archive-physical-book')===el),'The opened and closed book must be the same DOM object');
+        const fullyOpened=()=>target.waitForFunction(()=>new DOMMatrixReadOnly(getComputedStyle(document.querySelector('.archive-cover-hinge')).transform).m11 < -.99);
+        const fullyClosed=()=>target.waitForFunction(()=>new DOMMatrixReadOnly(getComputedStyle(document.querySelector('.archive-cover-hinge')).transform).m11 > .99);
+        await showLogin.click();await fullyOpened();await checkSame();
+        assert.ok(await hinge.evaluate(el=>el.isConnected&&document.querySelector('.archive-cover-hinge')===el),'Original cover hinge survives the transition');
+        await target.getByRole('button',{name:'返回封面',exact:false}).click();await fullyClosed();await checkSame();
+        assert.equal(await target.locator('input[type=password]').count(),0);
+        await showLogin.click();await fullyOpened();await checkSame();
+        evidence.checks.push('the same physical cover and hinge survives cinematic open, close and reopen');
+      }else if(await showLogin.isVisible())await showLogin.click();
       await target.getByLabel('账号', {exact: true}).fill(config.username);
       await target.getByLabel('密码', {exact: true}).fill(config.password);
       const response = target.waitForResponse(response => new URL(response.url()).pathname === '/login' && response.request().method() === 'POST');

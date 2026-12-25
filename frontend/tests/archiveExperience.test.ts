@@ -7,8 +7,13 @@ test('the public entrance is a cover, with an explicit login reveal and no legac
  const s=app();
  assert.match(s,/const loginOpen=ref\(/);
  assert.match(s,/class="archive-entrance"/);
- assert.match(s,/v-if="!loginPanelVisible(?:\|\|checking)?"[^>]*class="archive[^"]*"/);
- assert.match(s,/class="archive-login-spread"[^>]*v-else|v-else[^>]*class="archive-login-spread"/);
+ assert.match(s,/<div class="archive-cover-scene archive-cinematic-scene">/);
+ const physical=s.match(/<div class="archive-physical-book"[^>]*>/)?.[0]||'';
+ assert.match(physical,/data-book-identity="continuous"/);
+ assert.doesNotMatch(physical,/v-if|v-else|:key/);
+ assert.match(s,/<div class="archive-cover-hinge"[^>]*>/);
+ assert.match(s,/<form v-if="loginPanelVisible&&!checking" class="j-login-form archive-login-form"/);
+ assert.doesNotMatch(s,/v-else class="archive-login-spread"/);
  assert.match(s,/class="archive-login-trigger"[^>]*@click="openLogin"/);
  assert.match(s,/class="archive-arrival-loader"[^>]*role="status"|role="status"[^>]*class="archive-arrival-loader"/);
  assert.doesNotMatch(s,/使用原来的登录界面|打开原界面/);
@@ -27,4 +32,15 @@ test('private navigation keeps a book and a timeline primary while secondary too
  assert.match(c,/@keyframes archive-hero-drift/);
  assert.match(c,/@keyframes archive-leaf-forward/);
  assert.match(c,/prefers-reduced-motion:\s*reduce/);
+});
+
+test('cinematic entrance animates one closed book around its own spine before exposing the form',()=>{
+ const c=css();
+ assert.match(c,/@keyframes archive-camera-reveal/);
+ assert.match(c,/@keyframes archive-book-reveal/);
+ assert.match(c,/@keyframes archive-line-reveal/);
+ assert.match(c,/\.archive-cover-hinge\s*\{[^}]*transform-origin:\s*left center/);
+ assert.match(c,/\.archive-entrance\.is-open[^{}]*\.archive-cover-hinge\s*\{[^}]*rotateY\(-180deg\)/);
+ assert.match(c,/\.archive-cover-front[^{}]*\{[^}]*backface-visibility:\s*hidden/);
+ assert.match(c,/\.archive-cover-inside[^{}]*\{[^}]*rotateY\(180deg\)/);
 });

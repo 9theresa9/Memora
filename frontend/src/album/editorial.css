@@ -1834,3 +1834,159 @@
  .archive-opening-leave-active {transition:opacity 280ms ease;}
  .archive-opening-enter-from,.archive-opening-leave-to {opacity:0;}
 }
+
+/* CINEMATIC ENTRANCE — a real, persistent book with a two-sided hinge.
+   The right-hand paper never changes its position relative to the spine. */
+.archive-cinematic-scene.archive-cover-scene {
+ position:relative;display:grid;grid-template-columns:minmax(0,.96fr) minmax(0,1.04fr);
+ min-height:clamp(510px,72vh,810px);align-items:center;padding:40px 0;
+ perspective:1700px;isolation:isolate;
+}
+.archive-cinematic-scene .archive-cover-copy {
+ max-width:620px;z-index:1;opacity:1;visibility:visible;transform:none;
+ animation:none;
+ transition:opacity 480ms ease 320ms,transform 600ms var(--editorial-curve) 320ms,visibility 0s;
+}
+.archive-entrance.is-open .archive-cinematic-scene .archive-cover-copy {
+ opacity:0;transform:translate3d(-60px,0,-60px);visibility:hidden;
+ transition:opacity 300ms ease,transform 440ms ease,visibility 0s 420ms;
+ pointer-events:none;
+}
+.archive-title-line {display:block;line-height:1.15;}
+.archive-book-stage {
+ --book-height:clamp(440px,67vh,680px);
+ position:absolute;z-index:3;left:75%;top:50%;
+ width:min(100%,1040px,calc(var(--book-height) * 1.54));height:var(--book-height);
+ transform:translate(-75%,-50%) perspective(1800px) rotateY(-9deg) rotateZ(-7deg);
+ transform-style:preserve-3d;transform-origin:center center;perspective:1600px;
+ transition:left 830ms cubic-bezier(.20,.72,.18,1),transform 830ms cubic-bezier(.20,.72,.18,1);
+}
+.archive-entrance.is-open .archive-book-stage {
+ left:50%;transform:translate(-50%,-50%) perspective(1800px) rotateY(0deg) rotateZ(0deg);
+}
+.archive-physical-book {position:absolute;inset:0;transform-style:preserve-3d;perspective:1600px;}
+.archive-book-paper {
+ position:absolute;left:50%;right:0;top:1%;bottom:0;border-radius:3px 16px 16px 3px;
+ background:linear-gradient(90deg,#e1dac8 0%,#f8f4e9 2.6%,#fffdf8 8%,#f9f6ee 100%);
+ border:1px solid #e8e1d0;box-shadow:9px 6px 0 #d8cfba,13px 9px 0 #63818a,20px 28px 55px #051d2d88;
+ overflow:hidden;
+}
+.archive-paper-rule {position:absolute;inset:13px 13px 13px 12px;border:1px solid #c4b8a04d;border-radius:2px 9px 9px 2px;pointer-events:none;}
+.archive-book-paper .archive-login-form {
+ position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;
+ max-width:none;width:100%;height:100%;margin:0;padding:clamp(25px,4vw,52px);
+ background:transparent;border:0;box-shadow:none;overflow-y:auto;box-sizing:border-box;
+ animation:none;transform:none;
+}
+.archive-book-paper .archive-login-form h2 {font-family:var(--j-serif);font-size:clamp(25px,3vw,38px);line-height:1.24;}
+.archive-book-paper .archive-login-form .j-button {flex:none;}
+.archive-cover-hinge {
+ position:absolute;z-index:4;left:50%;right:-1%;top:0;bottom:-.5%;
+ transform-origin: left center;
+ transform:rotateY(0deg);transform-style:preserve-3d;
+ transition:transform 860ms cubic-bezier(.35,.74,.18,1);
+}
+.archive-entrance.is-open .archive-cover-hinge {transform:rotateY(-180deg);transition-delay:160ms;}
+.archive-cover-front {
+ position:absolute;inset:0;backface-visibility: hidden;
+ transform:rotateY(0deg) translateZ(1px);
+ box-shadow:inset 10px 0 #0c2739a6, inset -1px 0 #ffecd45e, 10px 20px 38px #02121a52;
+}
+.archive-cover-front .archive-cover-shine {z-index:2;}
+.archive-cover-front strong {font-size:clamp(54px,7.5vw,116px);}
+.archive-cover-inside {
+ position:absolute;inset:0;backface-visibility:hidden;
+ transform:rotateY(180deg) translateZ(1px);isolation:isolate;
+ border:1px solid #dfd0b3;border-radius:14px 2px 2px 14px;
+ background:linear-gradient(90deg,#fbf5e7 0%,#f5eedc 90%,#c5b69a 100%);
+ box-shadow:inset -12px 0 20px #6c5a3a23,-8px 5px 0 #b6a789,-12px 16px 42px #061b2b70;
+ overflow:hidden;display:flex;align-items:center;padding:clamp(24px,4vw,54px);
+}
+.archive-cover-inside::after {content:"";position:absolute;inset:14px;border:1px solid #c0aa85a1;border-radius:10px 0 0 10px;pointer-events:none;}
+.archive-cover-inside img {position:absolute;left:0;right:0;bottom:0;width:100%;height:42%;object-fit:cover;object-position:55% 73%;z-index:-1;opacity:.48;mask-image:linear-gradient(transparent,#000 55%);}
+.archive-inside-copy {z-index:1;display:grid;gap:18px;color:#243e4c;max-width:100%;}
+.archive-inside-copy>span {color:#94734d;font-size:13px;letter-spacing:.14em;}
+.archive-inside-copy strong {font-family:var(--j-serif);font-weight:600;line-height:1.32;font-size:clamp(29px,4vw,56px);}
+.archive-inside-copy p {color:#526570;font-size:15px;line-height:1.8;}
+.archive-spine-line {
+ position:absolute;z-index:5;top:1%;bottom:-.5%;left:50%;width:9px;transform:translateX(-50%);
+ background:linear-gradient(90deg,#282f2c40,#f3e7c37d,#4c3f2c40);
+ border-radius:4px;opacity:.12;transition:opacity 420ms ease 350ms;pointer-events:none;
+}
+.archive-entrance.is-open .archive-spine-line {opacity:.8;}
+.archive-cinema-sweep {
+ position:absolute;inset:-24%;z-index:0;pointer-events:none;opacity:0;
+ background:linear-gradient(111deg,transparent 35%,#a7e3f62e 44%,#fff4cb55 48%,#e3f5ff19 52%,transparent 64%);
+ mix-blend-mode:screen;transform:translateX(-38%) rotate(-4deg);
+}
+.archive-ocean-glow {
+ position:absolute;left:-12%;right:-12%;bottom:-20%;height:62%;z-index:-1;pointer-events:none;opacity:.5;
+ background:radial-gradient(ellipse 62% 19% at 64% 25%,#d8faff5e,transparent 75%),radial-gradient(ellipse 66% 12% at 48% 52%,#a1dded3d,transparent 80%);
+ transform-origin:70% 35%;mix-blend-mode:screen;
+}
+@keyframes archive-camera-reveal {
+ 0% {transform:scale(1.38) translate3d(3%,3%,0);filter:brightness(.62)}
+ 100% {transform:scale(1.08) translate3d(1.8%,.8%,0);filter:brightness(1)}
+}
+@keyframes archive-book-reveal {
+ 0% {transform:translate3d(160px,75px,0) rotateY(-35deg) rotateZ(12deg) scale(.72);opacity:0}
+ 32% {opacity:1;}
+ 100% {transform:translate3d(0,0,0) rotateY(0) rotateZ(0) scale(1);opacity:1}
+}
+@keyframes archive-line-reveal {
+ from {clip-path:inset(100% 0 0 0);transform:translateY(.4em);opacity:0}
+ to {clip-path:inset(0 0 0 0);transform:translateY(0);opacity:1}
+}
+@keyframes archive-cinema-sweep {
+ 0% {transform:translateX(-48%) rotate(-4deg);opacity:0}
+ 20% {opacity:.8}
+ 80% {opacity:.3}
+ 100% {transform:translateX(50%) rotate(-4deg);opacity:0}
+}
+@keyframes archive-ocean-glow {
+ 0%,100% {transform:translate3d(-5%,0,0) scale(.87);opacity:.28}
+ 50% {transform:translate3d(6%,-4%,0) scale(1.12);opacity:.74}
+}
+@keyframes archive-paper-content {
+ from {opacity:0;transform:translateY(11px);}
+ to {opacity:1;transform:translateY(0);}
+}
+@media(prefers-reduced-motion:no-preference) {
+ .archive-entrance .archive-horizon {
+  animation:archive-camera-reveal 1450ms cubic-bezier(.16,.7,.2,1) both, archive-hero-drift 12s ease-in-out 1450ms infinite alternate;
+ }
+ .archive-physical-book {animation:archive-book-reveal 1150ms cubic-bezier(.18,.72,.16,1) both;}
+ .archive-cinematic-scene .archive-title-line {animation:archive-line-reveal 750ms cubic-bezier(.16,.74,.19,1) both;}
+ .archive-cinematic-scene .archive-title-line:first-child {animation-delay:180ms;}
+ .archive-cinematic-scene .archive-title-line:nth-child(2) {animation-delay:360ms;}
+ .archive-cinematic-scene .archive-cover-kicker {animation:archive-cover-enter 560ms 100ms both;}
+ .archive-cinematic-scene .archive-cover-subtitle {animation:archive-cover-enter 700ms 630ms both;}
+ .archive-cinema-sweep {animation:archive-cinema-sweep 1650ms 80ms ease-out both;}
+ .archive-ocean-glow {animation:archive-ocean-glow 5.4s ease-in-out infinite;}
+ .archive-entrance.is-open .archive-book-paper .archive-login-form {
+  animation:archive-paper-content 440ms cubic-bezier(.2,.7,.2,1) 520ms both;
+ }
+}
+@media(max-width:760px) {
+ .archive-cinematic-scene.archive-cover-scene {
+  display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;
+  min-height:0;gap:0;padding:35px 0 22px;overflow:visible;
+ }
+ .archive-cinematic-scene .archive-cover-copy {width:100%;max-height:320px;overflow:hidden;transition:max-height 620ms ease,opacity 480ms ease,transform 500ms ease;}
+ .archive-entrance.is-open .archive-cinematic-scene .archive-cover-copy {max-height:0;transform:translateY(-20px);transition:max-height 620ms ease,opacity 260ms ease,transform 400ms ease,visibility 0s 420ms;}
+ .archive-book-stage {position:relative;left:auto;top:auto;width:min(61vw,270px);height:min(85vw,375px);margin:24px auto 20px;
+  transform:rotateZ(-7deg);transition:width 760ms cubic-bezier(.2,.72,.18,1),height 760ms cubic-bezier(.2,.72,.18,1),transform 760ms cubic-bezier(.2,.72,.18,1),margin 520ms ease;}
+ .archive-entrance.is-open .archive-book-stage {left:auto;top:auto;width:min(100%,460px);height:clamp(438px,60vh,520px);margin:4px auto 18px;transform:none;}
+ .archive-book-paper {left:0;right:0;border-radius:3px 15px 15px 3px;}
+ .archive-cover-hinge {left:0;right:0;}
+ .archive-spine-line {left:0;}
+ .archive-book-paper .archive-login-form {padding:clamp(22px,7vw,32px);}
+ .archive-book-paper .archive-login-form .j-field input,.archive-book-paper .archive-login-form .j-button {min-height:46px;}
+ .archive-cover-front strong {font-size:clamp(54px,15vw,94px);}
+ .archive-inside-copy {display:none;}
+}
+@media(max-width:360px) {
+ .archive-cinematic-scene .archive-cover-copy {max-height:340px;}
+ .archive-book-paper .archive-login-form {padding:20px;}
+ .archive-entrance.is-open .archive-book-stage {height:470px;}
+}

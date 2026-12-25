@@ -46,12 +46,21 @@ const error=ref(''),notice=ref(''),authNote=ref(''),fields=ref<Record<string,str
 const username=ref(''),password=ref('');
 const initialLoginFlag=new URLSearchParams(location.search||'').get('login');
 const loginOpen=ref(initialLoginFlag==='error');
+let loginFocusGeneration=0;
 const loginPanelVisible=computed(()=>loginOpen.value||logoutPending.value);
 const moreMenu=ref<HTMLDetailsElement|null>(null);
 if(initialLoginFlag==='error')authNote.value='账号或密码不正确，请重新检查。';
 else if(initialLoginFlag==='logout')authNote.value='你已安全退出。';
-function openLogin(){if(checking.value||loginBusy.value||busy.value)return;loginOpen.value=true;void nextTick(()=>{document.getElementById('username')?.focus({preventScroll:true});});}
-function closeLogin(){if(loginBusy.value||busy.value||logoutPending.value)return;loginOpen.value=false;password.value='';error.value='';void nextTick(()=>{document.getElementById('archive-login-trigger')?.focus({preventScroll:true});});}
+function openLogin(){
+ if(checking.value||loginBusy.value||busy.value)return;
+ loginOpen.value=true;const reveal=++loginFocusGeneration;
+ const focusField=()=>{if(reveal===loginFocusGeneration&&loginOpen.value&&!loginBusy.value&&document.activeElement?.id!=='password')document.getElementById('username')?.focus({preventScroll:true});};
+ void nextTick(()=>{
+  if(typeof window.matchMedia==='function'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)window.setTimeout(focusField,930);
+  else focusField();
+ });
+}
+function closeLogin(){if(loginBusy.value||busy.value||logoutPending.value)return;loginOpen.value=false;loginFocusGeneration++;password.value='';error.value='';void nextTick(()=>{document.getElementById('archive-login-trigger')?.focus({preventScroll:true});});}
 function closeMore(){if(moreMenu.value)moreMenu.value.open=false;}
 function waitForBookOpening(){
  // An intentional, bounded motion interval runs alongside the real archive read.
@@ -625,18 +634,35 @@ onUnmounted(()=>{stopAccountWatch();stopDraftWatch();stopSafetyWatch();recoveryM
      </div>
     </section>
    </Transition>
-   <section v-if="checking||!state.username" class="archive-entrance" :class="{'is-open':loginPanelVisible&&!checking,'is-checking':checking}" aria-labelledby="login-heading">
+   <section v-if="checking||!state.username" class="archive-entrance" :class="{'is-open':loginPanelVisible&&!checking,'is-checking':checking}" :aria-labelledby="loginPanelVisible&&!checking?'archive-login-heading':'login-heading'">
      <img class="archive-horizon" :src="coverUrl" alt="" fetchpriority="high" width="1672" height="941">
      <div class="archive-sky-shade" aria-hidden="true"></div>
      <div class="archive-living-light" aria-hidden="true"></div>
      <header class="archive-entrance-bar"><a href="#/" class="archive-entrance-brand" @click.prevent="closeLogin"><AlbumIcon name="book"/><span>简章</span></a><button v-if="!loginPanelVisible" id="archive-login-trigger" type="button" class="archive-login-trigger" @click="openLogin" :disabled="checking" aria-controls="archive-login-panel" :aria-expanded="loginPanelVisible">登录 <span aria-hidden="true">›</span></button><button v-else type="button" class="archive-login-back" :disabled="checking||loginBusy||busy||logoutPending" @click="closeLogin">‹ 返回封面</button></header>
-     <div v-if="!loginPanelVisible||checking" class="archive-cover-scene">
-       <div class="archive-cover-copy"><span class="archive-cover-kicker">一本只属于自己的书</span><h1 id="login-heading">把时间，<br>写成一本书。</h1><p>那些平凡的、闪光的日子，<br>慢慢写下，好好记得。</p><p v-if="authNote" class="archive-cover-notice" role="status">{{authNote}}</p><p v-if="error" class="archive-cover-notice" role="alert">{{error}}</p></div>
-       <div class="archive-cover-object" aria-hidden="true"><div class="archive-cover-pages"></div><div class="archive-cover-cloth"><img :src="coverUrl" alt=""><div><span>我的人生书册</span><strong>简<br>章</strong><span>未完待续</span></div><span class="archive-cover-shine"></span></div></div>
-     </div>
-     <div v-else class="archive-login-spread" id="archive-login-panel">
-      <div class="archive-login-cover"><img :src="coverUrl" alt=""><div><span>这一刻，从此开始</span><h1 id="login-heading">慢慢写下，<br>好好记得。</h1><p>简章，写给自己的长篇。</p></div></div>
-      <form class="j-login-form archive-login-form" @submit.prevent="signIn"><h2>翻开你的书册</h2><p v-if="authNote" class="j-auth-note" role="status">{{authNote}}</p><p v-else class="j-muted">使用已有账号登录你的私人档案。</p><p v-if="error" class="j-error" role="alert">{{error}}</p><template v-if="!logoutPending"><div class="j-field"><label for="username">账号</label><input id="username" v-model="username" name="username" autocomplete="username" required :disabled="loginBusy||busy" autocapitalize="none" spellcheck="false"></div><div class="j-field"><label for="password">密码</label><input id="password" v-model="password" name="password" type="password" autocomplete="current-password" required :disabled="loginBusy||busy"></div><button class="j-button j-button-ink" type="submit" :disabled="loginBusy||busy"><span v-if="loginBusy" class="archive-button-spinner" aria-hidden="true"></span>{{loginBusy?'正在翻开…':'登录并翻开档案'}}</button></template><button v-else type="button" class="j-button j-button-ink" :disabled="busy||recoveryBusy" @click="signOut(true)">{{busy?'退出中…':'重试退出登录'}}</button></form>
+     <div class="archive-cinema-sweep" aria-hidden="true"></div>
+     <div class="archive-ocean-glow" aria-hidden="true"></div>
+     <div class="archive-cover-scene archive-cinematic-scene">
+       <div class="archive-cover-copy" :aria-hidden="loginPanelVisible&&!checking" :inert="loginPanelVisible&&!checking">
+        <span class="archive-cover-kicker">一本只属于自己的书</span>
+        <h1 id="login-heading"><span class="archive-title-line">把时间，</span><span class="archive-title-line">写成一本书。</span></h1>
+        <p class="archive-cover-subtitle">那些平凡的、闪光的日子，<br>慢慢写下，好好记得。</p>
+        <p v-if="authNote" class="archive-cover-notice" role="status">{{authNote}}</p><p v-if="error" class="archive-cover-notice" role="alert">{{error}}</p>
+       </div>
+       <div class="archive-book-stage">
+        <div class="archive-physical-book" data-book-identity="continuous">
+          <div class="archive-book-paper" id="archive-login-panel">
+            <div class="archive-paper-rule" aria-hidden="true"></div>
+      <form v-if="loginPanelVisible&&!checking" class="j-login-form archive-login-form" @submit.prevent="signIn"><h2 id="archive-login-heading">翻开你的书册</h2><p v-if="authNote" class="j-auth-note" role="status">{{authNote}}</p><p v-else class="j-muted">使用已有账号登录你的私人档案。</p><p v-if="error" class="j-error" role="alert">{{error}}</p><template v-if="!logoutPending"><div class="j-field"><label for="username">账号</label><input id="username" v-model="username" name="username" autocomplete="username" required :disabled="loginBusy||busy" autocapitalize="none" spellcheck="false"></div><div class="j-field"><label for="password">密码</label><input id="password" v-model="password" name="password" type="password" autocomplete="current-password" required :disabled="loginBusy||busy"></div><button class="j-button j-button-ink" type="submit" :disabled="loginBusy||busy"><span v-if="loginBusy" class="archive-button-spinner" aria-hidden="true"></span>{{loginBusy?'正在翻开…':'登录并翻开档案'}}</button></template><button v-else type="button" class="j-button j-button-ink" :disabled="busy||recoveryBusy" @click="signOut(true)">{{busy?'退出中…':'重试退出登录'}}</button></form>
+          </div>
+          <div class="archive-cover-hinge" aria-hidden="true">
+           <div class="archive-cover-cloth archive-cover-front"><img :src="coverUrl" alt=""><div><span>我的人生书册</span><strong>简<br>章</strong><span>未完待续</span></div><span class="archive-cover-shine"></span></div>
+           <div class="archive-cover-inside">
+            <img :src="coverUrl" alt=""><div class="archive-inside-copy"><span>这一刻，从此开始</span><strong>慢慢写下，<br>好好记得。</strong><p>简章，写给自己的长篇。</p></div>
+           </div>
+          </div>
+          <div class="archive-spine-line" aria-hidden="true"></div>
+        </div>
+       </div>
      </div>
      <div v-if="checking" class="archive-arrival-loader" role="status"><span class="archive-loading-book" aria-hidden="true"><i></i><i></i><i></i></span><span>正在开启档案…</span></div>
      <footer class="archive-entrance-foot"><span>一页一页，成为自己。</span><span>天空与海 · AI 生成的装饰封面</span></footer>
