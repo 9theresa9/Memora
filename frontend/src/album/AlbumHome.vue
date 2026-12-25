@@ -7,12 +7,12 @@ const base=import.meta.env.BASE_URL;
 </script>
 <template>
  <section class="album-home archive-home">
-  <div class="album-heading"><div><p>人生的不同章节</p><h1>我的人生书册</h1></div><a href="#/timeline" class="album-search" aria-label="沿时间翻阅"><AlbumIcon name="time"/><span>沿时间翻阅</span></a></div>
+  <h1 class="archive-sr-title">我的人生书册</h1>
   <div class="archive-home-book">
    <section class="album-chapter-section archive-contents-page"><div class="archive-contents-heading"><span>目录</span><a href="#/chapters/new" class="j-text-link" aria-label="开启新章节">＋ 新章</a></div>
     <ol v-if="home.stages.length" class="album-chapter-index"><li v-for="(item,index) in home.stages" :key="item.id"><a :href="`#/chapters/${item.id}`" :aria-current="cover?.id===item.id?'true':undefined"><span class="album-chapter-spine">{{String(index+1).padStart(2,'0')}}</span><div class="album-chapter-info"><span>{{stageYears(item)}}</span><h3>{{item.title}}</h3><p>{{item.summary||'还没有写下这一章的简介。'}}</p><p class="album-chapter-counts">{{item.experienceCount}} 段经历 / {{item.reflectionCount}} 则感悟</p></div><span class="archive-chapter-arrow" aria-hidden="true">›</span></a></li></ol>
     <div v-else class="archive-contents-empty"><p>还没有章节。可以先写经历，等想好名字时再归入章节。</p><a href="#/chapters/new" class="j-text-link">开启第一章</a></div>
-    <div class="archive-contents-footer"><span>慢慢写，不必急。</span><a href="#/timeline" class="j-text-link">全部时间轴 ›</a></div>
+    <div class="archive-contents-footer"><span>慢慢写，不必急。</span></div>
    </section>
    <section class="album-cover archive-contents-cover" :aria-label="cover?'人生章节封面':'开始你的人生档案'">
     <img :src="base+'album-ocean.jpg'" alt="AI 生成的蓝色海面与远帆，装饰封面" fetchpriority="high" width="1672" height="941">
@@ -20,7 +20,7 @@ const base=import.meta.env.BASE_URL;
     <span class="album-image-note">AI 生成装饰封面</span>
    </section>
   </div>
-  <section class="album-recent archive-home-notes"><div class="album-section-heading"><div><p>本页最近写下的 {{home.recentEntries.length}} 段</p><h2>最近的书页</h2></div><a href="#/timeline" class="j-text-link">沿时间翻阅 ›</a></div>
+  <section class="album-recent archive-home-notes"><div class="album-section-heading"><div><p>本页最近写下的 {{home.recentEntries.length}} 段</p><h2>最近的书页</h2></div></div>
    <div v-if="home.recentEntries.length" class="album-story-spread album-summary-spread"><article v-for="item in home.recentEntries" :key="item.id" class="album-story"><a :href="`#/entries/${item.id}`"><div class="album-story-copy"><span class="album-story-date">{{item.dateLabel}} <span>{{item.categoryLabel}}</span></span><h3>{{item.title}}</h3><p>{{item.body}}</p><span class="album-story-link">阅读这一段</span></div></a></article></div>
    <div v-else class="j-empty"><h3>从一个记得的场景开始。</h3><p>不必按时间写，也不必一次写完。</p><a href="#/write" class="j-button j-button-light">记下第一段经历</a></div>
   </section>

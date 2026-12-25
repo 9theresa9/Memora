@@ -59,10 +59,9 @@ test('book and timeline navigation share an animated selection indicator and rev
  assert.match(c,/\.archive-edition[^\n]*\.j-nav::before\s*\{[^}]*transition:[^}]*transform/);
  assert.match(c,/transform:translateX\(calc\(\(100% \+ 4px\) \* var\(--nav-index,0\)\)\)/);
  assert.match(s,/const sectionMotion=ref/);
- assert.match(s,/sectionMotion\.value=primarySectionMotion\(route\.value\.kind,next\.kind\)/);
+ assert.match(s,/primarySectionMotion\(route\.value\.kind,next\.kind\)/);
  assert.match(s,/class="archive-route-body"[^>]*:data-section-motion="sectionMotion"/);
- assert.match(c,/@keyframes archive-section-forward/);
- assert.match(c,/@keyframes archive-section-backward/);
+ for(const theme of ['book','time','gallery','review'])assert.match(c,new RegExp('archive-'+theme+'-enter-from'));
 });
 
 test('secondary actions live in More rather than crowding the primary navigation',()=>{

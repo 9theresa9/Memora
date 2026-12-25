@@ -64,7 +64,7 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  await page.setViewportSize({width:1440,height:1080});
  await page.getByRole('button',{name:'翻开简章',exact:true}).click();
  await page.locator('#username').fill('demo');await page.locator('#password').fill('demo');
- await page.getByRole('button',{name:'登录并翻开档案',exact:true}).click();await ready();
+ await page.getByRole('button',{name:'翻开档案',exact:true}).click();await ready();
  await page.emulateMedia({reducedMotion:'reduce'});
  await go('#/');await page.locator('.album-home').waitFor();await capture('home-desktop');await noOverflow();
  assert.equal(await page.locator('.j-nav a').count(),2);assert.equal(await page.locator('.archive-more-menu').isVisible(),false);

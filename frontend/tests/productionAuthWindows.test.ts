@@ -122,8 +122,8 @@ test('actual compiled template retains the mounted editor and file input during 
  const app=makeApp({session:async()=>({username:'alice'})});await app.mount();app.route.value={kind:'entryEditor'};app.state.draft=stateFns.createEntryDraft();
  const template=readFileSync(new URL('../src/ProductionApp.vue',import.meta.url),'utf8').match(/<template>([\s\S]*)<\/template>/)![1];
  const render=new Function('Vue',compile(template,{mode:'function',prefixIdentifiers:true}).code)(vue);
- type Node={tag:string;props:Record<string,any>;children:Node[];options:any[];parent:Node|null;tagName:string;addEventListener:Function;removeEventListener:Function};
- const node=(tag:string):Node=>({tag,props:{},children:[],options:[],parent:null,tagName:tag.toUpperCase(),addEventListener(){},removeEventListener(){}});
+ type Node={tag:string;props:Record<string,any>;children:Node[];options:any[];parent:Node|null;tagName:string;addEventListener:Function;removeEventListener:Function;setAttribute:Function;classList:{add:Function}};
+ const node=(tag:string):Node=>{const result:Node={tag,props:{},children:[],options:[],parent:null,tagName:tag.toUpperCase(),addEventListener(){},removeEventListener(){},setAttribute(name:string,value:string){result.props[name]=value;},classList:{add(value:string){result.props.class=(result.props.class||'')+' '+value;}}};return result;};
  function insert(child:Node,parent:Node,anchor?:Node|null){if(child.parent)child.parent.children.splice(child.parent.children.indexOf(child),1);child.parent=parent;const index=anchor?parent.children.indexOf(anchor):-1;if(index<0)parent.children.push(child);else parent.children.splice(index,0,child);}
  const renderer=vue.createRenderer<Node,Node>({createElement:tag=>node(tag),createText:()=>node('text'),createComment:()=>node('comment'),setText(){},setElementText(){},parentNode:child=>child.parent,nextSibling:child=>child.parent?.children[child.parent.children.indexOf(child)+1]||null,insert,remove(child){if(child.parent)child.parent.children.splice(child.parent.children.indexOf(child),1);child.parent=null;},patchProp(element,key,_old,value){element.props[key]=value;},insertStaticContent(_content,parent,anchor){const child=node('static');insert(child,parent,anchor);return [child,child];}});
  let mounts=0,unmounts=0;const Editor=vue.defineComponent({setup(){vue.onMounted(()=>mounts++);vue.onUnmounted(()=>unmounts++);return ()=>vue.h('input',{type:'file','data-test-picker':true});}});
@@ -231,4 +231,19 @@ test('an account-change broadcast during the opening motion is revalidated befor
  assert.equal(app.openingBook.value,true);owner='bob';const other=new hub.Channel('jianzhang-auth');other.postMessage('recheck');
  assert.equal(app.privacyLocked.value,true);finishMotion();await pending;await flush();
  assert.equal(app.state.username,null);assert.equal(app.state.home,null);assert.equal(app.openingBook.value,false);app.unmount();other.close();
+});
+
+test('primary navigation keeps the current page during real target read, then changes destination atomically',async()=>{
+ let release!:(value:any)=>void;const page={items:[],page:0,hasNext:false};
+ const app=makeApp({session:async()=>({username:'alice'}),home:async()=>emptyHome(),entries:async()=>await new Promise(resolve=>release=resolve),stages:async()=>[]});
+ await app.mount();app.applyRoute('#/');await flush();assert.equal(app.route.value.kind,'home');assert.ok(app.state.home);
+ app.applyRoute('#/timeline');assert.equal(app.route.value.kind,'home');assert.equal(app.primaryIndex.value,1);assert.ok(app.state.home);assert.equal(app.loading.value,false);
+ release(page);await flush();await flush();assert.equal(app.route.value.kind,'timeline');assert.deepEqual(app.state.page,page);assert.equal(app.state.home,null);assert.equal(app.pendingPrimary.value,null);assert.equal(app.sectionMotion.value,'forward');app.unmount();
+});
+test('a rapid primary hop cannot restore a stale page after account clearing',async()=>{
+ let release!:(value:any)=>void;const app=makeApp({session:async()=>({username:'alice'}),home:async()=>emptyHome(),entries:async()=>await new Promise(resolve=>release=resolve),stages:async()=>[],review:async()=>({year:2026,years:[],entries:[]})});
+ await app.mount();app.applyRoute('#/');await flush();
+ app.applyRoute('#/timeline');app.applyRoute('#/review');await flush();await flush();assert.equal(app.route.value.kind,'review');assert.equal(app.primaryIndex.value,3);
+ release({items:[{entry:{id:'stale'}}],page:0,hasNext:false});await flush();assert.equal(app.route.value.kind,'review');assert.equal(app.state.page,null);
+ app.applyRoute('#/timeline');stateFns.clearPrivateState(app.state,false);release({items:[{entry:{id:'private'}}],page:0,hasNext:false});await flush();await flush();assert.equal(app.state.page,null);assert.equal(app.pendingPrimary.value,null);app.unmount();
 });

@@ -163,6 +163,7 @@ async function main() {
     async function ready(target = page) {
       await target.locator('.j-private-region').waitFor({state: 'visible'});
       await target.locator('.j-loading').waitFor({state: 'hidden'});
+      await target.locator('.archive-route-stage[data-pending="false"]').waitFor({state:'visible'});
     }
     async function go(hash, target = page) {
       await target.bringToFront();
@@ -206,7 +207,7 @@ async function main() {
       await target.getByLabel('账号', {exact: true}).fill(config.username);
       await target.getByLabel('密码', {exact: true}).fill(config.password);
       const response = target.waitForResponse(response => new URL(response.url()).pathname === '/login' && response.request().method() === 'POST');
-      await target.getByRole('button', {name: '登录并翻开档案', exact: true}).click();
+      await target.getByRole('button', {name: '翻开档案', exact: true}).click();
       await assertStatus(await response, 200, 'real UI login');
       if (verifyOpening) {
         await target.locator('.archive-opening-screen').waitFor({state:'visible', timeout:5000});
@@ -285,6 +286,7 @@ async function main() {
     await login(page, true);
     step('approved four-destination centered navigation');
     const primaryLabels=['书册','时间轴','经历与相册','年度回望'];
+    const primaryThemes=['book','time','gallery','review'];
     for (const width of [1440,390,320]) {
       await page.setViewportSize({width,height:width===1440?1080:844});
       await go('#/');
@@ -304,13 +306,17 @@ async function main() {
         if(index===0)continue;
         await primary.getByRole('link',{name:label,exact:true}).click();await ready();
         assert.equal(await primary.getAttribute('data-active-tab'),String(index));
-        assert.equal(await page.locator('.archive-route-body').getAttribute('data-section-motion'),'forward');
+        assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').getAttribute('data-section-motion'),'forward');
+        assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').getAttribute('data-route-theme'),primaryThemes[index]);
+        const exiting=page.locator('.archive-route-leaving');
+        if(await exiting.count())assert.equal(await exiting.first().getAttribute('aria-hidden'),'true','Outgoing content is inaccessible');
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No horizontal overflow');
       }
       await primary.getByRole('link',{name:'书册',exact:true}).click();await ready();
-      assert.equal(await page.locator('.archive-route-body').getAttribute('data-section-motion'),'backward');
+      assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').getAttribute('data-section-motion'),'backward');
+      assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').getAttribute('data-route-theme'),'book');
       await page.emulateMedia({reducedMotion:'reduce'});
-      assert.equal(await page.locator('.archive-route-body').evaluate(el=>getComputedStyle(el).animationName),'none');
+      assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').evaluate(el=>getComputedStyle(el).animationName),'none');
     }
     await page.setViewportSize({width:1440,height:1080});
     await page.emulateMedia({reducedMotion:'no-preference'});
@@ -319,10 +325,10 @@ async function main() {
     await desktopPrimary.getByRole('link',{name:'年度回望',exact:true}).click();
     await desktopPrimary.getByRole('link',{name:'时间轴',exact:true}).click();await ready();
     assert.equal(await desktopPrimary.getAttribute('data-active-tab'),'1');
-    assert.equal(await page.locator('.archive-route-body').getAttribute('data-section-motion'),'backward');
+    assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').getAttribute('data-section-motion'),'backward');
     await page.goBack();await ready();
     assert.equal(await desktopPrimary.getAttribute('data-active-tab'),'3');
-    assert.equal(await page.locator('.archive-route-body').getAttribute('data-section-motion'),'forward');
+    assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').getAttribute('data-section-motion'),'forward');
     await desktopPrimary.getByRole('link',{name:'书册',exact:true}).click();await ready();
     await page.emulateMedia({reducedMotion:'reduce'});
     evidence.checks.push('centered icon-only desktop chrome; all four desktop/mobile destinations, direction, narrow viewport and reduced motion');

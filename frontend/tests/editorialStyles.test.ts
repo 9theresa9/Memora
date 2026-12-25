@@ -64,7 +64,7 @@ test('book opening is a progressive effect on real pages, not a remount of the p
   const app=readFileSync(new URL('../src/ProductionApp.vue', import.meta.url), 'utf8');
   const region=app.match(/<div v-if="!checking&&state\.username" class="j-private-region"[^>]*>/)?.[0]||'';
   assert.match(region, /:hidden="privateViewLocked\|\|openingBook"/);
-  assert.match(region, /:inert="privacyLocked\|\|openingBook"/);
+  assert.match(region, /:inert="privacyLocked\|\|openingBook\|\|!!pendingPrimary"/);
   assert.doesNotMatch(region, /:key=/);
   const legacy = readFileSync(new URL('../../src/main/resources/templates/login.html',import.meta.url),'utf8');
   // The compatibility form is reachable only by an explicit no-script URL.

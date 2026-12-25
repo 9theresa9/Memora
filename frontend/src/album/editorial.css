@@ -2137,26 +2137,55 @@
   .archive-edition .j-bottom-nav a[aria-current="page"] {background:transparent;box-shadow:none;}
  }
 }
-/* After the real route read settles, the destination arrives lightly in the
-   same direction as the moving navigation highlight. No old private snapshot. */
-.archive-route-body[data-section-motion="forward"] {
- transform-origin:left 28%;animation:archive-section-forward 410ms cubic-bezier(.18,.8,.24,1) both;
+/* Remove the duplicated page banner while preserving a semantic heading. */
+.archive-sr-title {
+ position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
+ clip-path:inset(50%);white-space:nowrap;border:0;
 }
-.archive-route-body[data-section-motion="backward"] {
- transform-origin:right 28%;animation:archive-section-backward 410ms cubic-bezier(.18,.8,.24,1) both;
+.archive-edition .archive-route-stage {position:relative;padding-top:clamp(18px,2.6vw,34px);}
+.archive-edition .archive-route-stage:has(.archive-home) {padding-top:clamp(18px,2.6vw,34px);}
+.archive-edition .archive-review-year-picker {display:flex;justify-content:flex-end;margin:18px 0 0;}
+.archive-edition .archive-review-year-picker .j-year-form {display:flex;align-items:center;gap:12px;padding:8px 14px;border:1px solid #d9e2df;border-radius:16px;background:#fffdf8b0;width:auto;max-width:100%;}
+.archive-edition .archive-review-year-picker .j-year-form>label {margin:0;white-space:nowrap;}
+.archive-edition .archive-review-year-picker .j-year-form .j-actions {margin:0;gap:8px;}
+@media(max-width:640px) {.archive-edition .archive-route-stage {padding-top:16px;}.archive-edition .archive-review-year-picker .j-year-form {flex-wrap:wrap;padding:10px;gap:8px;}}
+/* Concurrent old/new DOM, kept inside the private parent. Target data is ready
+   before this starts; there is no blank frame or simulated network delay. */
+.archive-route-stage {isolation:isolate;}
+.archive-route-leaving {
+ position:absolute!important;top:clamp(18px,2.6vw,34px);left:0;right:0;z-index:0;
+ pointer-events:none!important;user-select:none!important;
 }
-@keyframes archive-section-forward {
- from {opacity:.7;transform:perspective(1800px) translate3d(22px,0,-18px) rotateY(-2deg);}
- to {opacity:1;transform:none;}
+.archive-route-stage[data-motion="forward"] {--section-exit-x:-38px;--section-enter-x:28px;}
+.archive-route-stage[data-motion="backward"] {--section-exit-x:38px;--section-enter-x:-28px;}
+:is(.archive-book-enter-active,.archive-time-enter-active,.archive-gallery-enter-active,.archive-review-enter-active){
+ position:relative;z-index:1;transition:opacity 360ms ease,transform 580ms cubic-bezier(.16,.82,.22,1),clip-path 520ms cubic-bezier(.19,.78,.24,1);
+ will-change:transform,opacity;
 }
-@keyframes archive-section-backward {
- from {opacity:.7;transform:perspective(1800px) translate3d(-22px,0,-18px) rotateY(2deg);}
- to {opacity:1;transform:none;}
+:is(.archive-book-leave-active,.archive-time-leave-active,.archive-gallery-leave-active,.archive-review-leave-active) {
+ transition:opacity 380ms ease,transform 470ms cubic-bezier(.22,.67,.28,1);will-change:transform,opacity;
 }
+:is(.archive-book-leave-to,.archive-time-leave-to,.archive-gallery-leave-to,.archive-review-leave-to) {
+ opacity:0;transform:perspective(1800px) translate3d(var(--section-exit-x,0px),0,-72px) scale(.974);
+}
+.archive-book-enter-from {opacity:.08;transform:perspective(1800px) translate3d(var(--section-enter-x,0px),22px,-74px) rotateX(6deg);}
+.archive-book-enter-active .archive-home-book {animation:archive-book-spread-settle 630ms cubic-bezier(.16,.8,.23,1) both;transform-origin:center center;}
+@keyframes archive-book-spread-settle {from{transform:perspective(1500px) rotateX(8deg) scale(.96);opacity:.5;}to{transform:none;opacity:1;}}
+.archive-time-enter-from {opacity:.12;transform:perspective(1800px) translate3d(var(--section-enter-x,0px),0,-38px) rotateY(-7deg);clip-path:inset(0 12% 0 0 round 18px);}
+.archive-time-enter-active .timeline-book {animation:archive-time-unfold 620ms cubic-bezier(.18,.82,.2,1) both;transform-origin:left center;}
+@keyframes archive-time-unfold {from{transform:perspective(1800px) rotateY(-13deg) translateX(-12px);opacity:.55;}to{transform:none;opacity:1;}}
+.archive-gallery-enter-from {opacity:.08;transform:translate3d(var(--section-enter-x,0px),9px,-35px) scale(.98);}
+.archive-gallery-enter-active .album-grid>li {animation:archive-gallery-photo-arrive 570ms cubic-bezier(.16,.84,.22,1) both;animation-delay:calc(min(var(--gallery-order,0),5)*35ms);}
+.archive-gallery-enter-active .album-grid>li:nth-child(2){--gallery-order:1;}.archive-gallery-enter-active .album-grid>li:nth-child(3){--gallery-order:2;}.archive-gallery-enter-active .album-grid>li:nth-child(4){--gallery-order:3;}.archive-gallery-enter-active .album-grid>li:nth-child(5){--gallery-order:4;}.archive-gallery-enter-active .album-grid>li:nth-child(n+6){--gallery-order:5;}
+@keyframes archive-gallery-photo-arrive {from{opacity:0;transform:translate3d(0,28px,-22px) scale(.95) rotate(-1.4deg);}to{opacity:1;transform:none;}}
+.archive-review-enter-from {opacity:.12;transform:translate3d(0,26px,-35px);clip-path:inset(10% 0 10% 0 round 20px);}
+.archive-review-enter-active .album-year-plate {animation:archive-review-unroll 640ms cubic-bezier(.18,.78,.2,1) both;transform-origin:center top;}
+@keyframes archive-review-unroll {from{clip-path:inset(1% 0 48% 0 round 24px);transform:translateY(-14px) scale(.985);}to{clip-path:inset(0 0 0 0 round 24px);transform:none;}}
+@media(max-width:640px) {.archive-route-leaving{top:16px;}.archive-time-enter-from{clip-path:inset(0 6% 0 0 round 12px);}}
 @media(prefers-reduced-motion:reduce) {
  .archive-edition .j-nav::before,.archive-edition .j-bottom-nav::before,.archive-edition .j-nav a,.archive-edition .j-bottom-nav a {transition:none!important;}
- .archive-route-body[data-section-motion] {animation:none!important;}
+ .archive-route-stage :is(.archive-book-enter-active,.archive-time-enter-active,.archive-gallery-enter-active,.archive-review-enter-active,.archive-book-leave-active,.archive-time-leave-active,.archive-gallery-leave-active,.archive-review-leave-active) {transition:none!important;animation:none!important;transform:none!important;opacity:1!important;clip-path:none!important;}
+ .archive-route-stage :is(.archive-home-book,.timeline-book,.album-grid>li,.album-year-plate){animation:none!important;}
 }
-
 /* Keep directional page motion inside the window without creating a scrolling container. */
 .archive-edition {overflow-x:clip;overflow-y:visible;}

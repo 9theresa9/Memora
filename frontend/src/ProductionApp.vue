@@ -22,7 +22,7 @@ import AlbumHome from './album/AlbumHome.vue';
 import AlbumCollection from './album/AlbumCollection.vue';
 import TimelineBook from './album/TimelineBook.vue';
 import AlbumIcon from './album/AlbumIcon.vue';
-import {primaryTabs,primarySectionIndex,primarySectionMotion} from './album/primaryNavigation';
+import {primaryTabs,primarySectionIndex,primarySectionMotion,primaryRouteTheme} from './album/primaryNavigation';
 import {createCoverMotion,normalizeCoverPoint} from './album/coverMotion';
 import './memory/memory.css';
 import './album/album.css';
@@ -115,7 +115,13 @@ const focusedReading=ref(false);
 const dirty=computed(()=>isDraftDirty(state.draft)||hasReflectionDraft(state.reflection)||isMemoryDirty(state.memoryDraft)||isMemoryDirty(state.conversion));
 const uncertainSubmission=computed(()=>!!state.draft?.attempt?.uncertain||!!state.reflection?.attempt?.uncertain||!!state.memoryDraft?.attempt?.uncertain||!!state.conversion?.attempt?.uncertain);
 const sectionMotion=ref<''|'forward'|'backward'>('');
-const primaryIndex=computed(()=>primarySectionIndex(route.value.kind));
+const pendingPrimary=ref<Route|null>(null);
+const primaryIndex=computed(()=>primarySectionIndex(pendingPrimary.value?.kind||route.value.kind));
+const routeTheme=computed(()=>primaryRouteTheme(route.value.kind));
+function markLeavingRoute(element:Element){
+ const html=element as HTMLElement;html.inert=true;html.setAttribute('aria-hidden','true');html.classList.add('archive-route-leaving');
+}
+
 const activeNav=computed(()=>['fragments','topics','compare'].includes(route.value.kind)?route.value.kind:route.value.kind==='timeline'?'timeline':route.value.kind==='review'?'review':['settings','trash'].includes(route.value.kind)?'settings':['entries','entry','entryEditor'].includes(route.value.kind)?'entries':'home');
 const pageTitle=computed(()=>activeNav.value==='fragments'?'待整理片段':activeNav.value==='topics'?'人生专题':activeNav.value==='compare'?'当时与现在':activeNav.value==='home'?'人生章节':activeNav.value==='timeline'?'人生时间轴':activeNav.value==='entries'?'经历与感悟':activeNav.value==='review'?'年度回望':'整理与备份');
 const listRoute=computed(()=>['entries','timeline','trash'].includes(route.value.kind)?route.value as {kind:ListKind;filters:Filters}:null);
@@ -141,7 +147,7 @@ const safetyCenter=createSafetyCenter(api,safetyState,reason=>failure(reason),()
  fence.invalidate();clearPrivateState(state,false);clearLoaded();password.value='';username.value='';announceAuthChange();
  authNote.value='当前会话已退出，本页的私人内容已清除。成功暂存的文字草稿可在原账号重新登录后恢复。';
 });
-const stopAccountWatch=watch(()=>state.username,owner=>{if(!owner){loginOpen.value=false;openingBook.value=false;}sectionMotion.value='';closeMore();photoChangePending.value=null;focusedReading.value=false;collectionMode.value='album';privateGeneration++;recoveryBusy.value=false;entryConflict.value=null;chapterConflict.value=null;chapterReviewDraft=null;recoveryManager.setAccount(owner);},{flush:'sync'});
+const stopAccountWatch=watch(()=>state.username,owner=>{if(!owner){loginOpen.value=false;openingBook.value=false;}sectionMotion.value='';pendingPrimary.value=null;closeMore();photoChangePending.value=null;focusedReading.value=false;collectionMode.value='album';privateGeneration++;recoveryBusy.value=false;entryConflict.value=null;chapterConflict.value=null;chapterReviewDraft=null;recoveryManager.setAccount(owner);},{flush:'sync'});
 const stopDraftWatch=watch(()=>[state.username,privacyLocked.value,busy.value,activeRecoveryDraft.value,activeRecoveryDraft.value?JSON.stringify(serializeServerDraft(activeRecoveryDraft.value,0)):''],()=>{
  const draft=activeRecoveryDraft.value;recoveryManager.observe(draft,!privacyLocked.value&&!busy.value,!!draft&&(draft.kind==='entry'?isDraftDirty(draft):isMemoryDirty(draft)));
 },{flush:'sync'});
@@ -243,6 +249,7 @@ function failure(reason:unknown,mutation=false,context:'archive'|'login'='archiv
 }
 function setFilters(filters:Filters){filter.q=filters.q||'';filter.year=filters.year?.toString()||'';filter.category=filters.category||'';filter.stageId=filters.stageId||'';filter.highlight=!!filters.highlight;}
 async function loadRoute(){
+ pendingPrimary.value=null;
  if(!state.username)return;
  if(['entryEditor','fragments','topics'].includes(route.value.kind))void recoveryManager.refresh();
  const stamp=fence.next(),r=route.value;loading.value=true;resetFeedback();clearLoaded();
@@ -286,12 +293,38 @@ const historyKey=typeof savedHistory?.key==='string'?savedHistory.key:crypto.ran
 let historyIndex=Number.isInteger(savedHistory?.index)?savedHistory.index:0;
 let restoringHistory=false;
 function historyState(index:number){return {...history.state,journal:{key:historyKey,index}};}
+function hasPrimaryContent(){
+ const kind=route.value.kind;
+ return kind==='home'?!!state.home:kind==='timeline'||kind==='entries'?!!state.page:kind==='review'?!!state.review:false;
+}
+async function switchPrimary(next:Route,hash:string){
+ const owner=state.username,stamp=fence.next();pendingPrimary.value=next;resetFeedback();
+ const current=()=>fence.current(stamp)&&state.username===owner&&acceptedHash.value===hash;
+ try{
+  let install:()=>void;
+  if(next.kind==='home'){const data=await api.home();install=()=>{state.home=data;state.stages=data.stages;};}
+  else if(next.kind==='timeline'||next.kind==='entries'){const [page,stages]=await Promise.all([api.entries(next.filters),api.stages()]);install=()=>{setFilters(next.filters);state.page=page;state.stages=stages;};}
+  else if(next.kind==='review'){const data=await api.review(next.year);install=()=>{state.review=data;selectedYear.value=String(data.year);};}
+  else return;
+  if(!current())return;
+  sectionMotion.value=privateViewLocked.value?'':primarySectionMotion(route.value.kind,next.kind);
+  clearLoaded();route.value=next;install();pendingPrimary.value=null;void focusPage();
+ }catch(reason){
+  if(!current())return;
+  sectionMotion.value='';pendingPrimary.value=null;clearLoaded();route.value=next;failure(reason);void focusPage();
+ }
+}
 function applyRoute(hash:string,discardDraft=true){
  closeMore();
  if(discardDraft){state.draft=null;state.reflection=null;state.memoryDraft=null;state.conversion=null;state.memoryConflict=null;}
- const next=parseRoute(hash);
- sectionMotion.value=primarySectionMotion(route.value.kind,next.kind);
- acceptedHash.value=hash;route.value=next;notice.value='';void loadRoute();void focusPage();
+ const next=parseRoute(hash);acceptedHash.value=hash;notice.value='';
+ if(pendingPrimary.value&&JSON.stringify(next)===JSON.stringify(route.value)){
+  fence.invalidate();pendingPrimary.value=null;sectionMotion.value='';resetFeedback();return;
+ }
+ if(state.username&&!privateViewLocked.value&&!loading.value&&hasPrimaryContent()&&primaryRouteTheme(next.kind)!=='none'&&primaryRouteTheme(next.kind)!==routeTheme.value){
+  void switchPrimary(next,hash);return;
+ }
+ sectionMotion.value='';pendingPrimary.value=null;route.value=next;void loadRoute();void focusPage();
 }
 function navigate(hash:string,confirmed=false){
  if(hash===acceptedHash.value)return;
@@ -712,7 +745,7 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafe
         <div class="archive-physical-book" data-book-identity="continuous">
           <div class="archive-book-paper" id="archive-login-panel">
             <div class="archive-paper-rule" aria-hidden="true"></div>
-      <form v-if="loginPanelVisible&&!checking" class="j-login-form archive-login-form" @submit.prevent="signIn"><h2 id="archive-login-heading">翻开你的书册</h2><p v-if="authNote" class="j-auth-note" role="status">{{authNote}}</p><p v-else class="j-muted">使用已有账号登录你的私人档案。</p><p v-if="error" class="j-error" role="alert">{{error}}</p><template v-if="!logoutPending"><div class="j-field"><label for="username">账号</label><input id="username" v-model="username" name="username" autocomplete="username" required :disabled="loginBusy||busy" autocapitalize="none" spellcheck="false"></div><div class="j-field"><label for="password">密码</label><input id="password" v-model="password" name="password" type="password" autocomplete="current-password" required :disabled="loginBusy||busy"></div><button class="j-button j-button-ink" type="submit" :disabled="loginBusy||busy"><span v-if="loginBusy" class="archive-button-spinner" aria-hidden="true"></span>{{loginBusy?'正在翻开…':'登录并翻开档案'}}</button></template><button v-else type="button" class="j-button j-button-ink" :disabled="busy||recoveryBusy" @click="signOut(true)">{{busy?'退出中…':'重试退出登录'}}</button></form>
+      <form v-if="loginPanelVisible&&!checking" class="j-login-form archive-login-form" @submit.prevent="signIn"><h2 id="archive-login-heading">翻开你的书册</h2><p v-if="authNote" class="j-auth-note" role="status">{{authNote}}</p><p v-else class="j-muted">使用已有账号登录你的私人档案。</p><p v-if="error" class="j-error" role="alert">{{error}}</p><template v-if="!logoutPending"><div class="j-field"><label for="username">账号</label><input id="username" v-model="username" name="username" autocomplete="username" required :disabled="loginBusy||busy" autocapitalize="none" spellcheck="false"></div><div class="j-field"><label for="password">密码</label><input id="password" v-model="password" name="password" type="password" autocomplete="current-password" required :disabled="loginBusy||busy"></div><button class="j-button j-button-ink" type="submit" :disabled="loginBusy||busy"><span v-if="loginBusy" class="archive-button-spinner" aria-hidden="true"></span>{{loginBusy?'正在翻开…':'翻开档案'}}</button></template><button v-else type="button" class="j-button j-button-ink" :disabled="busy||recoveryBusy" @click="signOut(true)">{{busy?'退出中…':'重试退出登录'}}</button></form>
           </div>
           <div class="archive-cover-hinge" aria-hidden="true">
            <div class="archive-cover-cloth archive-cover-front"><img :src="coverUrl" alt=""><div><span>我的人生书册</span><strong>简<br>章</strong><span>未完待续</span></div><span class="archive-cover-shine"></span><span class="archive-cover-responsive-glare"></span></div>
@@ -729,7 +762,7 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafe
      <div v-if="checking" class="archive-arrival-loader" role="status"><span class="archive-loading-book" aria-hidden="true"><i></i><i></i><i></i></span><span>正在开启档案…</span></div>
      <footer class="archive-entrance-foot"><span>一页一页，成为自己。</span><span>天空与海 · AI 生成的装饰封面</span></footer>
    </section>
-   <div v-if="!checking&&state.username" class="j-private-region" :hidden="privateViewLocked||openingBook" :inert="privacyLocked||openingBook">
+   <div v-if="!checking&&state.username" class="j-private-region" :hidden="privateViewLocked||openingBook" :inert="privacyLocked||openingBook||!!pendingPrimary">
 
     <DraftRecovery v-if="recoveryKind" :state="recoveryState" :kind="recoveryKind" :editing="!!activeRecoveryDraft" :busy="busy||recoveryBusy" :blocked="!!activeRecoveryDraft&&!recoveryManager.canSubmit(activeRecoveryDraft)" @refresh="recoveryManager.refresh" @retry="recoveryManager.flush" @recover="recoverPrivateDraft" @discard="discardPrivateDraft"/>
     <section v-if="state.draft?.kind==='entry'&&state.draft.id&&(state.draft.attempt?.uncertain||conflict)" class="memory-recovery j-notice" aria-label="经历保存结果核对"><h2>先核对服务器上的经历</h2><p>本页文字与照片仍保留。原提交可能已经保存；不会自动更换版本号或重复上传照片。</p><button class="j-button j-button-light" :disabled="busy||recoveryBusy" @click="readEntryVersion">读取服务器版本</button></section>
@@ -741,8 +774,10 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafe
     <section v-if="state.memoryConflict" class="memory-recovery j-reading-sheet" aria-label="服务器当前版本"><template v-if="'fragment' in state.memoryConflict"><h2>服务器上的片段 · 版本 {{state.memoryConflict.fragment.version}}</h2><p class="j-prose">{{state.memoryConflict.fragment.body}}</p><p>{{state.memoryConflict.fragment.dateLabel}}</p><div v-if="!state.memoryConflict.fragment.deleted" class="fragment-photos"><img v-for="photo in state.memoryConflict.photos" :key="photo.id" :src="fragmentPhotoUrl(photo.id,true)" alt="服务器已保存的片段照片"></div><p v-if="state.memoryConflict.fragment.deleted||state.memoryConflict.fragment.convertedEntryId">这条片段已移入回收站或整理成经历，只能保留原文或查看关联记录。</p></template><template v-else><h2>{{state.memoryConflict.topic.title}} · 版本 {{state.memoryConflict.topic.version}}</h2><p class="j-prose">{{state.memoryConflict.topic.description}}</p><ol><li v-for="item in state.memoryConflict.entries" :key="item.entryId">{{item.unavailable?'原经历暂不可用':item.entry?.title}}</li></ol></template><p>继续编辑会保留本页文字与排序，采用上方版本号。曾尝试上传的照片会单独保留，待你检查后决定是否再次加入。</p><div class="j-actions"><button class="j-button j-button-ink" :disabled="busy||recoveryBusy" @click="rebaseMemoryDraft">保留本页内容，继续编辑</button><button class="j-text-button" :disabled="busy||recoveryBusy" @click="useServerMemoryVersion">使用服务器版本</button></div></section>
     <section v-if="state.memoryDraft?.kind==='fragment'&&state.memoryDraft.heldFiles.length" class="memory-recovery j-notice" aria-label="待核对的照片"><h2>这些照片没有自动再次上传</h2><p>它们可能已在上次保存中上传。请对照服务器照片后逐张决定，避免重复。</p><ul><li v-for="(file,index) in state.memoryDraft.heldFiles" :key="index">{{file.name}} <button class="j-text-button" :disabled="busy||state.memoryDraft.attempt?.uncertain" @click="chooseHeldFragmentPhoto(index,true)">加入下次上传</button><button class="j-text-button" :disabled="busy||state.memoryDraft.attempt?.uncertain" @click="chooseHeldFragmentPhoto(index,false)">无需再传</button></li></ul></section>
     <section v-if="resolvedConversion&&state.conversion" class="memory-recovery j-notice" aria-label="已整理片段的结果核对"><h2>这条片段已关联到一段经历</h2><p>请核对已生成经历。当前表单内容仍在内存中：{{state.conversion.form.title||'未填写标题'}}，{{state.conversion.form.feelings||'未填写当时感受'}}。</p><a :href="`#/entries/${resolvedConversion.fragment.convertedEntryId}${resolvedConversion.fragment.convertedEntryUnavailable?'?trash=true':''}`" target="_blank" rel="noopener" class="j-text-link">在新标签页核对已生成经历</a><button class="j-text-button" :disabled="busy||recoveryBusy" @click="acknowledgeConversion">确认关联，结束本次整理</button></section>
+    <div class="archive-route-stage" :data-motion="sectionMotion" :data-pending="!!pendingPrimary">
     <div v-if="loading" class="j-loading archive-page-loader" role="status"><span class="archive-loading-book" aria-hidden="true"><i></i><i></i><i></i></span>正在翻开这一页…</div>
-    <div v-else class="archive-route-body" :data-section-motion="sectionMotion">
+    <Transition :name="'archive-'+routeTheme" :css="!!sectionMotion&&!privateViewLocked" @before-leave="markLeavingRoute">
+    <div v-if="!loading" :key="route.kind" class="archive-route-body" :data-section-motion="sectionMotion" :data-route-theme="routeTheme">
     <template v-if="route.kind==='home'&&state.home">
      <AlbumHome :home="state.home" :cover="cover"/>
     </template>
@@ -764,7 +799,8 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafe
     <article v-else-if="route.kind==='chapter'&&chapter&&state.chapter" class="j-reading-page album-chapter-page"><div class="j-page-topline"><a href="#/" class="j-back-link">返回人生章节</a><a :href="`#/chapters/${chapter.id}/edit`" class="j-text-link">整理这一章</a></div><header class="album-chapter-cover"><img :src="base+'album-ocean.jpg'" alt="AI 生成的海面，章节装饰封面"><div><p>{{stageYears(chapter)}}<span v-if="chapter.ongoing">正在经历</span></p><h1>{{chapter.title}}</h1><p v-if="chapter.summary" class="j-lead">{{chapter.summary}}</p><p class="j-meta"><span>{{chapter.experienceCount}} 段经历</span><span>{{chapter.reflectionCount}} 则感悟</span></p></div><small>AI 生成装饰封面</small></header><section class="j-section"><div class="j-section-heading"><h2>收录在这一章</h2><a :href="`#/write?chapter=${chapter.id}`" class="j-button j-button-light">＋ 写一段经历</a></div><EntryCollection v-if="stageEntries.length" :items="stageEntries" :busy="busy||recoveryBusy" :reflection="null" @favorite="favorite"/><p v-else class="j-empty-inline">这一章还没有经历，先留个位置给未来的故事。</p><a v-if="chapter.experienceCount>state.chapter.entries.length" :href="`#/entries?stageId=${chapter.id}`" class="j-text-link">当前展示最早的 {{state.chapter.entries.length}} 段，分批查看全部经历</a></section><ReflectionSection :reflections="state.chapter.reflections" :target-id="chapter.id" target-kind="chapter" :title="chapter.title" :draft="state.reflection" :busy="busy||recoveryBusy" @open="openReflection" @save="saveReflection" @cancel="cancelReflection"/></article>
     <article v-else-if="route.kind==='entry'&&entry&&state.entry" class="j-reading-page album-entry-page"><div class="j-page-topline"><a :href="entry.deleted?'#/trash':'#/entries'" class="j-back-link">返回{{entry.deleted?'回收站':'经历与感悟'}}</a><div class="album-reading-tools"><button type="button" class="j-text-button" :aria-pressed="focusedReading" @click="focusedReading=!focusedReading"><AlbumIcon :name="focusedReading?'close':'focus'"/>{{focusedReading?'退出专注':'专注阅读'}}</button><a v-if="!entry.deleted" :href="`#/write?id=${entry.id}`" class="j-text-link">编辑这一段</a></div></div><p v-if="entry.deleted" class="j-notice">这段经历在回收站中。恢复后可以继续编辑、查看照片和追加感悟。</p><header class="j-detail-header"><p class="j-muted">{{entry.dateLabel}}</p><h1>{{entry.title}}</h1><p class="j-meta"><span>{{entry.categoryLabel}}</span><span v-if="entry.place">{{entry.place}}</span><span v-if="entry.mood">{{entry.mood}}</span><span v-if="entry.highlight">✧ 珍藏时刻</span></p><a v-if="entry.stageId" :href="`#/chapters/${entry.stageId}`" class="j-text-link">收录于：{{entry.stageTitle}}</a></header><div class="album-entry-spread"><div class="j-reading-sheet"><h2 class="j-reading-label">发生的事</h2><p class="j-prose">{{entry.body}}</p><section v-if="entry.feelings" class="j-feelings"><h2>当时的感受</h2><p class="j-prose">{{entry.feelings}}</p></section><p v-if="entry.tags" class="j-tags">标签：{{entry.tags}}</p></div><PhotoGallery :key="entry.id" :photos="state.entry.photos" :removed-photos="state.entry.removedPhotos" :busy="busy||recoveryBusy" :readonly="entry.deleted" @remove="removePhoto" @restore="restorePhoto" @unavailable="checkSession"/></div><a v-if="!entry.deleted" :href="`#/compare?entry=${entry.id}`" class="j-text-link memory-compare-link">对照当时与后来的感悟</a><ReflectionSection :reflections="state.entry.reflections" :target-id="entry.id" target-kind="entry" :title="entry.title" :draft="state.reflection" :busy="busy||recoveryBusy" :readonly="entry.deleted" @open="openReflection" @save="saveReflection" @cancel="cancelReflection"/><div class="j-record-actions"><button v-if="entry.deleted" type="button" class="j-button j-button-ink" :disabled="busy||recoveryBusy" @click="restore(state.entry)">恢复经历</button><template v-else><button type="button" class="j-button j-button-light" :disabled="busy||recoveryBusy" :aria-pressed="entry.highlight" @click="favorite(state.entry)">{{entry.highlight?'取消珍藏':'珍藏这个时刻'}}</button><button type="button" class="j-text-button j-danger" :disabled="busy||recoveryBusy" @click="moveToTrash">移入回收站</button></template></div></article>
     <template v-else-if="listRoute&&state.page">
-     <header class="j-page-heading j-heading-with-action"><div><h1>{{listRoute.kind==='timeline'?'时间之书':listRoute.kind==='trash'?'回收站':'经历与感悟'}}</h1><p>{{listRoute.kind==='timeline'?'沿着时间轴，翻开一页页人生。':listRoute.kind==='trash'?'移走的经历仍在这里，文字、照片与感悟可以一起恢复。':'那些平常的、特别的、值得记得的日子。'}}</p></div><a v-if="listRoute.kind!=='trash'" href="#/write" class="j-button j-button-ink">＋ 记一段经历</a><a v-else href="#/settings" class="j-text-link">返回整理与备份</a></header>
+     <header v-if="listRoute.kind==='trash'" class="j-page-heading j-heading-with-action"><div><h1>回收站</h1><p>移走的经历仍在这里，文字、照片与感悟可以一起恢复。</p></div><a href="#/settings" class="j-text-link">返回整理与备份</a></header>
+     <h1 v-else class="archive-sr-title">{{listRoute.kind==='timeline'?'时间之书':'经历与感悟'}}</h1>
      <details class="album-filter-drawer" :open="!!(filter.q||filter.year||filter.category||filter.stageId||filter.highlight)"><summary><AlbumIcon name="search"/>找一段记忆<span>关键词、时间、章节与珍藏</span></summary><form class="j-filters" @submit.prevent="applyFilters"><div class="j-field j-filter-search"><label for="filter-search">找一段记忆</label><input id="filter-search" v-model="filter.q" type="search" maxlength="200" placeholder="标题、正文、感受、标签或地点"></div><div class="j-field"><label for="filter-year">年份</label><input id="filter-year" v-model="filter.year" type="number" min="1" max="9999" placeholder="全部年份"></div><div class="j-field"><label for="filter-category">类别</label><select id="filter-category" v-model="filter.category"><option value="">全部类别</option><option v-for="item in categories" :key="item.value" :value="item.value">{{item.label}}</option></select></div><div class="j-field"><label for="filter-stage">章节</label><select id="filter-stage" v-model="filter.stageId"><option value="">全部章节</option><option v-for="item in state.stages" :key="item.id" :value="item.id">{{item.title}}</option></select></div><label class="j-check"><input v-model="filter.highlight" type="checkbox">只看珍藏</label><div class="j-actions"><button type="submit" class="j-button j-button-ink" :disabled="busy||recoveryBusy">查找</button><a :href="`#/${listRoute.kind}`" class="j-text-link">清除筛选</a></div></form></details>
      <div class="album-collection-bar"><p class="j-results-caption">第 {{state.page.page+1}} 页 / 本页 {{state.page.items.length}} 段经历<span v-if="listRoute.kind==='timeline'">按发生时间从近到远排列，时间不详的记忆排在最后。模糊日期保留原有精度。</span><span v-else-if="listRoute.kind==='entries'">相册与列表都只展示当前页</span></p><div v-if="listRoute.kind==='entries'" class="album-segment" role="group" aria-label="当前页浏览方式"><button type="button" :aria-pressed="collectionMode==='album'" @click="collectionMode='album'"><AlbumIcon name="photo"/>相册</button><button type="button" :aria-pressed="collectionMode==='list'" @click="collectionMode='list'"><AlbumIcon name="list"/>列表</button></div></div>
      <AlbumCollection v-if="listRoute.kind==='entries'&&collectionMode==='album'&&state.page.items.length" :items="state.page.items" :busy="busy||recoveryBusy||privacyLocked" :active="!privateViewLocked" @favorite="favorite" @unavailable="checkSession"/>
@@ -773,9 +809,11 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafe
      <div v-else class="j-empty"><h2>{{listRoute.kind==='trash'?'回收站里没有符合条件的经历。':'还没有找到这一段。'}}</h2><p>可以换一个关键词，或清除筛选再看看。</p><a :href="`#/${listRoute.kind}`" class="j-text-link">查看全部</a></div>
      <nav v-if="state.page.page>0||state.page.hasNext" class="j-pagination" aria-label="经历分页"><a v-if="state.page.page>0" :href="pageLink(state.page.page-1)" class="j-button j-button-light">{{listRoute.kind==='timeline'?'上一册':'上一页'}}</a><span v-else></span><span>第 {{state.page.page+1}} {{listRoute.kind==='timeline'?'册':'页'}}</span><a v-if="state.page.hasNext" :href="pageLink(state.page.page+1)" class="j-button j-button-light">{{listRoute.kind==='timeline'?'下一册':'下一页'}}</a><span v-else></span></nav>
     </template>
-    <template v-else-if="route.kind==='review'&&state.review"><header class="j-page-heading j-heading-with-action"><div><h1>{{state.review.year}}，回望这一年。</h1><p>从写下的经历里，看见这一年留下的痕迹。</p></div><form class="j-year-form" @submit.prevent="openYear"><label for="review-year">回望年份</label><div class="j-actions"><input id="review-year" v-model="selectedYear" list="review-years" type="number" min="1" max="9999" required><datalist id="review-years"><option v-for="year in state.review.years" :key="year" :value="year"></option></datalist><button type="submit" class="j-button j-button-light">翻阅</button></div></form></header><div class="album-year-plate"><img :src="base+'album-train.jpg'" alt="AI 生成的列车窗外风景，装饰封面"><div><span>{{state.review.year}}</span><h2>这一年，走到这里。</h2><p>{{state.review.total}} 段经历，{{state.review.highlights}} 个珍藏时刻，写在 {{state.review.stageCount}} 个人生章节里。</p></div><small>AI 生成装饰封面</small></div><section class="j-section"><h2>这一年的生活侧面</h2><ul class="j-category-counts"><li v-for="item in state.review.categoryCounts" :key="item.label"><span>{{item.label}}</span><strong>{{item.count}} 段</strong></li></ul></section><section class="j-section"><div class="j-section-heading"><h2>这一年的珍藏时刻</h2><a :href="`#/entries?year=${state.review.year}`" class="j-text-link">查看这一年的全部经历</a></div><EntryCollection v-if="reviewEntries.length" :items="reviewEntries" :busy="busy||recoveryBusy" :reflection="null" @favorite="favorite"/><p v-else class="j-empty-inline">这一年还没有珍藏时刻。可以在经历中选择想珍藏的记忆。</p></section><p class="j-closing">不必急着给这一年下结论。</p></template>
+    <template v-else-if="route.kind==='review'&&state.review"><h1 class="archive-sr-title">{{state.review.year}}，回望这一年。</h1><div class="album-year-plate"><img :src="base+'album-train.jpg'" alt="AI 生成的列车窗外风景，装饰封面"><div><span>{{state.review.year}}</span><h2>这一年，走到这里。</h2><p>{{state.review.total}} 段经历，{{state.review.highlights}} 个珍藏时刻，写在 {{state.review.stageCount}} 个人生章节里。</p></div><small>AI 生成装饰封面</small></div><div class="archive-review-year-picker"><form class="j-year-form" @submit.prevent="openYear"><label for="review-year">回望年份</label><div class="j-actions"><input id="review-year" v-model="selectedYear" list="review-years" type="number" min="1" max="9999" required><datalist id="review-years"><option v-for="year in state.review.years" :key="year" :value="year"></option></datalist><button type="submit" class="j-button j-button-light">翻阅</button></div></form></div><section class="j-section"><h2>这一年的生活侧面</h2><ul class="j-category-counts"><li v-for="item in state.review.categoryCounts" :key="item.label"><span>{{item.label}}</span><strong>{{item.count}} 段</strong></li></ul></section><section class="j-section"><div class="j-section-heading"><h2>这一年的珍藏时刻</h2><a :href="`#/entries?year=${state.review.year}`" class="j-text-link">查看这一年的全部经历</a></div><EntryCollection v-if="reviewEntries.length" :items="reviewEntries" :busy="busy||recoveryBusy" :reflection="null" @favorite="favorite"/><p v-else class="j-empty-inline">这一年还没有珍藏时刻。可以在经历中选择想珍藏的记忆。</p></section><p class="j-closing">不必急着给这一年下结论。</p></template>
     <template v-else-if="route.kind==='settings'"><header class="j-page-heading"><h1>整理与备份</h1><p>让记忆有序，也给它们留一份妥善保管的副本。</p></header><SafetySettings :state="safetyState" :busy="busy||safetyState.busy" @refresh="safetyCenter.load()" @revoke="revokeSecuritySession" @events="page=>safetyCenter.load(page)" @history="page=>safetyCenter.load(undefined,page)" @export="downloadArchive"/><div class="j-settings"><section><div><h2>回收站</h2><p>查看移走的经历，将文字、照片和感悟一起恢复。</p></div><a href="#/trash" class="j-button j-button-light">打开回收站</a></section><section><div><h2>登录与退出</h2><p>当前账号：{{state.username}}。退出会清除本页的私人内容和未保存草稿。</p></div><button type="button" class="j-button j-button-light" :disabled="busy||privacyLocked" @click="signOut()">退出登录</button></section></div></template>
     <div v-else-if="!error" class="j-empty"><h1>这一页不在这里。</h1><p>链接可能已改变，或这段内容已不再可用。</p><a href="#/" class="j-button j-button-light">回到人生章节</a></div>
+    </div>
+    </Transition>
     </div>
    </div>
    <footer v-if="state.username&&!checking&&!openingBook" class="j-footer"><span>简章 · 你的人生，未完待续。</span><div><button type="button" class="j-text-button" :disabled="busy||privacyLocked" @click="signOut()">退出登录</button></div></footer>
