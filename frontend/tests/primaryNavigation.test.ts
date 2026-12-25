@@ -29,3 +29,12 @@ test('desktop and mobile consume the same destinations and secondary menu exclud
  assert.match(css,/grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
  assert.match(css,/prefers-reduced-motion:reduce/);
 });
+
+test('More is an independent right-aligned icon-only control with an accessible label',()=>{
+ const s=readFileSync(new URL('../src/ProductionApp.vue',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../src/album/editorial.css',import.meta.url),'utf8');
+ assert.match(s,/<\/nav>\s*<\/div>\s*<details ref="moreMenu"/);
+ assert.match(s,/<summary aria-label="更多功能"[^>]*><AlbumIcon name="more"\/><\/summary>/);
+ assert.match(css,/\.archive-edition \.archive-more\s*\{[^}]*grid-column:3[^}]*justify-self:end/);
+ assert.match(css,/\.archive-edition\s*\{overflow-x:clip;overflow-y:visible;\}/);
+});

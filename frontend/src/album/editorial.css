@@ -2069,7 +2069,7 @@
  .archive-session-spinner {opacity:.7;}
 }
 
-/* Approved private chrome: icon-only brand; four equal destinations + More centered as one unit. */
+/* Approved private chrome: icon-only brand; four equal destinations centered, More at the opposite edge. */
 .archive-edition:is(.album-app,.glass-surface) .j-header-inner {
  display:grid;grid-template-columns:minmax(44px,1fr) auto minmax(44px,1fr);
  align-items:center;gap:0;min-height:76px;
@@ -2080,8 +2080,9 @@
 .archive-edition .archive-nav-group {
  grid-column:2;display:flex;align-items:center;justify-content:center;gap:12px;min-width:0;
 }
-.archive-edition .archive-more {margin-left:0;order:0;flex:none;}
-.archive-edition .archive-more>summary {background:transparent;border:1px solid transparent;}
+.archive-edition .archive-more {grid-column:3;justify-self:end;margin-left:0;order:0;flex:none;}
+.archive-edition .archive-more>summary {width:44px;height:44px;padding:0;display:grid;place-items:center;background:transparent;border:1px solid transparent;}
+.archive-edition .archive-more>summary .album-icon {width:23px;height:23px;}
 .archive-edition .archive-more>summary:hover,.archive-edition .archive-more[open]>summary {background:#f8fbfdb8;border-color:#c6d7df7a;}
 .archive-edition:is(.album-app,.glass-surface) .j-nav {
  position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
@@ -2111,13 +2112,14 @@
 @media(max-width:760px) and (min-width:641px) {
  .archive-edition .archive-nav-group {gap:6px;}
  .archive-edition:is(.album-app,.glass-surface) .j-nav {width:352px;}
- .archive-edition .archive-more>summary {padding-inline:8px;}
+ 
 }
 @media(max-width:640px) {
  .archive-edition:is(.album-app,.glass-surface) .j-header-inner {
   grid-template-columns:1fr auto;min-height:62px;gap:8px;
  }
- .archive-edition .archive-nav-group {grid-column:2;justify-self:end;}
+ .archive-edition .archive-nav-group {display:none;}
+ .archive-edition .archive-more {grid-column:2;justify-self:end;}
  .archive-edition:is(.album-app,.glass-surface) .j-nav {display:none;}
  .archive-edition .j-bottom-nav {
   isolation:isolate;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));

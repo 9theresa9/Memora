@@ -294,7 +294,12 @@ async function main() {
       if(width===1440)assert.ok(await page.locator('.archive-nav-group').evaluate(el=>{
         const group=el.getBoundingClientRect(),header=el.closest('.j-header-inner').getBoundingClientRect();
         return Math.abs(group.x+group.width/2-header.x-header.width/2)<=2;
-      }),'The complete primary group including More is centered');
+      }),'The four primary destinations are centered');
+      assert.equal((await page.locator('.archive-more summary').textContent()).trim(),'','More is icon-only');
+      assert.ok(await page.locator('.archive-more').evaluate(el=>{
+        const button=el.getBoundingClientRect(),header=el.closest('.j-header-inner').getBoundingClientRect();
+        return header.right-button.right<=36 && button.left>header.x+header.width/2;
+      }),'More remains at the right edge');
       for (const [index,label] of primaryLabels.entries()) {
         if(index===0)continue;
         await primary.getByRole('link',{name:label,exact:true}).click();await ready();

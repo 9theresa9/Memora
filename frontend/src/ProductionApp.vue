@@ -662,11 +662,11 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafe
      <nav v-if="state.username" aria-label="主导航" class="j-nav" :data-active-tab="primaryIndex">
       <a v-for="(tab,index) in primaryTabs" :key="tab.href" :href="tab.href" :aria-current="primaryIndex===index?'page':undefined">{{tab.label}}</a>
      </nav>
-     <details ref="moreMenu" class="archive-more" @keydown.esc.stop.prevent="closeMore">
-      <summary aria-label="更多功能"><AlbumIcon name="more"/>更多</summary>
-      <nav aria-label="更多功能" class="archive-more-menu"><a href="#/write">写一页</a><a href="#/fragments">片段箱</a><a href="#/topics">人生专题</a><a href="#/compare">当时与现在</a><a href="#/settings">整理与备份</a><button type="button" :disabled="busy||privacyLocked" @click="signOut()">退出登录</button></nav>
-     </details>
     </div>
+    <details ref="moreMenu" class="archive-more" @keydown.esc.stop.prevent="closeMore">
+      <summary aria-label="更多功能" title="更多功能"><AlbumIcon name="more"/></summary>
+      <nav aria-label="更多功能" class="archive-more-menu"><a href="#/write">写一页</a><a href="#/fragments">片段箱</a><a href="#/topics">人生专题</a><a href="#/compare">当时与现在</a><a href="#/settings">整理与备份</a><button type="button" :disabled="busy||privacyLocked" @click="signOut()">退出登录</button></nav>
+    </details>
    </div>
   </header>
   <main id="main" ref="main" tabindex="-1" class="j-main">
