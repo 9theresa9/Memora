@@ -12,7 +12,7 @@ const javascript=ts.transpile(source,{target:ts.ScriptTarget.ES2022,module:ts.Mo
 function mount(reduced=false){
  const props=vue.reactive({items:[...['September','August','July'].map((id)=>({entry:{id,title:id},reflections:[]}))],active:true,busy:false});
  const disposals:Function[]=[];
- const factory=new Function('vue','inputProps','window','disposals',`const {computed,ref,watch}=vue;const onBeforeUnmount=fn=>disposals.push(fn);const defineProps=()=>inputProps;const defineEmits=()=>()=>{};\n${javascript}\nreturn {index,turn,selected,motion,sheets,finishTurn};`);
+ const factory=new Function('vue','inputProps','window','disposals',`const {computed,ref,watch}=vue;const onBeforeUnmount=fn=>disposals.push(fn);const defineProps=()=>inputProps;const defineEmits=()=>()=>{};\n${javascript}\nreturn {index,turn,selected,motion,sheets,finishTurn,requestedIndex};`);
  const scope=vue.effectScope();
  const app=scope.run(()=>factory(vue,props,{matchMedia:()=>({matches:reduced})},disposals))!;
  return {...app, props, dispose(){for(const fn of disposals)fn();scope.stop();}};
@@ -33,11 +33,14 @@ test('earlier dates flip the old front out; later dates swing the target front b
   assert.deepEqual(app.sheets.value.map((s:any)=>s.item.entry.id),['September']);
  }finally{app.dispose();}
 });
-test('new turns supersede stale animation events; locking, data reset and reduced motion do not retain an outgoing page',()=>{
+test('rapid turns finish the current physical leaf before advancing to the queued destination; lock and reduced motion remove it',()=>{
  const app=mount();
  try{
+  const firstRenderKey=app.sheets.value[0].renderKey;
   app.turn(1);const firstKey=app.motion.value.key;
-  app.turn(2);assert.notEqual(app.motion.value.key,firstKey);
+  assert.equal(app.sheets.value[1].renderKey,firstRenderKey,'the old article rotates without remounting');
+  app.turn(2);assert.equal(app.motion.value.key,firstKey);assert.equal(app.requestedIndex.value,2);
+  app.finishTurn(firstKey);assert.notEqual(app.motion.value.key,firstKey);
   app.finishTurn(firstKey);assert.ok(app.motion.value);
   app.props.active=false;assert.equal(app.motion.value,null);assert.equal(app.sheets.value.length,0);
   app.turn(0);assert.equal(app.index.value,2);

@@ -73,8 +73,8 @@ let loginFocusGeneration=0;
     element.style.setProperty('--memory-book-ry',`${x*10}deg`);
     element.style.setProperty('--memory-book-x',`${x*11}px`);
     element.style.setProperty('--memory-book-y',`${y*8}px`);
-    element.style.setProperty('--memory-glare-x',`${50+x*40}%`);
-    element.style.setProperty('--memory-glare-y',`${50+y*40}%`);
+    element.style.setProperty('--memory-glare-x',`${x*18}px`);
+    element.style.setProperty('--memory-glare-y',`${y*18}px`);
    }});
   }
   coverController?.move(normalizeCoverPoint(element.getBoundingClientRect(),event.clientX,event.clientY));
@@ -87,7 +87,7 @@ function openLogin(){
  loginOpen.value=true;clearCoverMotion();const reveal=++loginFocusGeneration;
  const focusField=()=>{if(reveal===loginFocusGeneration&&loginOpen.value&&!loginBusy.value&&document.activeElement?.id!=='password')document.getElementById('username')?.focus({preventScroll:true});};
  void nextTick(()=>{
-  if(typeof window.matchMedia==='function'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)window.setTimeout(focusField,930);
+  if(typeof window.matchMedia==='function'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)window.setTimeout(focusField,740);
   else focusField();
  });
 }
@@ -102,7 +102,7 @@ function waitForBookOpening(){
  // An intentional, bounded motion interval runs alongside the real archive read.
  // Reduced-motion and hidden windows never wait just for decoration.
  if(typeof window.matchMedia!=='function'||window.matchMedia('(prefers-reduced-motion: reduce)').matches||document.visibilityState==='hidden')return Promise.resolve();
- return new Promise<void>(resolve=>window.setTimeout(resolve,1150));
+ return new Promise<void>(resolve=>window.setTimeout(resolve,860));
 }
 
 const filter=reactive({q:'',year:'',category:'',stageId:'',highlight:false});
@@ -788,9 +788,9 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafe
     <section v-if="resolvedConversion&&state.conversion" class="memory-recovery j-notice" aria-label="已整理片段的结果核对"><h2>这条片段已关联到一段经历</h2><p>请核对已生成经历。当前表单内容仍在内存中：{{state.conversion.form.title||'未填写标题'}}，{{state.conversion.form.feelings||'未填写当时感受'}}。</p><a :href="`#/entries/${resolvedConversion.fragment.convertedEntryId}${resolvedConversion.fragment.convertedEntryUnavailable?'?trash=true':''}`" target="_blank" rel="noopener" class="j-text-link">在新标签页核对已生成经历</a><button class="j-text-button" :disabled="busy||recoveryBusy" @click="acknowledgeConversion">确认关联，结束本次整理</button></section>
     <div class="archive-route-stage" :data-motion="sectionMotion" :data-pending="!!pendingPrimary">
     <div v-if="loading" class="j-loading archive-page-loader" role="status"><span class="archive-loading-book" aria-hidden="true"><i></i><i></i><i></i></span>正在翻开这一页…</div>
-    <Transition :name="'archive-'+routeTheme" :css="!!sectionMotion&&!privateViewLocked&&routeMotionEnabled()" :duration="{enter:routeTheme==='time'?980:680,leave:240}" @before-leave="markLeavingRoute">
+    <Transition :name="'archive-'+routeTheme" :css="!!sectionMotion&&!privateViewLocked&&routeMotionEnabled()" :duration="{enter:routeTheme==='time'?720:routeTheme==='book'?800:680,leave:routeTheme==='book'?420:0}" @before-leave="markLeavingRoute">
     <div v-if="!loading" :key="route.kind==='review'&&state.review?'review-'+state.review.year:route.kind" class="archive-route-body" :data-section-motion="sectionMotion" :data-route-theme="routeTheme">
-    <a v-if="route.kind!=='home'&&route.kind!=='chapter'&&route.kind!=='entry'&&!(route.kind==='timeline'&&state.page?.items.length)" href="#/" class="archive-page-bookmark"><AlbumIcon name="book"/><span>返回目录</span></a>
+    <a v-if="route.kind!=='home'&&route.kind!=='chapter'&&!(route.kind==='timeline'&&state.page?.items.length)" href="#/" class="archive-page-bookmark"><AlbumIcon name="book"/><span>返回目录</span></a>
     <template v-if="route.kind==='home'&&state.home">
      <AlbumHome :home="state.home" :cover="cover"/>
     </template>

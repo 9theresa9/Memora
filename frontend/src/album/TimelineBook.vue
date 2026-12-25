@@ -13,49 +13,70 @@ const selected=computed(()=>props.items[index.value]);
 type Turn={key:number;direction:'forward'|'backward';from:string;to:string};
 // Only IDs are retained during the turn. Both paper faces read the live input records.
 const motion=ref<Turn|null>(null);
+const pageWindow=ref<HTMLElement|null>(null);
+const pageMinHeight=ref(0);
+let measuredWidth=0;
+const pendingId=ref('');
 let turnSerial=0;
 let fallBack:ReturnType<typeof setTimeout>|undefined;
 const sheets=computed(()=>{
  if(!selected.value||props.active===false)return [];
  const current=motion.value;
  const still=selected.value;
- if(!current)return [{item:still,moving:false,key:0,renderKey:'reading-'+still.entry.id}];
+ if(!current)return [{item:still,moving:false,key:0,renderKey:'page-'+still.entry.id}];
  const from=props.items.find(item=>item.entry.id===current.from);
  const to=props.items.find(item=>item.entry.id===current.to);
- if(!from||!to)return [{item:still,moving:false,key:0,renderKey:'reading-'+still.entry.id}];
+ if(!from||!to)return [{item:still,moving:false,key:0,renderKey:'page-'+still.entry.id}];
  const forward=current.direction==='forward';
  const reading=forward?to:from;
  const moving=forward?from:to;
  return [
-  {item:reading,moving:false,key:0,renderKey:'reading-'+reading.entry.id},
-  {item:moving,moving:true,key:current.key,renderKey:'turn-'+current.key}
+  {item:reading,moving:false,key:0,renderKey:'page-'+reading.entry.id},
+  {item:moving,moving:true,key:current.key,renderKey:'page-'+moving.entry.id}
  ];
 });
-function finishTurn(key?:number){
+function reservePageHeight(){
+ const element=pageWindow.value;
+ if(!element)return;
+ if(measuredWidth!==element.clientWidth){measuredWidth=element.clientWidth;pageMinHeight.value=0;}
+ pageMinHeight.value=Math.max(pageMinHeight.value,element.offsetHeight);
+}
+function finishTurn(key?:number,continueQueue=true){
  if(key!==undefined&&motion.value?.key!==key)return;
  if(fallBack!==undefined){clearTimeout(fallBack);fallBack=undefined;}
+ if(motion.value)reservePageHeight();
  motion.value=null;
+ const pending=pendingId.value;pendingId.value='';
+ if(continueQueue&&pending&&props.active!==false){
+  const next=props.items.findIndex(item=>item.entry.id===pending);
+  if(next>=0&&next!==index.value)turn(next);
+ }
 }
 watch(()=>props.items.map(item=>item.entry.id),()=>{
- finishTurn();
+ pendingId.value='';finishTurn(undefined,false);pageMinHeight.value=0;
  if(!props.items.some(item=>item.entry.id===selectedId.value))selectedId.value=props.items[0]?.entry.id||'';
 },{flush:'sync'});
-watch(()=>props.active,active=>{if(active===false)finishTurn();},{flush:'sync'});
-onBeforeUnmount(()=>finishTurn());
+watch(()=>props.active,active=>{if(active===false){pendingId.value='';finishTurn(undefined,false);pageMinHeight.value=0;}},{flush:'sync'});
+onBeforeUnmount(()=>{pendingId.value='';finishTurn(undefined,false);});
 
+const requestedIndex=computed(()=>pendingId.value?Math.max(0,props.items.findIndex(item=>item.entry.id===pendingId.value)):index.value);
 function turn(next:number){
- if(next<0||next>=props.items.length||next===index.value||props.active===false)return;
+ if(next<0||next>=props.items.length||props.active===false)return;
+ const to=props.items[next].entry.id;
+ // A rapid tap records the final destination without interrupting the sheet
+ // already in flight. Repeated taps can advance to the newest queued page.
+ if(motion.value){pendingId.value=to;return;}
+ if(next===index.value)return;
  const previous=index.value;
  const from=selected.value.entry.id;
- const to=props.items[next].entry.id;
- // Supersede rapid directory/button selections without letting an old animation finish a new one.
- finishTurn();
- selectedId.value=to;
- if(typeof window!=='undefined'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  const key=++turnSerial;
+ const reduced=typeof window!=='undefined'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ if(!reduced)reservePageHeight();
+ selectedId.value=to;
+ if(reduced)return;
  motion.value={key,direction:next>previous?'forward':'backward',from,to};
- // animationend is primary. This guard also handles detached or suppressed CSS animations.
- fallBack=setTimeout(()=>finishTurn(key),940);
+ // Animationend removes only the moving paper; this guard handles CSS cancellation.
+ fallBack=setTimeout(()=>finishTurn(key),740);
 }
 function favorite(item:EntryDetail){
  if(!motion.value&&props.active!==false&&!props.busy&&selected.value?.entry.id===item.entry.id)emit('favorite',item);
@@ -74,7 +95,7 @@ function favorite(item:EntryDetail){
   <div class="timeline-book-leaves">
 
    <div class="timeline-book-backing" aria-hidden="true"></div>
-   <div class="timeline-leaf-window" :class="{'is-flipping':motion}" :aria-busy="!!motion" aria-live="polite">
+   <div ref="pageWindow" class="timeline-leaf-window" :style="pageMinHeight?{minHeight:pageMinHeight+'px'}:undefined" :class="{'is-flipping':motion}" :aria-busy="!!motion" aria-live="polite">
     <div v-for="leaf in sheets" :key="leaf.renderKey"
       class="timeline-page-sheet"
       :class="leaf.moving&&motion?['is-turning','turn-'+motion.direction]:[]"
@@ -98,9 +119,9 @@ function favorite(item:EntryDetail){
     <div v-if="motion&&active!==false" :key="motion.key" class="timeline-cast-shadow" :class="'shadow-'+motion.direction" aria-hidden="true"></div>
    </div>
    <nav class="timeline-book-controls" aria-label="翻阅本册">
-    <button type="button" class="timeline-turn" :disabled="index===0||active===false" @click="turn(index-1)"><span aria-hidden="true">‹</span> 上一页</button>
+    <button type="button" class="timeline-turn" :disabled="requestedIndex===0||active===false" @click="turn(requestedIndex-1)"><span aria-hidden="true">‹</span> 上一页</button>
     <span class="timeline-page-counter" role="status" aria-live="polite"><strong>{{String(index+1).padStart(2,'0')}}</strong><span> / {{String(items.length).padStart(2,'0')}}</span></span>
-    <button type="button" class="timeline-turn" :disabled="index===items.length-1||active===false" @click="turn(index+1)">下一页 <span aria-hidden="true">›</span></button>
+    <button type="button" class="timeline-turn" :disabled="requestedIndex===items.length-1||active===false" @click="turn(requestedIndex+1)">下一页 <span aria-hidden="true">›</span></button>
    </nav>
   </div>
  </section>
