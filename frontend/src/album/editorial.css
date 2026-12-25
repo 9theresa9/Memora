@@ -2189,3 +2189,25 @@
 }
 /* Keep directional page motion inside the window without creating a scrolling container. */
 .archive-edition {overflow-x:clip;overflow-y:visible;}
+
+/* Opaque paper reveal instead of mixing two layers of readable text.
+   The leaving page remains visible outside the growing incoming shape. */
+@media(prefers-reduced-motion:no-preference) {
+ .archive-route-stage :is(.archive-book-enter-active,.archive-time-enter-active,.archive-gallery-enter-active,.archive-review-enter-active) {
+  isolation:isolate;opacity:1;transition:transform 580ms cubic-bezier(.16,.82,.22,1),clip-path 560ms cubic-bezier(.19,.78,.24,1);
+ }
+ .archive-route-stage :is(.archive-book-enter-active,.archive-time-enter-active,.archive-gallery-enter-active,.archive-review-enter-active)::before {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(180deg,#f1f3ef,var(--editorial-canvas) 280px,#f8f6f0);
+  animation:archive-paper-reveal-backdrop 580ms linear both;
+ }
+ @keyframes archive-paper-reveal-backdrop {0%,74%{opacity:1;}100%{opacity:0;}}
+ .archive-route-stage :is(.archive-book-leave-active,.archive-time-leave-active,.archive-gallery-leave-active,.archive-review-leave-active) {
+  transition:opacity 250ms ease 80ms,transform 380ms cubic-bezier(.22,.67,.28,1);
+ }
+ .archive-route-stage .archive-book-enter-from {opacity:1;clip-path:inset(0 43% 0 43% round 22px);}
+ .archive-route-stage .archive-time-enter-from {opacity:1;clip-path:inset(0 88% 0 0 round 18px);}
+ .archive-route-stage .archive-gallery-enter-from {opacity:1;clip-path:inset(12% 20% 12% 20% round 24px);}
+ .archive-route-stage .archive-review-enter-from {opacity:1;clip-path:inset(0 0 82% 0 round 24px);}
+ .archive-route-stage :is(.archive-book-enter-to,.archive-time-enter-to,.archive-gallery-enter-to,.archive-review-enter-to) {opacity:1;clip-path:inset(0 0 0 0 round 0);}
+}
