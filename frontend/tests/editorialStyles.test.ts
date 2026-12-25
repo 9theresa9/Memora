@@ -27,3 +27,47 @@ test('the editorial system has accessible tokenized controls and opt-in progress
   assert.match(css,/@media\s*\(max-width:\s*640px\)/);
   assert.doesNotMatch(css,/https?:\/\//,'no external font, image, animation or other asset');
 });
+
+test('warm paper and clear ink have accessible contrast; blue is reserved for the interaction accent', () => {
+  const ast=postcss.parse(source());
+  const tokens=new Map<string,string>();
+  ast.walkDecls(d=>{ if(d.prop.startsWith('--editorial-')) tokens.set(d.prop,d.value); });
+  function rgb(name:string) {
+    const hex=tokens.get(name);
+    assert.ok(hex && /^#[0-9a-f]{6}$/i.test(hex), name);
+    return hex.slice(1).match(/../g)!.map(v=>parseInt(v,16)/255);
+  }
+  function luminance(c:number[]) {
+    return c.map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+  }
+  function contrast(a:string,b:string) {
+    const x=luminance(rgb(a)), y=luminance(rgb(b));
+    return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+  }
+  const paper=rgb('--editorial-paper');
+  const canvas=rgb('--editorial-canvas');
+  assert.ok(paper[0]>paper[2] && canvas[0]>canvas[2], 'reading paper and outer canvas have a warm undertone');
+  assert.ok(contrast('--editorial-ink','--editorial-paper')>=7);
+  assert.ok(contrast('--editorial-muted','--editorial-paper')>=4.5);
+  assert.ok(contrast('--editorial-blue','--editorial-paper')>=4.5);
+  assert.ok(contrast('--editorial-on-accent','--editorial-blue')>=4.5);
+  assert.ok(contrast('--editorial-seal','--editorial-paper')>=4.5);
+  assert.match(source(),/\.album-cover::after\s*\{[^}]*--editorial-cover-paper/);
+});
+
+test('book opening is a progressive effect on real pages, not a remount of the private region', () => {
+  const css=source();
+  assert.match(css, /@keyframes editorial-book-open\s*\{/);
+  assert.match(css, /\.j-login-form\s*\{[^}]*animation:\s*editorial-book-open/);
+  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*no-preference\)/);
+  assert.match(css, /\.editorial-app\s*\[hidden\][^{}]*\{/);
+  const app=readFileSync(new URL('../src/ProductionApp.vue', import.meta.url), 'utf8');
+  const region=app.match(/<div v-if="!checking&&state\.username" class="j-private-region"[^>]*>/)?.[0]||'';
+  assert.match(region, /:hidden="privacyLocked"/);
+  assert.match(region, /:inert="privacyLocked"/);
+  assert.doesNotMatch(region, /:key=/);
+  const legacy = readFileSync(new URL('../../src/main/resources/static/journal.css',import.meta.url),'utf8');
+  assert.match(legacy, /@keyframes journal-login-open\s*\{/);
+  assert.match(legacy, /\.login-page\s+\.login-form-wrap\s*\{/);
+  assert.match(legacy, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+});

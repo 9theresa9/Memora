@@ -25,7 +25,7 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
   if(url.pathname==='/api/entries'){if(failEntries)return json({message:'Synthetic read failed'},503);const pageNo=Number(url.searchParams.get('page')||0),items=url.searchParams.get('q')==='no-results'?[]:pageNo?[details[5]]:details;return json({items,page:pageNo,hasNext:!pageNo&&items.length>0});}
   if(url.pathname.startsWith('/api/entries/'))return json(details.find(x=>x.entry.id===url.pathname.split('/')[3])||details[0]);
   if(url.pathname==='/api/drafts')return json([]);
-  if(url.pathname.startsWith('/api/drafts/')){const data=route.request().postDataJSON();const value={...data,id:url.pathname.split('/')[3],revision:(data.revision||0)+1,expiresAt:'2026-10-15T00:00:00Z'};drafts.set(value.id,value);return json(value);}
+  if(url.pathname.startsWith('/api/drafts/')){const data=route.request().postDataJSON();const value={...data,id:url.pathname.split('/')[3],revision:(data.revision||0)+1,createdAt:'2026-10-08T00:00:00Z',updatedAt:'2026-10-08T00:00:00Z',expiresAt:'2026-10-15T00:00:00Z',target:{status:data.targetId?'CURRENT':'NEW',currentVersion:data.targetVersion??null,currentId:data.targetId??null}};drafts.set(value.id,value);return json(value);}
   if(url.pathname==='/api/security/sessions')return json({items:[{handle:'current',current:true,createdAt:'2026-10-08T00:00:00Z',lastSeenAt:'2026-10-08T01:00:00Z'}],processLocal:true});
   if(url.pathname==='/api/security/events')return json({items:[{type:'LOGIN',result:'SUCCESS',occurredAt:'2026-10-08T00:00:00Z'}],page:0,hasNext:false,retentionDays:90,maxEvents:1000});
   if(url.pathname==='/api/backups/status')return json({systemBackup:{status:'UNCONFIGURED',verification:'UNVERIFIED',scheduled:false,offsite:false},contentExport:{kind:'OWNER_CONTENT_EXPORT',includesCredentials:false,restorable:false}});
@@ -39,6 +39,19 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  const go=async hash=>{await page.goto(base+'/app/'+hash);await ready();};
  const screenshots=process.env.ALBUM_QA_SCREENSHOTS!=='0';const capture=async name=>{if(screenshots)await page.screenshot({path:path.join(out,name+'.jpg'),fullPage:true,type:'jpeg',quality:88,timeout:60000});};
  const noOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'No horizontal page overflow');
+ // First impression: unauthenticated real Vue route, no private fixture data visible.
+ sessionValid=false;
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ for (const [name,width,height] of [['desktop',1440,900],['mobile',390,844],['narrow',320,700]]) {
+   await page.setViewportSize({width,height});await page.goto(base+'/app/#/');
+   await page.locator('.j-login').waitFor();assert.equal(await page.locator('.j-private-region').count(),0);
+   assert.equal(await page.locator('.j-login-form').evaluate(el=>getComputedStyle(el).animationName),'editorial-book-open');
+   await page.waitForTimeout(480);await page.locator('#username').focus();assert.equal(await page.locator('#username').evaluate(el=>el===document.activeElement),true);
+   await noOverflow();
+   assert.equal(await page.locator('#password').getAttribute('autocomplete'),'current-password');
+   if(screenshots)await page.screenshot({path:path.join(out,'login-'+name+'-viewport.jpg'),type:'jpeg',quality:90,timeout:120000});
+ }
+ sessionValid=true;await page.emulateMedia({reducedMotion:'reduce'});await page.setViewportSize({width:1440,height:1080});await page.reload();
  await go('#/');await page.locator('.album-home').waitFor();await capture('home-desktop');await noOverflow();assert.equal(await page.locator('.album-summary-spread img').count(),0);
  // Follow the real home → chapter → entry path rather than only direct hashes.
  assert.equal(await page.locator('.album-cover').evaluate(el=>getComputedStyle(el).animationName),'none');
@@ -63,7 +76,7 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  await page.getByRole('button',{name:'列表',exact:true}).click();await page.locator('.j-entry-list').waitFor();assert.equal(await page.getByRole('button',{name:'列表',exact:true}).getAttribute('aria-pressed'),'true');
  await page.getByRole('link',{name:'下一页',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.j-results-caption')?.textContent.includes('第 2 页'));assert.equal(await page.getByRole('button',{name:'列表',exact:true}).getAttribute('aria-pressed'),'true');assert.equal(await page.locator('.j-entry-item').count(),1);
  await go('#/timeline');await page.locator('.j-timeline').waitFor();await capture('timeline-desktop');await noOverflow();
- await go('#/entries/qa-entry-0');await page.locator('.album-entry-page').waitFor();await capture('reading-desktop');await noOverflow();
+ await go('#/entries/qa-entry-0');await page.locator('.album-entry-page').waitFor();await page.locator('.j-photo-grid img').first().scrollIntoViewIfNeeded();await page.waitForFunction(()=>document.querySelector('.j-photo-grid img')?.naturalWidth>0);await page.evaluate(()=>window.scrollTo(0,0));await capture('reading-desktop');await noOverflow();
  const focus=page.getByRole('button',{name:'专注阅读',exact:true});await focus.focus();await page.keyboard.press('Enter');assert.equal(await page.locator('.j-header').isVisible(),false);await page.getByRole('button',{name:'退出专注',exact:true}).click();assert.equal(await page.locator('.j-header').isVisible(),true);
  await page.getByRole('button',{name:'专注阅读',exact:true}).click();await page.locator('.j-back-link[href="#/entries"]').click();await page.locator('.j-entry-list').waitFor();assert.equal(await page.locator('.j-header').isVisible(),true);assert.equal(await page.getByRole('button',{name:'列表',exact:true}).getAttribute('aria-pressed'),'true');await page.getByRole('button',{name:'相册',exact:true}).click();await page.locator('.album-grid').waitFor();
  await go('#/compare?entry=qa-entry-0&reflection=qa-reflection-exact');await page.locator('.comparison-prose').first().waitFor();assert.equal(await page.locator('.comparison-later .comparison-prose').innerText(),details[0].reflections[1].body);await capture('comparison-desktop');
@@ -75,9 +88,16 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  page.once('dialog',dialog=>dialog.accept());await go('#/settings');await page.locator('#sessions-title').waitFor();await capture('settings-desktop');await noOverflow();
  await go('#/review');await page.locator('.album-year-plate').waitFor();await capture('review-desktop');
  stages[0].summary='合成长章节简介：'+('每一段日子都有值得留下的细节。\n'.repeat(18));await go('#/chapters/qa-stage');await page.locator('.album-chapter-cover').waitFor();assert.ok(await page.locator('.album-chapter-cover .j-lead').evaluate(el=>el.scrollHeight<=el.clientHeight+1),'The only full chapter summary must not be clipped');await capture('chapter-desktop');assert.ok(await page.getByRole('link',{name:/分批查看全部经历/}).isVisible());
+ // Additional archive tools use the same layout and do not introduce overflow.
+ for (const width of [1440,390,320]) {
+   await page.setViewportSize({width,height:844});
+   for (const [hash,label] of [['#/fragments','片段箱'],['#/topics','人生专题'],['#/trash','回收站']]) {
+     await go(hash);await page.getByRole('heading',{name:label,exact:true}).waitFor();await noOverflow();
+   }
+ }
  for(const width of [390,320]){await page.setViewportSize({width,height:844});for(const [name,hash,selector] of [['home','#/','.album-home'],['library','#/entries','.album-grid'],['reading','#/entries/qa-entry-0','.album-entry-page'],['comparison','#/compare?entry=qa-entry-0&reflection=qa-reflection-exact','.comparison-spread'],['editor','#/write','.album-editor-layout'],['settings','#/settings','#sessions-title']]){await go(hash);await page.locator(selector).waitFor();await noOverflow();if(width===390)await capture(name+'-mobile');}}
  await page.setViewportSize({width:390,height:844});await go('#/entries?q=no-results');await page.getByRole('heading',{name:'还没有找到这一段。'}).waitFor();
  failEntries=true;await go('#/entries');await page.locator('.j-error').waitFor();failEntries=false;await page.getByRole('button',{name:'重新读取这一页'}).click();await page.locator('.album-grid').waitFor();
- sessionValid=false;await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));window.dispatchEvent(new Event('focus'));});await page.locator('.j-login').waitFor();assert.equal(await page.locator('.j-private-region').count(),0);await capture('login-mobile');
- assert.deepEqual(errors,[]);await writeFile(path.join(out,'results.json'),JSON.stringify({status:'passed',data:'synthetic in-process HTTP fixtures only',viewports:[1440,390,320],screenshots:screenshots?17:0,checks:['bounded album/list and paging','unknown dates','home without fabricated photos','home→chapter→entry and authorized synthetic photo','back navigation and scroll reset','normal motion and reduced motion','focus keyboard entry/exit and navigation reset','exact comparison reflection','real editor file input identity across blur/focus','dirty navigation rejection','hidden/inert privacy region','chapter bounded list link','empty and failed reads/retry','auth expiry purge','no horizontal overflow','reduced motion','zero browser page errors'],requests:requests.length},null,2));console.log('PASS: production UI synthetic Chromium checks; output '+out);
+ sessionValid=false;await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));window.dispatchEvent(new Event('focus'));});await page.locator('.j-login').waitFor();assert.equal(await page.locator('#username').count(),1);assert.equal(await page.locator('#password').count(),1);assert.equal(await page.locator('.j-login-form').evaluate(el=>getComputedStyle(el).animationName),'none');await noOverflow();assert.equal(await page.locator('.j-private-region').count(),0);await capture('login-mobile');
+ assert.deepEqual(errors,[]);await writeFile(path.join(out,'results.json'),JSON.stringify({status:'passed',data:'synthetic in-process HTTP fixtures only',viewports:[1440,390,320],screenshots:screenshots?20:0,checks:['unauthenticated book login at desktop and two mobile widths','fragment, topic and trash layouts at three widths','bounded album/list and paging','unknown dates','home without fabricated photos','home→chapter→entry and authorized synthetic photo','back navigation and scroll reset','normal motion and reduced motion','focus keyboard entry/exit and navigation reset','exact comparison reflection','real editor file input identity across blur/focus','dirty navigation rejection','hidden/inert privacy region','chapter bounded list link','empty and failed reads/retry','auth expiry purge','no horizontal overflow','reduced motion','zero browser page errors'],requests:requests.length},null,2));console.log('PASS: production UI synthetic Chromium checks; output '+out);
  }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
