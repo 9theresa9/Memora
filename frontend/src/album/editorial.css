@@ -2155,3 +2155,6 @@
  .archive-edition .j-nav::before,.archive-edition .j-bottom-nav::before,.archive-edition .j-nav a,.archive-edition .j-bottom-nav a {transition:none!important;}
  .archive-route-body[data-section-motion] {animation:none!important;}
 }
+
+/* Keep directional page motion inside the window without creating a scrolling container. */
+.archive-edition {overflow-x:clip;overflow-y:visible;}
