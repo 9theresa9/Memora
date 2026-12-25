@@ -2235,3 +2235,25 @@
 }
 /* Keep the actual route movement inside the window, no extra scrolling context. */
 .archive-edition {overflow-x:clip;overflow-y:visible;}
+
+/* The private More control is icon-only at every breakpoint. */
+@media(max-width:640px) {
+ .archive-edition .archive-more>summary .album-icon {display:block!important;}
+}
+
+/* Keep one legible scene visible through the handoff. The real objects start
+   present and move into place; no blank white veil between destinations. */
+@media(prefers-reduced-motion:no-preference) {
+ @keyframes archive-paper-bridge {0%{opacity:.45;}17%,72%{opacity:1;}100%{opacity:0;}}
+ @keyframes archive-cover-volume {0%{opacity:.86;transform:perspective(1600px) translateY(24px) scale(.91);}100%{opacity:1;transform:none;}}
+ @keyframes archive-left-leaf-open {0%{opacity:1;transform:perspective(1100px) rotateY(-48deg) scaleX(.74);}100%{transform:none;opacity:1;}}
+ @keyframes archive-right-leaf-open {0%{opacity:1;transform:perspective(1100px) rotateY(51deg) scaleX(.74);}100%{transform:none;opacity:1;}}
+ @keyframes archive-reading-arrive {from{opacity:.64;transform:translateY(14px);}to{opacity:1;transform:none;}}
+ @keyframes archive-time-volume {from{opacity:.85;transform:translateY(12px);}to{opacity:1;transform:none;}}
+ @keyframes archive-time-index {from{opacity:1;clip-path:inset(0 0 55% 0);transform:translateY(-8px);}to{opacity:1;clip-path:inset(0 0 0 0);transform:none;}}
+ @keyframes archive-time-tick {from{opacity:.65;transform:translateX(-16px);}to{opacity:1;transform:none;}}
+ @keyframes archive-time-paper-open {from{opacity:.9;transform:perspective(1500px) rotateY(-29deg) translateX(-10px);}to{opacity:1;transform:none;}}
+ @keyframes archive-photo-fan {0%{opacity:.9;transform:translate3d(var(--photo-x),42px,0) rotate(var(--photo-rotation)) scale(.82);}100%{opacity:1;transform:none;}}
+ @keyframes archive-annual-digit {from{opacity:.5;transform:translateY(58%) scale(.94);}to{opacity:1;transform:none;}}
+ @keyframes archive-annual-chapter {from{opacity:.9;transform:translate3d(0,24px,0) scale(.98);}to{opacity:1;transform:none;}}
+}

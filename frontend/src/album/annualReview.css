@@ -118,3 +118,13 @@
 
 .annual-review .annual-year-switch select {color:#f3f7f5;border:0;background:transparent;border-radius:999px;min-height:44px;}
 .annual-review .annual-year-switch select option {color:#243d4d;background:#f4f8f7;}
+
+/* A single treasured memory is a featured horizontal spread, not a sparse grid. */
+.annual-review .annual-memory-card:only-child {grid-column:1/-1;}
+@media(min-width:681px) {
+ .annual-review .annual-memory-card.has-photo:only-child .annual-memory-reading {
+  display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);align-items:stretch;
+ }
+ .annual-review .annual-memory-card.has-photo:only-child .annual-memory-image {aspect-ratio:auto;min-height:300px;height:100%;}
+ .annual-review .annual-memory-card.has-photo:only-child .annual-memory-copy {align-self:center;}
+}
