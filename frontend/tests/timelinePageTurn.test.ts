@@ -1,0 +1,63 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import ts from 'typescript';
+import * as vue from 'vue';
+import postcss from 'postcss';
+
+const component=readFileSync(new URL('../src/album/TimelineBook.vue',import.meta.url),'utf8');
+const stylesheet = new URL('../src/album/timeline-page-turn.css',import.meta.url);
+const source=component.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'');
+const javascript=ts.transpile(source,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext});
+function mount(reduced=false){
+ const props=vue.reactive({items:[...['September','August','July'].map((id)=>({entry:{id,title:id},reflections:[]}))],active:true,busy:false});
+ const disposals:Function[]=[];
+ const factory=new Function('vue','inputProps','window','disposals',`const {computed,ref,watch}=vue;const onBeforeUnmount=fn=>disposals.push(fn);const defineProps=()=>inputProps;const defineEmits=()=>()=>{};\n${javascript}\nreturn {index,turn,selected,motion,sheets,finishTurn};`);
+ const scope=vue.effectScope();
+ const app=scope.run(()=>factory(vue,props,{matchMedia:()=>({matches:reduced})},disposals))!;
+ return {...app, props, dispose(){for(const fn of disposals)fn();scope.stop();}};
+}
+test('earlier dates flip the old front out; later dates swing the target front back in',()=>{
+ const app=mount();
+ try{
+  app.turn(2);
+  assert.equal(app.index.value,2);
+  assert.equal(app.motion.value.direction,'forward');
+  assert.deepEqual(app.sheets.value.map((s:any)=>[s.item.entry.id,s.moving]),[['July',false],['September',true]]);
+  app.finishTurn(app.motion.value.key);
+  assert.deepEqual(app.sheets.value.map((s:any)=>s.item.entry.id),['July']);
+  app.turn(0);
+  assert.equal(app.motion.value.direction,'backward');
+  assert.deepEqual(app.sheets.value.map((s:any)=>[s.item.entry.id,s.moving]),[['July',false],['September',true]]);
+  app.finishTurn(app.motion.value.key);
+  assert.deepEqual(app.sheets.value.map((s:any)=>s.item.entry.id),['September']);
+ }finally{app.dispose();}
+});
+test('new turns supersede stale animation events; locking, data reset and reduced motion do not retain an outgoing page',()=>{
+ const app=mount();
+ try{
+  app.turn(1);const firstKey=app.motion.value.key;
+  app.turn(2);assert.notEqual(app.motion.value.key,firstKey);
+  app.finishTurn(firstKey);assert.ok(app.motion.value);
+  app.props.active=false;assert.equal(app.motion.value,null);assert.equal(app.sheets.value.length,0);
+  app.turn(0);assert.equal(app.index.value,2);
+  app.props.active=true;app.turn(0);assert.ok(app.motion.value);
+  app.props.items=[{entry:{id:'new account',title:'new account'},reflections:[]}];
+  assert.equal(app.motion.value,null);assert.equal(app.selected.value.entry.id,'new account');
+ }finally{app.dispose();}
+ const reduced=mount(true);
+ try{reduced.turn(2);assert.equal(reduced.selected.value.entry.id,'July');assert.equal(reduced.motion.value,null);assert.equal(reduced.sheets.value.length,1);}
+ finally{reduced.dispose();}
+});
+test('turn motion is a hinged, double-sided paper rotation and honors reduced motion',()=>{
+ const css=readFileSync(stylesheet,'utf8');
+ postcss.parse(css);
+ assert.match(css,/transform-style:\s*preserve-3d/);
+ assert.match(css,/transform-origin:\s*left center/);
+ assert.match(css,/backface-visibility:\s*hidden/);
+ assert.match(css,/rotateY\(-180deg\)/);
+ assert.match(css,/animation-direction:\s*reverse/);
+ assert.match(css,/prefers-reduced-motion:\s*reduce/);
+ assert.match(component,/timeline-page-back/);
+ assert.match(component,/:inert="[^"]*motion/);
+});

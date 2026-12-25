@@ -58,9 +58,9 @@ test('confirmed account switch in another window discards previous-account draft
  release({username:'bob'});await flush();assert.equal(second.state.username,null);assert.equal(second.state.draft,null);assert.equal(hub.messages.length,1);first.unmount();second.unmount();
 });
 
-test('blur locks private UI and focus verifies before revealing when BroadcastChannel is unavailable',async()=>{
+test('a visible pane stays readable on blur, mutations remain locked, and focus verifies the account',async()=>{
  let delayed=false,release!:(value:unknown)=>void;const app=makeApp({session:async()=>delayed?await new Promise(resolve=>{release=resolve;}):{username:'alice'}});
- await app.mount();app.window.dispatch('blur');assert.equal(app.privacyLocked.value,true);delayed=true;app.window.dispatch('focus');assert.equal(app.privacy.status,'checking');
+ await app.mount();app.window.dispatch('blur');assert.equal(app.privacyLocked.value,true);assert.equal(app.privateViewLocked.value,false);delayed=true;app.window.dispatch('focus');assert.equal(app.privacy.status,'checking');assert.equal(app.privateViewLocked.value,true);
  release({username:'alice'});await flush();assert.equal(app.privacyLocked.value,false);app.unmount();
  assert.equal(app.window.listeners.get('focus')?.size,0);assert.equal(app.window.listeners.get('blur')?.size,0);
 });
@@ -131,12 +131,13 @@ test('actual compiled template retains the mounted editor and file input during 
  const find=(target:Node,predicate:(node:Node)=>boolean):Node|undefined=>predicate(target)?target:target.children.map(child=>find(child,predicate)).find(Boolean);
  const picker=find(root,item=>item.props['data-test-picker']);assert.ok(picker);assert.equal(mounts,1);
  app.window.dispatch('blur');await vue.nextTick();assert.equal(unmounts,0,'temporary privacy gating must not destroy a file chooser target');assert.equal(find(root,item=>item.props['data-test-picker']),picker);
- const region=find(root,item=>item.props.class==='j-private-region');assert.ok(region);assert.equal(region.props.hidden,true);assert.equal(region.props.inert,true);
+ const region=find(root,item=>item.props.class==='j-private-region');assert.ok(region);assert.equal(region.props.hidden,false);assert.equal(region.props.inert,true);
  app.window.dispatch('focus');await flush();await vue.nextTick();assert.equal(find(root,item=>item.props['data-test-picker']),picker);assert.equal(mounts,1);
  app.route.value={kind:'entries',filters:{}};app.state.draft=null;app.state.page={items:[{entry:{id:'album-private'},photos:[{id:'private-photo'}],reflections:[]}],page:0,hasNext:false};await vue.nextTick();
  assert.ok(find(root,item=>item.props['data-private-album-photo']),'verified album receives an active media binding');
- app.window.dispatch('blur');await vue.nextTick();assert.equal(find(root,item=>item.props['data-private-album-photo']),undefined,'the new album cannot render private media during a temporary lock');
- app.window.dispatch('focus');await flush();await vue.nextTick();assert.ok(find(root,item=>item.props['data-private-album-photo']));
+ app.window.dispatch('blur');await vue.nextTick();assert.ok(find(root,item=>item.props['data-private-album-photo']),'visible unfocused pane must not blank its verified pictures');
+ app.document.visibilityState='hidden';app.document.dispatch('visibilitychange');await vue.nextTick();assert.equal(find(root,item=>item.props['data-private-album-photo']),undefined,'truly hidden page cannot render private media');
+ app.document.visibilityState='visible';app.window.dispatch('focus');await flush();await vue.nextTick();assert.ok(find(root,item=>item.props['data-private-album-photo']));
  app.state.username=null;await vue.nextTick();assert.equal(find(root,item=>item.props['data-private-album-photo']),undefined,'account clearing destroys the album');assert.equal(unmounts,1,'leaving the editor destroys it once');view.unmount();app.unmount();
 });
 

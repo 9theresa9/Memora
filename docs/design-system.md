@@ -52,3 +52,11 @@
 ## 连续翻开的实体书
 
 电影式镜头由近及远、标题逐行揭幕、封面有一次明显的空间入场；后续海天光影持续变化。登录不再切换到另一张图或重新渲染书对象：闭合时只有书封和纸边，点击后同一实体书移向屏幕中央，封皮沿原书脊翻开 180°，内衬和原本就在封皮后面的纸页连续露出，表单在纸页展开后显现；返回操作逆向合拢。窄屏纸页横向展宽，账号密码不会在封面闭合时渲染。保持原认证、后续加载过渡和降低动效兼容。
+
+## 记忆汇聚与真正的双向翻页
+
+重新核对用户提供的设计参考：[Apple Motion](https://developer.apple.com/design/human-interface-guidelines/motion)、[Apple fluid transitions](https://developer.apple.com/documentation/uikit/enhancing-your-app-with-fluid-transitions)、[Material Transitions](https://m3.material.io/styles/motion/transitions)、[Fluent 2 Motion](https://fluent2.microsoft.design/motion)、[Fluent 2 Layout](https://fluent2.microsoft.design/layout)、[Carbon Motion](https://www.carbondesignsystem.com/building-blocks/foundations/motion/overview)、[Atlassian Spacing](https://atlassian.design/foundations/spacing/)、[Ant Design Layout](https://ant.design/docs/spec/layout/)。对照用户提供的组件索引中 Sonner 作者 [Good vs Great Animations](https://emilkowal.ski/ui/good-vs-great-animations) 及 [Floating UI transition origin](https://floating-ui.com/docs/usetransition)，重点不在某个框架，而在物体的连续性、对输入的即时响应、明确的变换原点和节奏。
+
+- 首次打开的合成风景、列车与书桌装饰照片由不同景深汇入实体书，整段入场为一次协调的表达。静止后不让正文晃动；鼠标实时改变书面角度、光泽和海天视差，阻尼动画到达目标后停止排帧。点击真实书封或右上角登录均沿原书脊打开；键盘、触屏和系统减少动效仍可正常进入。仅使用本地装饰图，无外部媒体或用户照片。
+- 时间轴使用同一书脊上的双面纸张，较早日期翻出当前叶片露出下一页，较晚日期将目标叶片反向翻回来；直接选择日期使用相同机制。动画期间只引用当前列表中的记录 ID、不保存私人快照、不能操作过渡纸叶。
+- 去掉显眼的手动验证登录全屏界面。可见的浏览器窗格失焦不再中断阅读，写入仍受失焦与账号状态保护；实际后台、账号变化、退出和焦点重验依旧立即隐藏私人数据直到核验通过。真实会话失效回登录，网络错误仅提供小型重新连接反馈。

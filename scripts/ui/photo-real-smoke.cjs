@@ -176,6 +176,11 @@ async function main() {
       await target.locator('.archive-entrance').waitFor({state: 'visible'});
       const showLogin=target.getByRole('button',{name:'登录',exact:true});
       if(verifyOpening) {
+        if(await target.evaluate(()=>matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)').matches)){
+          await target.mouse.move(1100,420);
+          await target.waitForFunction(()=>Math.abs(parseFloat(getComputedStyle(document.querySelector('.archive-entrance')).getPropertyValue('--memory-book-ry')))>1,undefined,{timeout:3000});
+          evidence.checks.push('physical cover reacts to pointer with real depth coordinates');
+        }
         assert.equal(await target.locator('input[type=password]').count(),0,'Closed book must not render credential inputs');
         const physical=await target.locator('.archive-physical-book').elementHandle();
         assert.ok(physical,'Persistent closed book must be present');
@@ -447,6 +452,21 @@ async function main() {
       evidence.checks.push(`${label}: real fragment UI upload/remove/restore and refresh persistence`);
       await saveEvidence();
     }
+
+    step('real bidirectional timeline paper rotation');
+    await go('#/timeline');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    const nextLeaf=page.getByRole('button',{name:'下一页',exact:true});
+    const previousLeaf=page.getByRole('button',{name:'上一页',exact:true});
+    await nextLeaf.click();
+    await page.locator('.timeline-page-sheet.is-turning.turn-forward').waitFor({state:'visible',timeout:5000});
+    assert.equal(await page.locator('.timeline-page-back').count(),1);
+    await page.locator('.timeline-page-sheet.is-turning').waitFor({state:'detached'});
+    await previousLeaf.click();
+    await page.locator('.timeline-page-sheet.is-turning.turn-backward').waitFor({state:'visible',timeout:5000});
+    await page.locator('.timeline-page-sheet.is-turning').waitFor({state:'detached'});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    evidence.checks.push('real date-ordered timeline turns a double-faced leaf in both directions');
 
     // Simulate a stale tab identity solely on an outgoing request. No response
     // interception, fulfillment or fake server is used; Java enforces the guard.

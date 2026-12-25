@@ -22,6 +22,7 @@ import AlbumHome from './album/AlbumHome.vue';
 import AlbumCollection from './album/AlbumCollection.vue';
 import TimelineBook from './album/TimelineBook.vue';
 import AlbumIcon from './album/AlbumIcon.vue';
+import {createCoverMotion,normalizeCoverPoint} from './album/coverMotion';
 import './memory/memory.css';
 import './album/album.css';
 import './album/productionAlbum.css';
@@ -35,7 +36,12 @@ const state=reactive(createPrivateState());
 const fence=createReadFence();
 const privacy=reactive(createPrivacyGate());
 const windowFocused=ref(typeof document.hasFocus==='function'?document.hasFocus():true);
-const privacyLocked=computed(()=>!!state.username&&(privacy.status!=='verified'||!windowFocused.value));
+// In a split-pane browser, losing focus does not itself change the owner.
+ // Keep all write guards and inert controls while unfocused. Conceal the
+ // displayed archive only on an actual session check, hidden document, or
+ // cross-window identity/logout notice.
+ const privateViewLocked=computed(()=>!!state.username&&privacy.status!=='verified');
+ const privacyLocked=computed(()=>!!state.username&&(privateViewLocked.value||!windowFocused.value));
 let authChannel:BroadcastChannel|undefined;
 function announceAuthChange(){try{authChannel?.postMessage('recheck');}catch{/* Focus verification remains available if a channel closes. */}}
 function receiveAuthChange(event:MessageEvent<unknown>){if(event.data!=='recheck'||!state.username)return;hidden();void checkSession(false);}
@@ -47,13 +53,37 @@ const username=ref(''),password=ref('');
 const initialLoginFlag=new URLSearchParams(location.search||'').get('login');
 const loginOpen=ref(initialLoginFlag==='error');
 let loginFocusGeneration=0;
+ let coverController:ReturnType<typeof createCoverMotion>|null=null;
+ let coverMotionElement:HTMLElement|null=null;
+ function clearCoverMotion(){coverController?.dispose();coverController=null;coverMotionElement=null;}
+ function releaseCoverPointer(){coverController?.rest();}
+ function trackCoverPointer(event:PointerEvent){
+  if(loginPanelVisible.value||checking.value||event.pointerType!=='mouse'||typeof window.matchMedia!=='function'||!window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)').matches)return;
+  const element=event.currentTarget as HTMLElement|null;
+  if(!element||typeof window.requestAnimationFrame!=='function')return;
+  if(element!==coverMotionElement){
+   clearCoverMotion();coverMotionElement=element;
+   coverController=createCoverMotion({request:cb=>window.requestAnimationFrame(cb),cancel:id=>window.cancelAnimationFrame(id),emit:point=>{
+    const {x,y}=point;
+    element.style.setProperty('--memory-camera-x',`${-x*18}px`);
+    element.style.setProperty('--memory-camera-y',`${-y*12}px`);
+    element.style.setProperty('--memory-book-rx',`${-y*6}deg`);
+    element.style.setProperty('--memory-book-ry',`${x*10}deg`);
+    element.style.setProperty('--memory-book-x',`${x*11}px`);
+    element.style.setProperty('--memory-book-y',`${y*8}px`);
+    element.style.setProperty('--memory-glare-x',`${50+x*40}%`);
+    element.style.setProperty('--memory-glare-y',`${50+y*40}%`);
+   }});
+  }
+  coverController?.move(normalizeCoverPoint(element.getBoundingClientRect(),event.clientX,event.clientY));
+ }
 const loginPanelVisible=computed(()=>loginOpen.value||logoutPending.value);
 const moreMenu=ref<HTMLDetailsElement|null>(null);
 if(initialLoginFlag==='error')authNote.value='账号或密码不正确，请重新检查。';
 else if(initialLoginFlag==='logout')authNote.value='你已安全退出。';
 function openLogin(){
  if(checking.value||loginBusy.value||busy.value)return;
- loginOpen.value=true;const reveal=++loginFocusGeneration;
+ loginOpen.value=true;clearCoverMotion();const reveal=++loginFocusGeneration;
  const focusField=()=>{if(reveal===loginFocusGeneration&&loginOpen.value&&!loginBusy.value&&document.activeElement?.id!=='password')document.getElementById('username')?.focus({preventScroll:true});};
  void nextTick(()=>{
   if(typeof window.matchMedia==='function'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)window.setTimeout(focusField,930);
@@ -293,7 +323,7 @@ async function checkSession(announce=true){
  }
 }
 function hidden(){if(state.username)lockPrivateScreen(privacy);}
-function blurred(){windowFocused.value=false;hidden();}
+function blurred(){windowFocused.value=false;if(document.visibilityState==='hidden')hidden();}
 function focused(){windowFocused.value=true;hidden();void checkSession();}
 function visible(){if(document.visibilityState==='hidden')hidden();else void checkSession();}
 function pageShown(event:PageTransitionEvent){if(event.persisted){hidden();void checkSession();}}
@@ -608,7 +638,7 @@ onMounted(async()=>{
  catch(reason){if(!(reason instanceof ApiError&&reason.status===401))failure(reason);}
  finally{checking.value=false;}
 });
-onUnmounted(()=>{stopAccountWatch();stopDraftWatch();stopSafetyWatch();recoveryManager.dispose();safetyCenter.dispose();authChannel?.removeEventListener('message',receiveAuthChange);authChannel?.close();authChannel=undefined;window.removeEventListener('focus',focused);window.removeEventListener('blur',blurred);fence.invalidate();window.removeEventListener('popstate',historyNavigation);window.removeEventListener('hashchange',historyNavigation);window.removeEventListener('beforeunload',beforeUnload);window.removeEventListener('pageshow',pageShown);window.removeEventListener('pagehide',hidden);document.removeEventListener('visibilitychange',visible);clearPrivateState(state,false);});
+onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafetyWatch();recoveryManager.dispose();safetyCenter.dispose();authChannel?.removeEventListener('message',receiveAuthChange);authChannel?.close();authChannel=undefined;window.removeEventListener('focus',focused);window.removeEventListener('blur',blurred);fence.invalidate();window.removeEventListener('popstate',historyNavigation);window.removeEventListener('hashchange',historyNavigation);window.removeEventListener('beforeunload',beforeUnload);window.removeEventListener('pageshow',pageShown);window.removeEventListener('pagehide',hidden);document.removeEventListener('visibilitychange',visible);clearPrivateState(state,false);});
 </script>
 
 <template>
@@ -618,7 +648,7 @@ onUnmounted(()=>{stopAccountWatch();stopDraftWatch();stopSafetyWatch();recoveryM
   <main id="main" ref="main" tabindex="-1" class="j-main">
    <p v-if="notice&&!privacyLocked&&!openingBook" class="j-notice" role="status">{{notice}}</p>
    <div v-if="error&&!privacyLocked&&state.username&&!openingBook" class="j-error" role="alert"><p>{{error}}</p><ul v-if="Object.keys(fields).length"><li v-for="(message,name) in fields" :key="name">{{message}}</li></ul><a v-if="conflict&&serverVersionLink" :href="serverVersionLink" target="_blank" rel="noopener" class="j-text-link">在新标签页查看服务器版本</a><button v-if="!state.draft&&!state.reflection&&!state.memoryDraft&&!state.conversion&&state.username" type="button" class="j-text-button" :disabled="loading||busy" @click="loadRoute">重新读取这一页</button></div>
-   <section v-if="!checking&&privacyLocked&&!openingBook" class="j-privacy-gate" aria-live="polite"><h1>{{privacy.status==='blocked'?'暂时无法确认登录状态':'正在确认私人档案的登录状态…'}}</h1><p>验证完成前不会显示私人内容。未保存草稿仍保留在本页内存中。</p><button v-if="privacy.status==='blocked'||privacy.status==='locked'" type="button" class="j-button j-button-ink" @click="checkSession()">重新验证登录</button></section>
+   <div v-if="!checking&&privateViewLocked&&!openingBook" class="archive-session-reconnect" :class="{'is-blocked':privacy.status==='blocked'}" role="status" aria-live="polite"><span v-if="privacy.status==='blocked'">连接暂时中断，记录仍保留。</span><span v-else class="archive-session-spinner" aria-label="正在同步档案"></span><button v-if="privacy.status==='blocked'" type="button" class="j-text-button" @click="checkSession()">重新连接</button></div>
    <Transition name="archive-opening">
     <section v-if="openingBook" class="archive-opening-screen" role="status" aria-live="polite" aria-label="正在翻开书册">
      <div class="archive-opening-backdrop" aria-hidden="true"></div>
@@ -634,14 +664,19 @@ onUnmounted(()=>{stopAccountWatch();stopDraftWatch();stopSafetyWatch();recoveryM
      </div>
     </section>
    </Transition>
-   <section v-if="checking||!state.username" class="archive-entrance" :class="{'is-open':loginPanelVisible&&!checking,'is-checking':checking}" :aria-labelledby="loginPanelVisible&&!checking?'archive-login-heading':'login-heading'">
-     <img class="archive-horizon" :src="coverUrl" alt="" fetchpriority="high" width="1672" height="941">
+   <section v-if="checking||!state.username" class="archive-entrance" :class="{'is-open':loginPanelVisible&&!checking,'is-checking':checking}" :aria-labelledby="loginPanelVisible&&!checking?'archive-login-heading':'login-heading'" @pointermove.passive="trackCoverPointer" @pointerleave="releaseCoverPointer">
+     <div class="archive-camera-layer" aria-hidden="true"><img class="archive-horizon" :src="coverUrl" alt="" fetchpriority="high" width="1672" height="941"></div>
      <div class="archive-sky-shade" aria-hidden="true"></div>
      <div class="archive-living-light" aria-hidden="true"></div>
      <header class="archive-entrance-bar"><a href="#/" class="archive-entrance-brand" @click.prevent="closeLogin"><AlbumIcon name="book"/><span>简章</span></a><button v-if="!loginPanelVisible" id="archive-login-trigger" type="button" class="archive-login-trigger" @click="openLogin" :disabled="checking" aria-controls="archive-login-panel" :aria-expanded="loginPanelVisible">登录 <span aria-hidden="true">›</span></button><button v-else type="button" class="archive-login-back" :disabled="checking||loginBusy||busy||logoutPending" @click="closeLogin">‹ 返回封面</button></header>
      <div class="archive-cinema-sweep" aria-hidden="true"></div>
      <div class="archive-ocean-glow" aria-hidden="true"></div>
      <div class="archive-cover-scene archive-cinematic-scene">
+       <div class="archive-memory-montage" aria-hidden="true">
+        <figure class="archive-memory-frame archive-memory-train"><img :src="base+'album-train.jpg'" alt="" width="1672" height="941"></figure>
+        <figure class="archive-memory-frame archive-memory-desk"><img :src="base+'album-desk.jpg'" alt="" width="1672" height="941"></figure>
+        <figure class="archive-memory-frame archive-memory-sea"><img :src="coverUrl" alt="" width="1672" height="941"></figure>
+       </div>
        <div class="archive-cover-copy" :aria-hidden="loginPanelVisible&&!checking" :inert="loginPanelVisible&&!checking">
         <span class="archive-cover-kicker">一本只属于自己的书</span>
         <h1 id="login-heading"><span class="archive-title-line">把时间，</span><span class="archive-title-line">写成一本书。</span></h1>
@@ -649,25 +684,28 @@ onUnmounted(()=>{stopAccountWatch();stopDraftWatch();stopSafetyWatch();recoveryM
         <p v-if="authNote" class="archive-cover-notice" role="status">{{authNote}}</p><p v-if="error" class="archive-cover-notice" role="alert">{{error}}</p>
        </div>
        <div class="archive-book-stage">
+        <div class="archive-live-depth">
         <div class="archive-physical-book" data-book-identity="continuous">
           <div class="archive-book-paper" id="archive-login-panel">
             <div class="archive-paper-rule" aria-hidden="true"></div>
       <form v-if="loginPanelVisible&&!checking" class="j-login-form archive-login-form" @submit.prevent="signIn"><h2 id="archive-login-heading">翻开你的书册</h2><p v-if="authNote" class="j-auth-note" role="status">{{authNote}}</p><p v-else class="j-muted">使用已有账号登录你的私人档案。</p><p v-if="error" class="j-error" role="alert">{{error}}</p><template v-if="!logoutPending"><div class="j-field"><label for="username">账号</label><input id="username" v-model="username" name="username" autocomplete="username" required :disabled="loginBusy||busy" autocapitalize="none" spellcheck="false"></div><div class="j-field"><label for="password">密码</label><input id="password" v-model="password" name="password" type="password" autocomplete="current-password" required :disabled="loginBusy||busy"></div><button class="j-button j-button-ink" type="submit" :disabled="loginBusy||busy"><span v-if="loginBusy" class="archive-button-spinner" aria-hidden="true"></span>{{loginBusy?'正在翻开…':'登录并翻开档案'}}</button></template><button v-else type="button" class="j-button j-button-ink" :disabled="busy||recoveryBusy" @click="signOut(true)">{{busy?'退出中…':'重试退出登录'}}</button></form>
           </div>
           <div class="archive-cover-hinge" aria-hidden="true">
-           <div class="archive-cover-cloth archive-cover-front"><img :src="coverUrl" alt=""><div><span>我的人生书册</span><strong>简<br>章</strong><span>未完待续</span></div><span class="archive-cover-shine"></span></div>
+           <div class="archive-cover-cloth archive-cover-front"><img :src="coverUrl" alt=""><div><span>我的人生书册</span><strong>简<br>章</strong><span>未完待续</span></div><span class="archive-cover-shine"></span><span class="archive-cover-responsive-glare"></span></div>
            <div class="archive-cover-inside">
             <img :src="coverUrl" alt=""><div class="archive-inside-copy"><span>这一刻，从此开始</span><strong>慢慢写下，<br>好好记得。</strong><p>简章，写给自己的长篇。</p></div>
            </div>
           </div>
           <div class="archive-spine-line" aria-hidden="true"></div>
+          <button v-if="!loginPanelVisible&&!checking" type="button" class="archive-cover-touch-target" aria-label="翻开简章" @click="openLogin"></button>
+        </div>
         </div>
        </div>
      </div>
      <div v-if="checking" class="archive-arrival-loader" role="status"><span class="archive-loading-book" aria-hidden="true"><i></i><i></i><i></i></span><span>正在开启档案…</span></div>
      <footer class="archive-entrance-foot"><span>一页一页，成为自己。</span><span>天空与海 · AI 生成的装饰封面</span></footer>
    </section>
-   <div v-if="!checking&&state.username" class="j-private-region" :hidden="privacyLocked||openingBook" :inert="privacyLocked||openingBook">
+   <div v-if="!checking&&state.username" class="j-private-region" :hidden="privateViewLocked||openingBook" :inert="privacyLocked||openingBook">
 
     <DraftRecovery v-if="recoveryKind" :state="recoveryState" :kind="recoveryKind" :editing="!!activeRecoveryDraft" :busy="busy||recoveryBusy" :blocked="!!activeRecoveryDraft&&!recoveryManager.canSubmit(activeRecoveryDraft)" @refresh="recoveryManager.refresh" @retry="recoveryManager.flush" @recover="recoverPrivateDraft" @discard="discardPrivateDraft"/>
     <section v-if="state.draft?.kind==='entry'&&state.draft.id&&(state.draft.attempt?.uncertain||conflict)" class="memory-recovery j-notice" aria-label="经历保存结果核对"><h2>先核对服务器上的经历</h2><p>本页文字与照片仍保留。原提交可能已经保存；不会自动更换版本号或重复上传照片。</p><button class="j-button j-button-light" :disabled="busy||recoveryBusy" @click="readEntryVersion">读取服务器版本</button></section>
@@ -704,8 +742,8 @@ onUnmounted(()=>{stopAccountWatch();stopDraftWatch();stopSafetyWatch();recoveryM
      <header class="j-page-heading j-heading-with-action"><div><h1>{{listRoute.kind==='timeline'?'时间之书':listRoute.kind==='trash'?'回收站':'经历与感悟'}}</h1><p>{{listRoute.kind==='timeline'?'沿着时间轴，翻开一页页人生。':listRoute.kind==='trash'?'移走的经历仍在这里，文字、照片与感悟可以一起恢复。':'那些平常的、特别的、值得记得的日子。'}}</p></div><a v-if="listRoute.kind!=='trash'" href="#/write" class="j-button j-button-ink">＋ 记一段经历</a><a v-else href="#/settings" class="j-text-link">返回整理与备份</a></header>
      <details class="album-filter-drawer" :open="!!(filter.q||filter.year||filter.category||filter.stageId||filter.highlight)"><summary><AlbumIcon name="search"/>找一段记忆<span>关键词、时间、章节与珍藏</span></summary><form class="j-filters" @submit.prevent="applyFilters"><div class="j-field j-filter-search"><label for="filter-search">找一段记忆</label><input id="filter-search" v-model="filter.q" type="search" maxlength="200" placeholder="标题、正文、感受、标签或地点"></div><div class="j-field"><label for="filter-year">年份</label><input id="filter-year" v-model="filter.year" type="number" min="1" max="9999" placeholder="全部年份"></div><div class="j-field"><label for="filter-category">类别</label><select id="filter-category" v-model="filter.category"><option value="">全部类别</option><option v-for="item in categories" :key="item.value" :value="item.value">{{item.label}}</option></select></div><div class="j-field"><label for="filter-stage">章节</label><select id="filter-stage" v-model="filter.stageId"><option value="">全部章节</option><option v-for="item in state.stages" :key="item.id" :value="item.id">{{item.title}}</option></select></div><label class="j-check"><input v-model="filter.highlight" type="checkbox">只看珍藏</label><div class="j-actions"><button type="submit" class="j-button j-button-ink" :disabled="busy||recoveryBusy">查找</button><a :href="`#/${listRoute.kind}`" class="j-text-link">清除筛选</a></div></form></details>
      <div class="album-collection-bar"><p class="j-results-caption">第 {{state.page.page+1}} 页 / 本页 {{state.page.items.length}} 段经历<span v-if="listRoute.kind==='timeline'">按发生时间从近到远排列，时间不详的记忆排在最后。模糊日期保留原有精度。</span><span v-else-if="listRoute.kind==='entries'">相册与列表都只展示当前页</span></p><div v-if="listRoute.kind==='entries'" class="album-segment" role="group" aria-label="当前页浏览方式"><button type="button" :aria-pressed="collectionMode==='album'" @click="collectionMode='album'"><AlbumIcon name="photo"/>相册</button><button type="button" :aria-pressed="collectionMode==='list'" @click="collectionMode='list'"><AlbumIcon name="list"/>列表</button></div></div>
-     <AlbumCollection v-if="listRoute.kind==='entries'&&collectionMode==='album'&&state.page.items.length" :items="state.page.items" :busy="busy||recoveryBusy" :active="!privacyLocked" @favorite="favorite" @unavailable="checkSession"/>
-     <TimelineBook v-else-if="listRoute.kind==='timeline'&&state.page.items.length" :items="state.page.items" :busy="busy||recoveryBusy" :active="!privacyLocked" @favorite="favorite"/>
+     <AlbumCollection v-if="listRoute.kind==='entries'&&collectionMode==='album'&&state.page.items.length" :items="state.page.items" :busy="busy||recoveryBusy||privacyLocked" :active="!privateViewLocked" @favorite="favorite" @unavailable="checkSession"/>
+     <TimelineBook v-else-if="listRoute.kind==='timeline'&&state.page.items.length" :items="state.page.items" :busy="busy||recoveryBusy||privacyLocked" :active="!privateViewLocked" @favorite="favorite"/>
      <EntryCollection v-else-if="state.page.items.length" :items="state.page.items" :timeline="listRoute.kind==='timeline'" :trash="listRoute.kind==='trash'" :busy="busy||recoveryBusy" :reflection="state.reflection" @reflect="openReflection" @save-reflection="saveReflection" @cancel-reflection="cancelReflection" @favorite="favorite" @restore="restore"/>
      <div v-else class="j-empty"><h2>{{listRoute.kind==='trash'?'回收站里没有符合条件的经历。':'还没有找到这一段。'}}</h2><p>可以换一个关键词，或清除筛选再看看。</p><a :href="`#/${listRoute.kind}`" class="j-text-link">查看全部</a></div>
      <nav v-if="state.page.page>0||state.page.hasNext" class="j-pagination" aria-label="经历分页"><a v-if="state.page.page>0" :href="pageLink(state.page.page-1)" class="j-button j-button-light">{{listRoute.kind==='timeline'?'上一册':'上一页'}}</a><span v-else></span><span>第 {{state.page.page+1}} {{listRoute.kind==='timeline'?'册':'页'}}</span><a v-if="state.page.hasNext" :href="pageLink(state.page.page+1)" class="j-button j-button-light">{{listRoute.kind==='timeline'?'下一册':'下一页'}}</a><span v-else></span></nav>

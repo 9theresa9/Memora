@@ -63,7 +63,7 @@ test('book opening is a progressive effect on real pages, not a remount of the p
   assert.match(css, /\.editorial-app\s*\[hidden\][^{}]*\{/);
   const app=readFileSync(new URL('../src/ProductionApp.vue', import.meta.url), 'utf8');
   const region=app.match(/<div v-if="!checking&&state\.username" class="j-private-region"[^>]*>/)?.[0]||'';
-  assert.match(region, /:hidden="privacyLocked\|\|openingBook"/);
+  assert.match(region, /:hidden="privateViewLocked\|\|openingBook"/);
   assert.match(region, /:inert="privacyLocked\|\|openingBook"/);
   assert.doesNotMatch(region, /:key=/);
   const legacy = readFileSync(new URL('../../src/main/resources/templates/login.html',import.meta.url),'utf8');
@@ -88,4 +88,12 @@ test('the animated arrival is distinct from the cover and never renders a privat
  assert.match(css,/@keyframes archive-opening-cover/);
  assert.match(css,/@keyframes archive-opening-leaf/);
  assert.match(css,/@keyframes archive-living-light/);
+});
+
+
+test('routine focus checks use no full-screen manual login confirmation',()=>{
+ const app=readFileSync(new URL('../src/ProductionApp.vue',import.meta.url),'utf8');
+ assert.doesNotMatch(app,/正在确认私人档案的登录状态|重新验证登录/);
+ assert.match(app,/privateViewLocked/);
+ assert.match(app,/class="archive-session-reconnect"/);
 });

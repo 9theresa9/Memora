@@ -1,0 +1,97 @@
+/* A right-hand leaf is bound at the spine. Its private front and blank reverse
+   occupy the same grid cell as the live destination, without raster snapshots. */
+.timeline-book .timeline-leaf-window {
+ display:grid;
+ grid-template-columns:minmax(0,1fr);
+ grid-template-rows:minmax(min-content,1fr);
+ overflow:visible;
+ perspective:1500px;
+ perspective-origin:20% 50%;
+ isolation:isolate;
+}
+.timeline-page-sheet {
+ position:relative;
+ grid-area:1 / 1;
+ min-width:0;
+ display:grid;
+ align-self:stretch;
+ transform-origin:left center;
+}
+.timeline-page-sheet .timeline-page-front {
+ min-width:0;
+ border-radius:0 3px 3px 0;
+ background:linear-gradient(90deg,#ded7ca30 0%,transparent 4%,transparent 96%,#ded7ca36 100%),var(--editorial-paper);
+}
+.timeline-page-sheet.is-turning {
+ z-index:4;
+ transform-style:preserve-3d;
+ will-change:transform;
+ animation:timeline-paper-turn 780ms cubic-bezier(.5,.025,.22,1) both;
+}
+.timeline-page-sheet.is-turning.turn-backward {
+ animation-direction:reverse;
+}
+.timeline-page-sheet.is-turning .timeline-page-front,
+.timeline-page-back {
+ -webkit-backface-visibility:hidden;
+ backface-visibility:hidden;
+}
+.timeline-page-sheet.is-turning .timeline-page-front {
+ transform:translateZ(.6px);
+}
+.timeline-page-sheet.is-turning .timeline-page-front::after,
+.timeline-page-back::after {
+ content:"";
+ position:absolute;
+ inset:0;
+ pointer-events:none;
+ border-radius:inherit;
+ background:linear-gradient(90deg,#56422b24 0%,transparent 14%,transparent 78%,#76614914 94%,#594a3633);
+ animation:timeline-paper-curvature 780ms ease both;
+}
+.timeline-page-sheet.turn-backward .timeline-page-front::after,
+.timeline-page-sheet.turn-backward .timeline-page-back::after {
+ animation-direction:reverse;
+}
+.timeline-page-back {
+ position:absolute;
+ inset:0;
+ border-radius:3px 0 0 3px;
+ transform:rotateY(180deg) translateZ(.6px);
+ background:linear-gradient(270deg,#c7bba6 0%,#eae3d4 1.8%,#f8f3e8 10%,#f6f1e4 84%,#eee5d3 100%);
+ box-shadow:inset 1px 0 #f8f4eb, inset 3px 0 #d7cbb7;
+}
+.timeline-cast-shadow {
+ grid-area:1 / 1;
+ position:relative;
+ z-index:2;
+ pointer-events:none;
+ background:linear-gradient(90deg,rgba(55,42,27,.28),rgba(104,80,50,.09) 31%,transparent 78%);
+ transform-origin:left center;
+ animation:timeline-paper-shadow 780ms ease both;
+}
+.timeline-cast-shadow.shadow-backward {animation-direction:reverse;}
+@keyframes timeline-paper-turn {
+ 0% {transform:rotateY(0deg) translateZ(1px);}
+ 42% {transform:rotateY(-79deg) translateZ(1px);}
+ 70% {transform:rotateY(-146deg) translateZ(1px);}
+ 100% {transform:rotateY(-180deg) translateZ(1px);}
+}
+@keyframes timeline-paper-curvature {
+ 0%,100% {opacity:.2;}
+ 48% {opacity:1;}
+}
+@keyframes timeline-paper-shadow {
+ 0%,100% {opacity:0;transform:scaleX(.1);}
+ 18% {opacity:.75;transform:scaleX(.95);}
+ 55% {opacity:.65;transform:scaleX(.45);}
+ 82% {opacity:.15;transform:scaleX(.14);}
+}
+/* At narrow widths the catalog sits above the book; the outer book boundary
+   clips the leaf as it passes the spine so the viewport never scrolls sideways. */
+@media(max-width:768px) {
+ .timeline-book .timeline-leaf-window {perspective:950px;perspective-origin:12% 50%;}
+}
+@media(prefers-reduced-motion:reduce) {
+ .timeline-page-sheet.is-turning,.timeline-cast-shadow {display:none;animation:none!important;}
+}

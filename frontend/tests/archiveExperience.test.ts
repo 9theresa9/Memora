@@ -44,3 +44,13 @@ test('cinematic entrance animates one closed book around its own spine before ex
  assert.match(c,/\.archive-cover-front[^{}]*\{[^}]*backface-visibility:\s*hidden/);
  assert.match(c,/\.archive-cover-inside[^{}]*\{[^}]*rotateY\(180deg\)/);
 });
+
+test('the cover choreographs real decorative memories and responds to direct cover interaction',()=>{
+ const s=app(),c=css();
+ assert.match(s,/class="archive-memory-montage"/);
+ assert.match(s,/album-desk\.jpg/);assert.match(s,/album-train\.jpg/);
+ assert.match(s,/@pointermove\.passive="trackCoverPointer"/);
+ assert.match(s,/class="archive-live-depth"/);
+ assert.match(s,/class="archive-cover-touch-target"[^>]*@click="openLogin"/);
+ assert.match(c,/@keyframes archive-memory-gather/);
+});

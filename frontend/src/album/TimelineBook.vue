@@ -1,21 +1,63 @@
 <script setup lang="ts">
-import {computed,ref,watch} from 'vue';
+import {computed,onBeforeUnmount,ref,watch} from 'vue';
 import type {EntryDetail} from '../services/api';
 import AlbumIcon from './AlbumIcon.vue';
+import './timeline-page-turn.css';
+
 const props=defineProps<{items:EntryDetail[];busy?:boolean;active?:boolean}>();
 const emit=defineEmits<{favorite:[EntryDetail]}>();
 const selectedId=ref(props.items[0]?.entry.id||'');
-const direction=ref<'forward'|'backward'>('forward');
 const index=computed(()=>Math.max(0,props.items.findIndex(item=>item.entry.id===selectedId.value)));
 const selected=computed(()=>props.items[index.value]);
-const latest=computed(()=>selected.value?.reflections.at(-1));
-watch(()=>props.items.map(item=>item.entry.id).join('|'),()=>{
- if(!props.items.some(item=>item.entry.id===selectedId.value)){direction.value='forward';selectedId.value=props.items[0]?.entry.id||'';}
+type Turn={key:number;direction:'forward'|'backward';from:string;to:string};
+// Only IDs are retained during the turn. Both paper faces read the live input records.
+const motion=ref<Turn|null>(null);
+let turnSerial=0;
+let fallBack:ReturnType<typeof setTimeout>|undefined;
+const sheets=computed(()=>{
+ if(!selected.value||props.active===false)return [];
+ const current=motion.value;
+ const still=selected.value;
+ if(!current)return [{item:still,moving:false,key:0,renderKey:'reading-'+still.entry.id}];
+ const from=props.items.find(item=>item.entry.id===current.from);
+ const to=props.items.find(item=>item.entry.id===current.to);
+ if(!from||!to)return [{item:still,moving:false,key:0,renderKey:'reading-'+still.entry.id}];
+ const forward=current.direction==='forward';
+ const reading=forward?to:from;
+ const moving=forward?from:to;
+ return [
+  {item:reading,moving:false,key:0,renderKey:'reading-'+reading.entry.id},
+  {item:moving,moving:true,key:current.key,renderKey:'turn-'+current.key}
+ ];
 });
+function finishTurn(key?:number){
+ if(key!==undefined&&motion.value?.key!==key)return;
+ if(fallBack!==undefined){clearTimeout(fallBack);fallBack=undefined;}
+ motion.value=null;
+}
+watch(()=>props.items.map(item=>item.entry.id),()=>{
+ finishTurn();
+ if(!props.items.some(item=>item.entry.id===selectedId.value))selectedId.value=props.items[0]?.entry.id||'';
+},{flush:'sync'});
+watch(()=>props.active,active=>{if(active===false)finishTurn();},{flush:'sync'});
+onBeforeUnmount(()=>finishTurn());
+
 function turn(next:number){
  if(next<0||next>=props.items.length||next===index.value||props.active===false)return;
- direction.value=next>index.value?'forward':'backward';
- selectedId.value=props.items[next].entry.id;
+ const previous=index.value;
+ const from=selected.value.entry.id;
+ const to=props.items[next].entry.id;
+ // Supersede rapid directory/button selections without letting an old animation finish a new one.
+ finishTurn();
+ selectedId.value=to;
+ if(typeof window!=='undefined'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const key=++turnSerial;
+ motion.value={key,direction:next>previous?'forward':'backward',from,to};
+ // animationend is primary. This guard also handles detached or suppressed CSS animations.
+ fallBack=setTimeout(()=>finishTurn(key),940);
+}
+function favorite(item:EntryDetail){
+ if(!motion.value&&props.active!==false&&!props.busy&&selected.value?.entry.id===item.entry.id)emit('favorite',item);
 }
 </script>
 <template>
@@ -29,21 +71,28 @@ function turn(next:number){
   </aside>
   <div class="timeline-book-leaves">
    <div class="timeline-book-backing" aria-hidden="true"></div>
-   <div class="timeline-leaf-window" aria-live="polite">
-    <Transition :name="`archive-leaf-${direction}`" mode="out-in">
-      <article :key="selected.entry.id" class="timeline-readable-leaf">
-        <div class="timeline-leaf-heading"><span>{{selected.entry.dateLabel}}</span><span>{{selected.entry.categoryLabel}}</span></div>
-        <h2>{{selected.entry.title}}</h2>
-        <p v-if="selected.entry.stageTitle" class="timeline-leaf-stage">{{selected.entry.stageTitle}}</p>
-        <p class="timeline-leaf-body">{{selected.entry.body}}</p>
-        <blockquote v-if="selected.entry.feelings" class="timeline-leaf-feeling"><span>那时的感受</span><p>{{selected.entry.feelings}}</p></blockquote>
-        <section v-if="latest" class="timeline-leaf-reflection"><span>后来，重新读懂</span><p>{{latest.body}}</p></section>
+   <div class="timeline-leaf-window" :class="{'is-flipping':motion}" :aria-busy="!!motion" aria-live="polite">
+    <div v-for="leaf in sheets" :key="leaf.renderKey"
+      class="timeline-page-sheet"
+      :class="leaf.moving&&motion?['is-turning','turn-'+motion.direction]:[]"
+      :inert="!!motion||active===false" :aria-hidden="motion?'true':undefined"
+      @animationend.self="leaf.moving&&finishTurn(leaf.key)"
+      @animationcancel.self="leaf.moving&&finishTurn(leaf.key)">
+      <article class="timeline-readable-leaf timeline-page-front">
+        <div class="timeline-leaf-heading"><span>{{leaf.item.entry.dateLabel}}</span><span>{{leaf.item.entry.categoryLabel}}</span></div>
+        <h2>{{leaf.item.entry.title}}</h2>
+        <p v-if="leaf.item.entry.stageTitle" class="timeline-leaf-stage">{{leaf.item.entry.stageTitle}}</p>
+        <p class="timeline-leaf-body">{{leaf.item.entry.body}}</p>
+        <blockquote v-if="leaf.item.entry.feelings" class="timeline-leaf-feeling"><span>那时的感受</span><p>{{leaf.item.entry.feelings}}</p></blockquote>
+        <section v-if="leaf.item.reflections.at(-1)" class="timeline-leaf-reflection"><span>后来，重新读懂</span><p>{{leaf.item.reflections.at(-1)?.body}}</p></section>
         <div class="timeline-leaf-links">
-         <a class="j-text-link" :href="`#/entries/${selected.entry.id}`">读完整这一页 <span aria-hidden="true">↗</span></a>
-         <button type="button" class="timeline-leaf-star" :aria-pressed="selected.entry.highlight" :disabled="busy||active===false" :aria-label="selected.entry.highlight?'取消珍藏':'珍藏这一页'" @click="emit('favorite',selected)"><AlbumIcon name="star"/></button>
+         <a class="j-text-link" :href="`#/entries/${leaf.item.entry.id}`" @click="motion&&$event.preventDefault()">读完整这一页 <span aria-hidden="true">↗</span></a>
+         <button type="button" class="timeline-leaf-star" :aria-pressed="leaf.item.entry.highlight" :disabled="busy||active===false||!!motion" :aria-label="leaf.item.entry.highlight?'取消珍藏':'珍藏这一页'" @click="favorite(leaf.item)"><AlbumIcon name="star"/></button>
         </div>
       </article>
-    </Transition>
+      <div v-if="leaf.moving" class="timeline-page-back" aria-hidden="true"></div>
+    </div>
+    <div v-if="motion&&active!==false" :key="motion.key" class="timeline-cast-shadow" :class="'shadow-'+motion.direction" aria-hidden="true"></div>
    </div>
    <nav class="timeline-book-controls" aria-label="翻阅本册">
     <button type="button" class="timeline-turn" :disabled="index===0||active===false" @click="turn(index-1)"><span aria-hidden="true">‹</span> 上一页</button>
