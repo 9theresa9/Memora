@@ -22,6 +22,7 @@ import AlbumHome from './album/AlbumHome.vue';
 import AlbumCollection from './album/AlbumCollection.vue';
 import TimelineBook from './album/TimelineBook.vue';
 import AlbumIcon from './album/AlbumIcon.vue';
+import {primaryTabs,primarySectionIndex,primarySectionMotion} from './album/primaryNavigation';
 import {createCoverMotion,normalizeCoverPoint} from './album/coverMotion';
 import './memory/memory.css';
 import './album/album.css';
@@ -114,6 +115,7 @@ const focusedReading=ref(false);
 const dirty=computed(()=>isDraftDirty(state.draft)||hasReflectionDraft(state.reflection)||isMemoryDirty(state.memoryDraft)||isMemoryDirty(state.conversion));
 const uncertainSubmission=computed(()=>!!state.draft?.attempt?.uncertain||!!state.reflection?.attempt?.uncertain||!!state.memoryDraft?.attempt?.uncertain||!!state.conversion?.attempt?.uncertain);
 const sectionMotion=ref<''|'forward'|'backward'>('');
+const primaryIndex=computed(()=>primarySectionIndex(route.value.kind));
 const activeNav=computed(()=>['fragments','topics','compare'].includes(route.value.kind)?route.value.kind:route.value.kind==='timeline'?'timeline':route.value.kind==='review'?'review':['settings','trash'].includes(route.value.kind)?'settings':['entries','entry','entryEditor'].includes(route.value.kind)?'entries':'home');
 const pageTitle=computed(()=>activeNav.value==='fragments'?'待整理片段':activeNav.value==='topics'?'人生专题':activeNav.value==='compare'?'当时与现在':activeNav.value==='home'?'人生章节':activeNav.value==='timeline'?'人生时间轴':activeNav.value==='entries'?'经历与感悟':activeNav.value==='review'?'年度回望':'整理与备份');
 const listRoute=computed(()=>['entries','timeline','trash'].includes(route.value.kind)?route.value as {kind:ListKind;filters:Filters}:null);
@@ -288,7 +290,7 @@ function applyRoute(hash:string,discardDraft=true){
  closeMore();
  if(discardDraft){state.draft=null;state.reflection=null;state.memoryDraft=null;state.conversion=null;state.memoryConflict=null;}
  const next=parseRoute(hash);
- sectionMotion.value=route.value.kind==='home'&&next.kind==='timeline'?'forward':route.value.kind==='timeline'&&next.kind==='home'?'backward':'';
+ sectionMotion.value=primarySectionMotion(route.value.kind,next.kind);
  acceptedHash.value=hash;route.value=next;notice.value='';void loadRoute();void focusPage();
 }
 function navigate(hash:string,confirmed=false){
@@ -653,7 +655,20 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafe
 <template>
  <div class="j-app album-app editorial-app archive-edition" :class="{'album-focused':focusedReading&&route.kind==='entry','archive-public':checking||!state.username||openingBook}" @click.capture="linkClick">
   <a href="#main" class="j-skip" @click.prevent="main?.focus()">跳到主要内容</a>
-  <header v-if="state.username&&!checking&&!openingBook" class="j-header"><div class="j-header-inner"><a href="#/" class="j-brand" aria-label="简章首页"><AlbumIcon name="book"/>简章<span class="album-brand-caption">我的人生书册</span></a><nav v-if="state.username" aria-label="主导航" class="j-nav"><a href="#/" :aria-current="activeNav==='home'?'page':undefined">书册</a><a href="#/timeline" :aria-current="activeNav==='timeline'?'page':undefined">时间轴</a></nav><details ref="moreMenu" class="archive-more" @keydown.esc.stop.prevent="closeMore"><summary aria-label="更多功能"><AlbumIcon name="more"/>更多</summary><nav aria-label="更多功能" class="archive-more-menu"><a href="#/write">写一页</a><a href="#/entries">经历与相册</a><a href="#/review">年度回望</a><a href="#/fragments">片段箱</a><a href="#/topics">人生专题</a><a href="#/compare">当时与现在</a><a href="#/settings">整理与备份</a><button type="button" :disabled="busy||privacyLocked" @click="signOut()">退出登录</button></nav></details></div></header>
+  <header v-if="state.username&&!checking&&!openingBook" class="j-header">
+   <div class="j-header-inner">
+    <a href="#/" class="j-brand" aria-label="简章首页"><AlbumIcon name="book"/></a>
+    <div class="archive-nav-group">
+     <nav v-if="state.username" aria-label="主导航" class="j-nav" :data-active-tab="primaryIndex">
+      <a v-for="(tab,index) in primaryTabs" :key="tab.href" :href="tab.href" :aria-current="primaryIndex===index?'page':undefined">{{tab.label}}</a>
+     </nav>
+     <details ref="moreMenu" class="archive-more" @keydown.esc.stop.prevent="closeMore">
+      <summary aria-label="更多功能"><AlbumIcon name="more"/>更多</summary>
+      <nav aria-label="更多功能" class="archive-more-menu"><a href="#/write">写一页</a><a href="#/fragments">片段箱</a><a href="#/topics">人生专题</a><a href="#/compare">当时与现在</a><a href="#/settings">整理与备份</a><button type="button" :disabled="busy||privacyLocked" @click="signOut()">退出登录</button></nav>
+     </details>
+    </div>
+   </div>
+  </header>
   <main id="main" ref="main" tabindex="-1" class="j-main">
    <p v-if="notice&&!privacyLocked&&!openingBook" class="j-notice" role="status">{{notice}}</p>
    <div v-if="error&&!privacyLocked&&state.username&&!openingBook" class="j-error" role="alert"><p>{{error}}</p><ul v-if="Object.keys(fields).length"><li v-for="(message,name) in fields" :key="name">{{message}}</li></ul><a v-if="conflict&&serverVersionLink" :href="serverVersionLink" target="_blank" rel="noopener" class="j-text-link">在新标签页查看服务器版本</a><button v-if="!state.draft&&!state.reflection&&!state.memoryDraft&&!state.conversion&&state.username" type="button" class="j-text-button" :disabled="loading||busy" @click="loadRoute">重新读取这一页</button></div>
@@ -765,6 +780,8 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafe
    </div>
    <footer v-if="state.username&&!checking&&!openingBook" class="j-footer"><span>简章 · 你的人生，未完待续。</span><div><button type="button" class="j-text-button" :disabled="busy||privacyLocked" @click="signOut()">退出登录</button></div></footer>
   </main>
-  <nav v-if="state.username&&!checking&&!openingBook" class="j-bottom-nav" aria-label="手机主导航"><a href="#/" :aria-current="activeNav==='home'?'page':undefined"><AlbumIcon name="book"/>书册</a><a href="#/timeline" :aria-current="activeNav==='timeline'?'page':undefined"><AlbumIcon name="time"/>时间轴</a></nav>
+  <nav v-if="state.username&&!checking&&!openingBook" class="j-bottom-nav" aria-label="手机主导航" :data-active-tab="primaryIndex">
+   <a v-for="(tab,index) in primaryTabs" :key="tab.href" :href="tab.href" :aria-current="primaryIndex===index?'page':undefined"><AlbumIcon :name="tab.icon"/><span>{{tab.label}}</span></a>
+  </nav>
  </div>
 </template>

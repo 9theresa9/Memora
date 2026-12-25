@@ -283,6 +283,44 @@ async function main() {
     assert.equal(evidence.timerReceiverProbe.foreignReceiverRejected, true,
       'Chromium must exercise the native timer receiver boundary reproduced by the checkpoint regression');
     await login(page, true);
+    step('approved four-destination centered navigation');
+    const primaryLabels=['书册','时间轴','经历与相册','年度回望'];
+    for (const width of [1440,390,320]) {
+      await page.setViewportSize({width,height:width===1440?1080:844});
+      await go('#/');
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      const primary=page.getByRole('navigation',{name:width===1440?'主导航':'手机主导航',exact:true});
+      assert.deepEqual(await primary.locator('a').allTextContents().then(values=>values.map(value=>value.trim())),primaryLabels);
+      if(width===1440)assert.ok(await page.locator('.archive-nav-group').evaluate(el=>{
+        const group=el.getBoundingClientRect(),header=el.closest('.j-header-inner').getBoundingClientRect();
+        return Math.abs(group.x+group.width/2-header.x-header.width/2)<=2;
+      }),'The complete primary group including More is centered');
+      for (const [index,label] of primaryLabels.entries()) {
+        if(index===0)continue;
+        await primary.getByRole('link',{name:label,exact:true}).click();await ready();
+        assert.equal(await primary.getAttribute('data-active-tab'),String(index));
+        assert.equal(await page.locator('.archive-route-body').getAttribute('data-section-motion'),'forward');
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No horizontal overflow');
+      }
+      await primary.getByRole('link',{name:'书册',exact:true}).click();await ready();
+      assert.equal(await page.locator('.archive-route-body').getAttribute('data-section-motion'),'backward');
+      await page.emulateMedia({reducedMotion:'reduce'});
+      assert.equal(await page.locator('.archive-route-body').evaluate(el=>getComputedStyle(el).animationName),'none');
+    }
+    await page.setViewportSize({width:1440,height:1080});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    const desktopPrimary=page.getByRole('navigation',{name:'主导航',exact:true});
+    await desktopPrimary.getByRole('link',{name:'经历与相册',exact:true}).click();
+    await desktopPrimary.getByRole('link',{name:'年度回望',exact:true}).click();
+    await desktopPrimary.getByRole('link',{name:'时间轴',exact:true}).click();await ready();
+    assert.equal(await desktopPrimary.getAttribute('data-active-tab'),'1');
+    assert.equal(await page.locator('.archive-route-body').getAttribute('data-section-motion'),'backward');
+    await page.goBack();await ready();
+    assert.equal(await desktopPrimary.getAttribute('data-active-tab'),'3');
+    assert.equal(await page.locator('.archive-route-body').getAttribute('data-section-motion'),'forward');
+    await desktopPrimary.getByRole('link',{name:'书册',exact:true}).click();await ready();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    evidence.checks.push('centered icon-only desktop chrome; all four desktop/mobile destinations, direction, narrow viewport and reduced motion');
     step('guarded stage fixture');
     const stage = await post('/api/stages', {title: 'Synthetic browser photo chapter',
       summary: 'Disposable CI acceptance only.', startYear: 2026, endYear: null, ongoing: true,

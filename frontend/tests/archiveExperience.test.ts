@@ -20,14 +20,12 @@ test('the public entrance is a cover, with an explicit login reveal and no legac
  assert.doesNotMatch(s,/使用原来的登录界面|打开原界面/);
  assert.match(s,/v-model="password"[^>]*autocomplete="current-password"/);
 });
-test('private navigation keeps a book and a timeline primary while secondary tools remain reachable',()=>{
+test('private navigation shares four destinations while secondary tools remain reachable',()=>{
  const s=app();
- const nav=s.match(/<nav v-if="state.username" aria-label="主导航" class="j-nav">([\s\S]*?)<\/nav>/)?.[1]||'';
- assert.equal((nav.match(/<a /g)||[]).length,2);
- assert.match(nav,/href="#\/"[^>]*>书册<\/a>/);
- assert.match(nav,/href="#\/timeline"[^>]*>时间轴<\/a>/);
+ assert.match(s,/aria-label="主导航" class="j-nav" :data-active-tab="primaryIndex"/);
+ assert.match(s,/v-for="\(tab,index\) in primaryTabs"/);
  assert.match(s,/class="archive-more"/);
- for(const route of ['entries','review','fragments','topics','compare','settings'])assert.match(s,new RegExp('href="#/'+route+'"'));
+ for(const route of ['fragments','topics','compare','settings'])assert.match(s,new RegExp('href="#/'+route+'"'));
  assert.match(s,/<TimelineBook[^>]*:items="state.page.items"/);
  const c=css();
  assert.match(c,/@keyframes archive-hero-drift/);
@@ -59,9 +57,9 @@ test('the cover choreographs real decorative memories and responds to direct cov
 test('book and timeline navigation share an animated selection indicator and reverse page direction',()=>{
  const s=app(),c=css();
  assert.match(c,/\.archive-edition[^\n]*\.j-nav::before\s*\{[^}]*transition:[^}]*transform/);
- assert.match(c,/\.j-nav:has\(a\[href="#\/timeline"\]\[aria-current="page"\]\)::before\s*\{[^}]*translateX/);
+ assert.match(c,/transform:translateX\(calc\(\(100% \+ 4px\) \* var\(--nav-index,0\)\)\)/);
  assert.match(s,/const sectionMotion=ref/);
- assert.match(s,/sectionMotion\.value=route\.value\.kind==='home'&&next\.kind==='timeline'\?'forward':route\.value\.kind==='timeline'&&next\.kind==='home'\?'backward'/);
+ assert.match(s,/sectionMotion\.value=primarySectionMotion\(route\.value\.kind,next\.kind\)/);
  assert.match(s,/class="archive-route-body"[^>]*:data-section-motion="sectionMotion"/);
  assert.match(c,/@keyframes archive-section-forward/);
  assert.match(c,/@keyframes archive-section-backward/);
@@ -73,7 +71,7 @@ test('secondary actions live in More rather than crowding the primary navigation
  const menu=s.match(/class="archive-more-menu">([\s\S]*?)<\/nav>/)?.[1]||'';
  assert.match(menu,/href="#\/write">写一页<\/a>/);
  const bottom=s.match(/class="j-bottom-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1]||'';
- assert.equal((bottom.match(/<a /g)||[]).length,2);
+ assert.match(bottom,/v-for="\(tab,index\) in primaryTabs"/);
 });
 
 test('the cover routes clicks on its transformed front surface to the same guarded login reveal',()=>{

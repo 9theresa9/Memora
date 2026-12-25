@@ -8,11 +8,12 @@ import ts from 'typescript';
 import * as vue from 'vue';
 import {compile} from '@vue/compiler-dom';
 import * as stateFns from '../src/production/state.ts';
+import * as navFns from '../src/album/primaryNavigation.ts';
 import {ApiError} from '../src/services/api.ts';
 
 const source=readFileSync(new URL('../src/ProductionApp.vue',import.meta.url),'utf8').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'').replace('import.meta.env.BASE_URL',JSON.stringify('/app/'));
 const javascript=ts.transpile(source,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext});
-const names=['watch','computed','nextTick','onMounted','onUnmounted','reactive','ref','api','ApiError','location','history','window','document',...Object.keys(stateFns),...Object.keys(recoveryFns),...Object.keys(safetyFns)];
+const names=['watch','computed','nextTick','onMounted','onUnmounted','reactive','ref','api','ApiError','location','history','window','document',...Object.keys(stateFns),...Object.keys(recoveryFns),...Object.keys(safetyFns),...Object.keys(navFns)];
 const bindings=ts.createSourceFile('ProductionApp.ts',source,ts.ScriptTarget.ES2022,true).statements.flatMap(statement=>ts.isFunctionDeclaration(statement)&&statement.name?[statement.name.text]:ts.isVariableStatement(statement)?statement.declarationList.declarations.flatMap(declaration=>ts.isIdentifier(declaration.name)?[declaration.name.text]:[]):[]);
 const factory=new Function('deps',`const {${names.join(',')}}=deps;\n${javascript}\nreturn {${bindings.join(',')}};`);
 function events(){const listeners=new Map<string,Set<Function>>();return {listeners,addEventListener(name:string,fn:Function){if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name)!.add(fn);},removeEventListener(name:string,fn:Function){listeners.get(name)?.delete(fn);},dispatch(name:string,event:any={}){for(const fn of [...listeners.get(name)||[]])fn(event);}};}
@@ -31,7 +32,7 @@ function makeApp(api:any,Channel?:any,windowOverrides:Record<string,unknown>={})
  const mounted:Function[]=[],unmounted:Function[]=[];
  const window={...events(),scrollTo(){},confirm:()=>true,...(Channel?{BroadcastChannel:Channel}:{}),...windowOverrides};
  const document={...events(),visibilityState:'visible',title:'',getElementById:()=>null};
- const app=factory({...vue,...stateFns,...recoveryFns,...safetyFns,ApiError,api:withRecoveryApi(api),window,document,onMounted:(fn:Function)=>mounted.push(fn),onUnmounted:(fn:Function)=>unmounted.push(fn),location:{hash:'#/settings',pathname:'/app/',search:''},history:{state:null,replaceState(){},pushState(){}}});
+ const app=factory({...vue,...stateFns,...recoveryFns,...safetyFns,...navFns,ApiError,api:withRecoveryApi(api),window,document,onMounted:(fn:Function)=>mounted.push(fn),onUnmounted:(fn:Function)=>unmounted.push(fn),location:{hash:'#/settings',pathname:'/app/',search:''},history:{state:null,replaceState(){},pushState(){}}});
  return {...app,window,document,async mount(){for(const fn of mounted)await fn();},unmount(){for(const fn of unmounted)fn();}};
 }
 const emptyHome=()=>({stages:[],recentEntries:[],latestReflection:null});
@@ -126,7 +127,7 @@ test('actual compiled template retains the mounted editor and file input during 
  function insert(child:Node,parent:Node,anchor?:Node|null){if(child.parent)child.parent.children.splice(child.parent.children.indexOf(child),1);child.parent=parent;const index=anchor?parent.children.indexOf(anchor):-1;if(index<0)parent.children.push(child);else parent.children.splice(index,0,child);}
  const renderer=vue.createRenderer<Node,Node>({createElement:tag=>node(tag),createText:()=>node('text'),createComment:()=>node('comment'),setText(){},setElementText(){},parentNode:child=>child.parent,nextSibling:child=>child.parent?.children[child.parent.children.indexOf(child)+1]||null,insert,remove(child){if(child.parent)child.parent.children.splice(child.parent.children.indexOf(child),1);child.parent=null;},patchProp(element,key,_old,value){element.props[key]=value;},insertStaticContent(_content,parent,anchor){const child=node('static');insert(child,parent,anchor);return [child,child];}});
  let mounts=0,unmounts=0;const Editor=vue.defineComponent({setup(){vue.onMounted(()=>mounts++);vue.onUnmounted(()=>unmounts++);return ()=>vue.h('input',{type:'file','data-test-picker':true});}});
- const view=renderer.createApp({setup:()=>({...app,categories:stateFns.categories}),render});view.component('EditorForm',Editor);view.component('AlbumCollection',{props:['active'],setup:(props:any)=>()=>props.active?vue.h('img',{'data-private-album-photo':true}):null});for(const name of ['AlbumIcon','AlbumHome','TimelineBook','ReflectionSection','EntryCollection','PhotoGallery','FragmentInbox','TopicEditor','ReflectionComparison','SafetySettings','DraftRecovery'])view.component(name,{render:()=>null});
+ const view=renderer.createApp({setup:()=>({...app,primaryTabs:navFns.primaryTabs,categories:stateFns.categories}),render});view.component('EditorForm',Editor);view.component('AlbumCollection',{props:['active'],setup:(props:any)=>()=>props.active?vue.h('img',{'data-private-album-photo':true}):null});for(const name of ['AlbumIcon','AlbumHome','TimelineBook','ReflectionSection','EntryCollection','PhotoGallery','FragmentInbox','TopicEditor','ReflectionComparison','SafetySettings','DraftRecovery'])view.component(name,{render:()=>null});
  const root=node('root');view.mount(root);await vue.nextTick();
  const find=(target:Node,predicate:(node:Node)=>boolean):Node|undefined=>predicate(target)?target:target.children.map(child=>find(child,predicate)).find(Boolean);
  const picker=find(root,item=>item.props['data-test-picker']);assert.ok(picker);assert.equal(mounts,1);

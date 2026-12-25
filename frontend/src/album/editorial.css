@@ -2069,66 +2069,89 @@
  .archive-session-spinner {opacity:.7;}
 }
 
-/* The chapter book and chronological book share one moving glass selection.
-   A real page arrival follows the same direction, without retaining private
-   outgoing DOM, delaying route reads, or overlaying a simulated loading screen. */
+/* Approved private chrome: icon-only brand; four equal destinations + More centered as one unit. */
+.archive-edition:is(.album-app,.glass-surface) .j-header-inner {
+ display:grid;grid-template-columns:minmax(44px,1fr) auto minmax(44px,1fr);
+ align-items:center;gap:0;min-height:76px;
+}
+.archive-edition:is(.album-app,.glass-surface) .j-brand {
+ grid-column:1;justify-self:start;width:44px;min-height:44px;display:grid;place-items:center;
+}
+.archive-edition .archive-nav-group {
+ grid-column:2;display:flex;align-items:center;justify-content:center;gap:12px;min-width:0;
+}
+.archive-edition .archive-more {margin-left:0;order:0;flex:none;}
+.archive-edition .archive-more>summary {background:transparent;border:1px solid transparent;}
+.archive-edition .archive-more>summary:hover,.archive-edition .archive-more[open]>summary {background:#f8fbfdb8;border-color:#c6d7df7a;}
+.archive-edition:is(.album-app,.glass-surface) .j-nav {
+ position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+ width:clamp(350px,40vw,480px);min-width:0;overflow:visible;order:0;gap:4px;flex:none;padding:4px;
+ background:transparent;border:0;border-radius:22px;
+}
+.archive-edition:is(.album-app,.glass-surface) .j-nav a {
+ position:relative;z-index:1;min-width:0;padding-inline:5px;white-space:nowrap;
+ transition:color 180ms ease,transform 170ms ease;
+}
+.archive-edition .j-nav a:active,.archive-edition .j-bottom-nav a:active {transform:scale(.96);}
 @supports selector(:has(*)) {
- .archive-edition:is(.album-app,.glass-surface) .j-nav {
-  position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-  overflow:visible;order:0;gap:4px;flex:none;flex-basis:auto;padding:4px;
-  background:transparent;border:1px solid transparent;border-radius:22px;
- }
  .archive-edition:is(.album-app,.glass-surface) .j-nav::before {
   content:"";position:absolute;pointer-events:none;z-index:-1;inset:4px auto 4px 4px;
-  width:calc((100% - 12px) / 2);border-radius:16px;
-  background:linear-gradient(155deg,#fff 15%,#eaf2f6 100%);
-  box-shadow:0 3px 10px #285f8019,inset 0 0 0 1px #becfd85c,inset 0 1px 0 #fff;
-  transform:translateX(0);opacity:0;
-  transition:transform 430ms cubic-bezier(.2,.85,.24,1.08),opacity 180ms ease;
+  width:calc((100% - 20px) / 4);border-radius:16px;
+  background:linear-gradient(155deg,#fff 15%,#eaf3f8 100%);
+  box-shadow:0 3px 12px #285f8019,inset 0 0 0 1px #becfd85c,inset 0 1px 0 #fff;
+  opacity:0;transform:translateX(calc((100% + 4px) * var(--nav-index,0)));
+  transition:transform 390ms cubic-bezier(.22,.82,.26,1),opacity 180ms ease;
  }
- .archive-edition .j-nav:has(a[aria-current="page"])::before {opacity:1;}
- .archive-edition .j-nav:has(a[href="#/timeline"][aria-current="page"])::before {transform:translateX(calc(100% + 4px));}
- .archive-edition:is(.album-app,.glass-surface) .j-nav a {
-  position:relative;z-index:1;min-width:72px;transition:color 200ms ease,transform 170ms ease;
- }
+ .archive-edition :is(.j-nav,.j-bottom-nav)[data-active-tab="1"] {--nav-index:1;}
+ .archive-edition :is(.j-nav,.j-bottom-nav)[data-active-tab="2"] {--nav-index:2;}
+ .archive-edition :is(.j-nav,.j-bottom-nav)[data-active-tab="3"] {--nav-index:3;}
+ .archive-edition :is(.j-nav,.j-bottom-nav):has(a[aria-current="page"])::before {opacity:1;}
  .archive-edition:is(.album-app,.glass-surface) .j-nav a[aria-current="page"] {background:transparent;box-shadow:none;}
- .archive-edition .j-nav a:active {transform:scale(.95);}
- @media(max-width:640px) {
-  .archive-edition:is(.album-app,.glass-surface) .j-nav {display:none;}
-  .archive-edition .j-bottom-nav {isolation:isolate;}
+}
+@media(max-width:760px) and (min-width:641px) {
+ .archive-edition .archive-nav-group {gap:6px;}
+ .archive-edition:is(.album-app,.glass-surface) .j-nav {width:352px;}
+ .archive-edition .archive-more>summary {padding-inline:8px;}
+}
+@media(max-width:640px) {
+ .archive-edition:is(.album-app,.glass-surface) .j-header-inner {
+  grid-template-columns:1fr auto;min-height:62px;gap:8px;
+ }
+ .archive-edition .archive-nav-group {grid-column:2;justify-self:end;}
+ .archive-edition:is(.album-app,.glass-surface) .j-nav {display:none;}
+ .archive-edition .j-bottom-nav {
+  isolation:isolate;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+ }
+ .archive-edition .j-bottom-nav a {position:relative;z-index:1;min-width:0;padding:6px 2px;font-size:11px;line-height:1.35;white-space:nowrap;transition:color 180ms ease,transform 170ms ease;}
+ .archive-edition .j-bottom-nav a .album-icon {width:20px;height:20px;}
+ @supports selector(:has(*)) {
   .archive-edition .j-bottom-nav::before {
    content:"";position:absolute;pointer-events:none;z-index:-1;inset:6px auto 6px 6px;
-   width:calc((100% - 16px) / 2);border-radius:18px;
+   width:calc((100% - 24px) / 4);border-radius:18px;
    background:linear-gradient(160deg,#f9fcff,#dfeaf1);box-shadow:0 3px 10px #285f801f;
-   opacity:0;transform:translateX(0);transition:transform 430ms cubic-bezier(.2,.85,.24,1.08),opacity 180ms ease;
+   opacity:0;transform:translateX(calc((100% + 4px) * var(--nav-index,0)));
+   transition:transform 390ms cubic-bezier(.22,.82,.26,1),opacity 180ms ease;
   }
-  .archive-edition .j-bottom-nav:has(a[aria-current="page"])::before {opacity:1;}
-  .archive-edition .j-bottom-nav:has(a[href="#/timeline"][aria-current="page"])::before {transform:translateX(calc(100% + 4px));}
-  .archive-edition .j-bottom-nav a {position:relative;z-index:1;transition:color 200ms ease,transform 170ms ease;}
   .archive-edition .j-bottom-nav a[aria-current="page"] {background:transparent;box-shadow:none;}
-  .archive-edition .j-bottom-nav a:active {transform:scale(.95);}
  }
 }
+/* After the real route read settles, the destination arrives lightly in the
+   same direction as the moving navigation highlight. No old private snapshot. */
 .archive-route-body[data-section-motion="forward"] {
- transform-origin:left 28%;animation:archive-section-forward 520ms cubic-bezier(.18,.8,.24,1) both;
+ transform-origin:left 28%;animation:archive-section-forward 410ms cubic-bezier(.18,.8,.24,1) both;
 }
 .archive-route-body[data-section-motion="backward"] {
- transform-origin:right 28%;animation:archive-section-backward 520ms cubic-bezier(.18,.8,.24,1) both;
+ transform-origin:right 28%;animation:archive-section-backward 410ms cubic-bezier(.18,.8,.24,1) both;
 }
 @keyframes archive-section-forward {
- from {opacity:.35;transform:perspective(1600px) translate3d(32px,0,-32px) rotateY(-5deg);}
+ from {opacity:.7;transform:perspective(1800px) translate3d(22px,0,-18px) rotateY(-2deg);}
  to {opacity:1;transform:none;}
 }
 @keyframes archive-section-backward {
- from {opacity:.35;transform:perspective(1600px) translate3d(-32px,0,-32px) rotateY(5deg);}
+ from {opacity:.7;transform:perspective(1800px) translate3d(-22px,0,-18px) rotateY(2deg);}
  to {opacity:1;transform:none;}
 }
 @media(prefers-reduced-motion:reduce) {
  .archive-edition .j-nav::before,.archive-edition .j-bottom-nav::before,.archive-edition .j-nav a,.archive-edition .j-bottom-nav a {transition:none!important;}
  .archive-route-body[data-section-motion] {animation:none!important;}
 }
-
-/* Keep the title + two primary destinations together; all tools live in More. */
-.archive-edition .archive-more {margin-left:auto;order:3;}
-.archive-edition .archive-more>summary {background:transparent;border:1px solid transparent;}
-.archive-edition .archive-more>summary:hover,.archive-edition .archive-more[open]>summary {background:#f8fbfdb8;border-color:#c6d7df7a;}
