@@ -67,11 +67,10 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  await page.getByRole('button',{name:'翻开档案',exact:true}).click();await ready();
  await page.emulateMedia({reducedMotion:'reduce'});
  await go('#/');await page.locator('.album-home').waitFor();await capture('home-desktop');await noOverflow();
- assert.equal(await page.locator('.j-nav a').count(),3);assert.equal(await page.locator('.archive-more-menu').isVisible(),false);
- await page.locator('.archive-more > summary').click();
- await page.locator('.archive-more-menu').waitFor();
- await page.locator('.archive-more > summary').click();await page.locator('.j-nav').getByRole('link',{name:'年度回望'}).click();
- await page.locator('.annual-review').waitFor();assert.equal(await page.locator('.archive-more-menu').isVisible(),false);
+ assert.equal(await page.locator('.j-header,.j-bottom-nav').count(),0);
+ await page.locator('.archive-colophon summary').click();await page.locator('.archive-colophon-index').waitFor();assert.equal(await page.locator('.archive-colophon-index a').count(),4);
+ await page.locator('.archive-appendix').getByRole('link',{name:/年度回望/}).click();await page.locator('.annual-review').waitFor();
+ await page.locator('.archive-page-bookmark').click();await page.locator('.archive-home-book').waitFor();
  await go('#/');await page.locator('.album-home').waitFor();assert.equal(await page.locator('.album-summary-spread img').count(),0);
  // Follow the real home → chapter → entry path rather than only direct hashes.
  assert.equal(await page.locator('.album-cover').evaluate(el=>getComputedStyle(el).animationName),'none');
@@ -109,8 +108,8 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  await page.emulateMedia({reducedMotion:'reduce'});
 
  await go('#/entries/qa-entry-0');await page.locator('.album-entry-page').waitFor();await page.locator('.j-photo-grid img').first().scrollIntoViewIfNeeded();await page.waitForFunction(()=>document.querySelector('.j-photo-grid img')?.naturalWidth>0);await page.evaluate(()=>window.scrollTo(0,0));await capture('reading-desktop');await noOverflow();
- const focus=page.getByRole('button',{name:'专注阅读',exact:true});await focus.focus();await page.keyboard.press('Enter');assert.equal(await page.locator('.j-header').isVisible(),false);await page.getByRole('button',{name:'退出专注',exact:true}).click();assert.equal(await page.locator('.j-header').isVisible(),true);
- await page.getByRole('button',{name:'专注阅读',exact:true}).click();await page.locator('.j-back-link[href="#/entries"]').click();await page.locator('.j-entry-list').waitFor();assert.equal(await page.locator('.j-header').isVisible(),true);assert.equal(await page.getByRole('button',{name:'列表',exact:true}).getAttribute('aria-pressed'),'true');await page.getByRole('button',{name:'相册',exact:true}).click();await page.locator('.album-grid').waitFor();
+ const focus=page.getByRole('button',{name:'专注阅读',exact:true});await focus.focus();await page.keyboard.press('Enter');assert.equal(await page.locator('.album-focused').count(),1);await page.getByRole('button',{name:'退出专注',exact:true}).click();assert.equal(await page.locator('.album-focused').count(),0);
+ await page.getByRole('button',{name:'专注阅读',exact:true}).click();await page.locator('.j-back-link[href="#/entries"]').click();await page.locator('.j-entry-list').waitFor();assert.equal(await page.locator('.album-focused').count(),0);assert.equal(await page.getByRole('button',{name:'列表',exact:true}).getAttribute('aria-pressed'),'true');await page.getByRole('button',{name:'相册',exact:true}).click();await page.locator('.album-grid').waitFor();
  await go('#/compare?entry=qa-entry-0&reflection=qa-reflection-exact');await page.locator('.comparison-prose').first().waitFor();assert.equal(await page.locator('.comparison-later .comparison-prose').innerText(),details[0].reflections[1].body);await capture('comparison-desktop');
  await go('#/write');await page.locator('#entry-body').fill('合成未保存正文，必须保留。');await page.locator('#entry-photos').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from('synthetic file identity check')});await capture('editor-desktop');await noOverflow();
  await page.evaluate(()=>{window.__qaPicker=document.querySelector('#entry-photos');window.__qaFile=window.__qaPicker.files[0];window.dispatchEvent(new Event('blur'));});assert.equal(await page.locator('.j-private-region').isVisible(),false);assert.equal(await page.locator('.j-private-region').getAttribute('inert'),'');

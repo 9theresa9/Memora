@@ -23,7 +23,7 @@ import AnnualReview from './album/AnnualReview.vue';
 import AlbumCollection from './album/AlbumCollection.vue';
 import TimelineBook from './album/TimelineBook.vue';
 import AlbumIcon from './album/AlbumIcon.vue';
-import {primaryTabs,primarySectionIndex,primarySectionMotion,primaryRouteTheme} from './album/primaryNavigation';
+import {primarySectionIndex,primarySectionMotion,primaryRouteTheme} from './album/primaryNavigation';
 import {createCoverMotion,normalizeCoverPoint} from './album/coverMotion';
 import './memory/memory.css';
 import './album/album.css';
@@ -80,7 +80,6 @@ let loginFocusGeneration=0;
   coverController?.move(normalizeCoverPoint(element.getBoundingClientRect(),event.clientX,event.clientY));
  }
 const loginPanelVisible=computed(()=>loginOpen.value||logoutPending.value);
-const moreMenu=ref<HTMLDetailsElement|null>(null);
 if(initialLoginFlag==='error')authNote.value='账号或密码不正确，请重新检查。';
 else if(initialLoginFlag==='logout')authNote.value='你已安全退出。';
 function openLogin(){
@@ -99,7 +98,6 @@ function openBookFromStage(event:MouseEvent){
  if(front&&event.clientX>=front.left&&event.clientX<=front.right&&event.clientY>=front.top&&event.clientY<=front.bottom)openLogin();
 }
 function closeLogin(){if(loginBusy.value||busy.value||logoutPending.value)return;loginOpen.value=false;loginFocusGeneration++;password.value='';error.value='';void nextTick(()=>{document.getElementById('archive-cover-trigger')?.focus({preventScroll:true});});}
-function closeMore(){if(moreMenu.value)moreMenu.value.open=false;}
 function waitForBookOpening(){
  // An intentional, bounded motion interval runs alongside the real archive read.
  // Reduced-motion and hidden windows never wait just for decoration.
@@ -157,7 +155,7 @@ const safetyCenter=createSafetyCenter(api,safetyState,reason=>failure(reason),()
  fence.invalidate();clearPrivateState(state,false);clearLoaded();password.value='';username.value='';announceAuthChange();
  authNote.value='当前会话已退出，本页的私人内容已清除。成功暂存的文字草稿可在原账号重新登录后恢复。';
 });
-const stopAccountWatch=watch(()=>state.username,owner=>{if(!owner){loginOpen.value=false;openingBook.value=false;}sectionMotion.value='';pendingPrimary.value=null;reviewDetails.value=[];closeMore();photoChangePending.value=null;focusedReading.value=false;collectionMode.value='album';privateGeneration++;recoveryBusy.value=false;entryConflict.value=null;chapterConflict.value=null;chapterReviewDraft=null;recoveryManager.setAccount(owner);},{flush:'sync'});
+const stopAccountWatch=watch(()=>state.username,owner=>{if(!owner){loginOpen.value=false;openingBook.value=false;}sectionMotion.value='';pendingPrimary.value=null;reviewDetails.value=[];photoChangePending.value=null;focusedReading.value=false;collectionMode.value='album';privateGeneration++;recoveryBusy.value=false;entryConflict.value=null;chapterConflict.value=null;chapterReviewDraft=null;recoveryManager.setAccount(owner);},{flush:'sync'});
 const stopDraftWatch=watch(()=>[state.username,privacyLocked.value,busy.value,activeRecoveryDraft.value,activeRecoveryDraft.value?JSON.stringify(serializeServerDraft(activeRecoveryDraft.value,0)):''],()=>{
  const draft=activeRecoveryDraft.value;recoveryManager.observe(draft,!privacyLocked.value&&!busy.value,!!draft&&(draft.kind==='entry'?isDraftDirty(draft):isMemoryDirty(draft)));
 },{flush:'sync'});
@@ -343,7 +341,7 @@ async function switchPrimary(next:Route,hash:string){
  }
 }
 function applyRoute(hash:string,discardDraft=true){
- closeMore();
+ 
  if(discardDraft){state.draft=null;state.reflection=null;state.memoryDraft=null;state.conversion=null;state.memoryConflict=null;}
  const next=parseRoute(hash);acceptedHash.value=hash;notice.value='';
  if(pendingPrimary.value&&JSON.stringify(next)===JSON.stringify(route.value)){
@@ -716,20 +714,6 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafe
 <template>
  <div class="j-app album-app editorial-app archive-edition" :class="{'album-focused':focusedReading&&route.kind==='entry','archive-public':checking||!state.username||openingBook}" @click.capture="linkClick">
   <a href="#main" class="j-skip" @click.prevent="main?.focus()">跳到主要内容</a>
-  <header v-if="state.username&&!checking&&!openingBook" class="j-header">
-   <div class="j-header-inner">
-    <a href="#/" class="j-brand" aria-label="简章首页"><AlbumIcon name="book"/></a>
-    <div class="archive-nav-group">
-     <nav v-if="state.username" aria-label="主导航" class="j-nav" :data-active-tab="primaryIndex">
-      <a v-for="(tab,index) in primaryTabs" :key="tab.href" :href="tab.href" :aria-current="primaryIndex===index?'page':undefined">{{tab.label}}</a>
-     </nav>
-    </div>
-    <details ref="moreMenu" class="archive-more" @keydown.esc.stop.prevent="closeMore">
-      <summary aria-label="更多功能" title="更多功能"><AlbumIcon name="more"/></summary>
-      <nav aria-label="更多功能" class="archive-more-menu"><a href="#/write">写一页</a><a href="#/fragments">片段箱</a><a href="#/topics">人生专题</a><a href="#/compare">当时与现在</a><a href="#/settings">整理与备份</a><button type="button" :disabled="busy||privacyLocked" @click="signOut()">退出登录</button></nav>
-    </details>
-   </div>
-  </header>
   <main id="main" ref="main" tabindex="-1" class="j-main">
    <p v-if="notice&&!privacyLocked&&!openingBook" class="j-notice" role="status">{{notice}}</p>
    <div v-if="error&&!privacyLocked&&state.username&&!openingBook" class="j-error" role="alert"><p>{{error}}</p><ul v-if="Object.keys(fields).length"><li v-for="(message,name) in fields" :key="name">{{message}}</li></ul><a v-if="conflict&&serverVersionLink" :href="serverVersionLink" target="_blank" rel="noopener" class="j-text-link">在新标签页查看服务器版本</a><button v-if="!state.draft&&!state.reflection&&!state.memoryDraft&&!state.conversion&&state.username" type="button" class="j-text-button" :disabled="loading||busy" @click="loadRoute">重新读取这一页</button></div>
@@ -806,6 +790,7 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafe
     <div v-if="loading" class="j-loading archive-page-loader" role="status"><span class="archive-loading-book" aria-hidden="true"><i></i><i></i><i></i></span>正在翻开这一页…</div>
     <Transition :name="'archive-'+routeTheme" :css="!!sectionMotion&&!privateViewLocked&&routeMotionEnabled()" :duration="{enter:routeTheme==='time'?980:680,leave:240}" @before-leave="markLeavingRoute">
     <div v-if="!loading" :key="route.kind==='review'&&state.review?'review-'+state.review.year:route.kind" class="archive-route-body" :data-section-motion="sectionMotion" :data-route-theme="routeTheme">
+    <a v-if="route.kind!=='home'&&route.kind!=='chapter'&&route.kind!=='entry'&&!(route.kind==='timeline'&&state.page?.items.length)" href="#/" class="archive-page-bookmark"><AlbumIcon name="book"/><span>返回目录</span></a>
     <template v-if="route.kind==='home'&&state.home">
      <AlbumHome :home="state.home" :cover="cover"/>
     </template>
@@ -844,10 +829,7 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafe
     </Transition>
     </div>
    </div>
-   <footer v-if="state.username&&!checking&&!openingBook" class="j-footer"><span>简章 · 你的人生，未完待续。</span><div><button type="button" class="j-text-button" :disabled="busy||privacyLocked" @click="signOut()">退出登录</button></div></footer>
+   <footer v-if="state.username&&!checking&&!openingBook" class="j-footer"><a href="#/" class="archive-footer-home"><AlbumIcon name="book"/> 简章 · 你的人生，未完待续。</a><div><button type="button" class="j-text-button" :disabled="busy||privacyLocked" @click="signOut()">退出登录</button></div></footer>
   </main>
-  <nav v-if="state.username&&!checking&&!openingBook" class="j-bottom-nav" aria-label="手机主导航" :data-active-tab="primaryIndex">
-   <a v-for="(tab,index) in primaryTabs" :key="tab.href" :href="tab.href" :aria-current="primaryIndex===index?'page':undefined"><AlbumIcon :name="tab.icon"/><span>{{tab.label}}</span></a>
-  </nav>
  </div>
 </template>

@@ -20,12 +20,12 @@ test('the public entrance is a cover, with an explicit login reveal and no legac
  assert.doesNotMatch(s,/使用原来的登录界面|打开原界面/);
  assert.match(s,/v-model="password"[^>]*autocomplete="current-password"/);
 });
-test('private navigation shares three destinations while secondary tools remain reachable',()=>{
- const s=app();
- assert.match(s,/aria-label="主导航" class="j-nav" :data-active-tab="primaryIndex"/);
- assert.match(s,/v-for="\(tab,index\) in primaryTabs"/);
- assert.match(s,/class="archive-more"/);
- for(const route of ['fragments','topics','compare','settings'])assert.match(s,new RegExp('href="#/'+route+'"'));
+test('private navigation lives in the actual book contents, with secondary tools still reachable',()=>{
+ const s=app(),home=readFileSync(new URL('../src/album/AlbumHome.vue',import.meta.url),'utf8');
+ assert.doesNotMatch(s,/class="j-header"|class="j-bottom-nav"/);
+ assert.match(home,/class="archive-appendix"/);
+ assert.match(home,/class="archive-colophon"/);
+ for(const route of ['fragments','topics','compare','settings'])assert.match(home,new RegExp('href="#/'+route+'"'));
  assert.match(s,/<TimelineBook[^>]*:items="state.page.items"/);
  const c=css();
  assert.match(c,/@keyframes archive-hero-drift/);
@@ -54,25 +54,20 @@ test('the cover choreographs real decorative memories and responds to direct cov
  assert.match(c,/@keyframes archive-memory-gather/);
 });
 
-test('book and timeline navigation share an animated selection indicator and reverse page direction',()=>{
+test('book and timeline retain independent reverse page direction',()=>{
  const s=app(),c=css();
- assert.match(c,/\.archive-edition[^\n]*\.j-nav::before\s*\{[^}]*transition:[^}]*transform/);
- assert.match(c,/transform:translateX\(calc\(\(100% \+ 4px\) \* var\(--nav-index,0\)\)\)/);
  assert.match(s,/const sectionMotion=ref/);
  assert.match(s,/primarySectionMotion\(route\.value\.kind,next\.kind\)/);
  assert.match(s,/class="archive-route-body"[^>]*:data-section-motion="sectionMotion"/);
  for(const theme of ['book','time','gallery','review'])assert.match(c,new RegExp('archive-'+theme+'-enter-from'));
 });
 
-test('secondary actions live in More rather than crowding the primary navigation',()=>{
- const s=app();
- assert.doesNotMatch(s,/<a href="#\/write" class="j-header-write"/);
- const menu=s.match(/class="archive-more-menu">([\s\S]*?)<\/nav>/)?.[1]||'';
- assert.match(menu,/href="#\/write">写一页<\/a>/);
- const bottom=s.match(/class="j-bottom-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1]||'';
- assert.match(bottom,/v-for="\(tab,index\) in primaryTabs"/);
+test('secondary actions live in the book endpapers, not a floating menu',()=>{
+ const s=app(),home=readFileSync(new URL('../src/album/AlbumHome.vue',import.meta.url),'utf8');
+ assert.doesNotMatch(s,/class="archive-more-menu"|class="j-bottom-nav"/);
+ assert.match(home,/class="archive-colophon-index"/);
+ assert.match(home,/href="#\/write" class="j-text-link">＋ 写一页/);
 });
-
 test('the cover routes clicks on its transformed front surface to the same guarded login reveal',()=>{
  const s=app(),c=css();
  assert.match(s,/class="archive-book-stage"[^>]*@click="openBookFromStage"/);

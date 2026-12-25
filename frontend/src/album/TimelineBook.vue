@@ -65,7 +65,7 @@ function favorite(item:EntryDetail){
  <section v-if="selected" class="timeline-book" aria-label="时间轴书册" :class="{'is-inactive':active===false}">
    <div class="timeline-opening-hinge" aria-hidden="true"><div class="timeline-opening-cover" :style="{backgroundImage: `linear-gradient(145deg,#274d61dc,#16344cef),url(${coverImage})`}"><span>简章</span><i></i><strong>{{chapter?.title||'时间之书'}}</strong><small>每一页，都是走过的日子</small></div><div class="timeline-opening-inside"></div></div>
   <aside class="timeline-book-index">
-   <div class="timeline-index-head"><span>{{chapter?.title||'这一册'}}</span><h2>时间目录</h2><p>选择日期，翻开那一页。</p></div>
+   <div class="timeline-index-head"><a href="#/" class="archive-page-bookmark timeline-bookmark"><AlbumIcon name="book"/><span>合上书册 · 返回目录</span></a><span>{{chapter?.title||'这一册'}}</span><h2>时间目录</h2><p>选择日期，翻开那一页。</p></div>
    <ol class="timeline-leaf-list" aria-label="本页时间目录">
     <li v-for="(item,i) in items" :key="item.entry.id"><button type="button" :aria-current="i===index?'true':undefined" :aria-label="`翻到 ${item.entry.dateLabel}，${item.entry.title}`" :disabled="active===false" @click="turn(i)"><span class="timeline-leaf-node" aria-hidden="true"></span><span class="timeline-leaf-caption"><time>{{item.entry.dateLabel}}</time><strong>{{item.entry.title}}</strong></span><span class="timeline-leaf-number" aria-hidden="true">{{String(i+1).padStart(2,'0')}}</span></button></li>
    </ol>

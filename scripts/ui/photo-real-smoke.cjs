@@ -284,53 +284,34 @@ async function main() {
     assert.equal(evidence.timerReceiverProbe.foreignReceiverRejected, true,
       'Chromium must exercise the native timer receiver boundary reproduced by the checkpoint regression');
     await login(page, true);
-    step('approved three-destination centered navigation');
-    const primaryLabels=['书册','经历与相册','年度回望'];
-    const primaryThemes=['book','gallery','review'];
+    step('book contents replace persistent navigation');
     for (const width of [1440,390,320]) {
       await page.setViewportSize({width,height:width===1440?1080:844});
       await go('#/');
       await page.emulateMedia({reducedMotion:'no-preference'});
-      const primary=page.getByRole('navigation',{name:width===1440?'主导航':'手机主导航',exact:true});
-      assert.deepEqual(await primary.locator('a').allTextContents().then(values=>values.map(value=>value.trim())),primaryLabels);
-      if(width===1440)assert.ok(await page.locator('.archive-nav-group').evaluate(el=>{
-        const group=el.getBoundingClientRect(),header=el.closest('.j-header-inner').getBoundingClientRect();
-        return Math.abs(group.x+group.width/2-header.x-header.width/2)<=2;
-      }),'The three primary destinations are centered');
-      assert.equal((await page.locator('.archive-more summary').textContent()).trim(),'','More is icon-only');
-      assert.ok(await page.locator('.archive-more').evaluate(el=>{
-        const button=el.getBoundingClientRect(),header=el.closest('.j-header-inner').getBoundingClientRect();
-        return header.right-button.right<=36 && button.left>header.x+header.width/2;
-      }),'More remains at the right edge');
-      for (const [index,label] of primaryLabels.entries()) {
-        if(index===0)continue;
-        await primary.getByRole('link',{name:label,exact:true}).click();await ready();
-        assert.equal(await primary.getAttribute('data-active-tab'),String(index));
-        assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').getAttribute('data-section-motion'),'forward');
-        assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').getAttribute('data-route-theme'),primaryThemes[index]);
+      assert.equal(await page.locator('.j-header,.j-bottom-nav').count(),0,'No persistent navigation');
+      assert.equal(await page.locator('.archive-appendix a').count(),2);
+      await page.locator('.archive-colophon summary').click();
+      assert.equal(await page.locator('.archive-colophon-index a').count(),4);
+      await page.locator('.archive-colophon summary').click();
+      for (const [label,theme] of [['经历与相册','gallery'],['年度回望','review']]) {
+        await page.locator('.archive-appendix').getByRole('link',{name:new RegExp(label)}).click();await ready();
+        const current=page.locator('.archive-route-body:not(.archive-route-leaving)');
+        assert.equal(await current.getAttribute('data-section-motion'),'forward');
+        assert.equal(await current.getAttribute('data-route-theme'),theme);
         const exiting=page.locator('.archive-route-leaving');
         if(await exiting.count())assert.equal(await exiting.first().getAttribute('aria-hidden'),'true','Outgoing content is inaccessible');
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No horizontal overflow');
+        await current.getByRole('link',{name:'返回目录',exact:true}).click();await ready();
+        assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').getAttribute('data-section-motion'),'backward');
+        assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').getAttribute('data-route-theme'),'book');
       }
-      await primary.getByRole('link',{name:'书册',exact:true}).click();await ready();
-      assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').getAttribute('data-section-motion'),'backward');
-      assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').getAttribute('data-route-theme'),'book');
       await page.emulateMedia({reducedMotion:'reduce'});
       assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').evaluate(el=>getComputedStyle(el).animationName),'none');
     }
     await page.setViewportSize({width:1440,height:1080});
-    await page.emulateMedia({reducedMotion:'no-preference'});
-    const desktopPrimary=page.getByRole('navigation',{name:'主导航',exact:true});
-    await desktopPrimary.getByRole('link',{name:'经历与相册',exact:true}).click();
-    await desktopPrimary.getByRole('link',{name:'年度回望',exact:true}).click();
-    await go('#/timeline');await ready();
-    assert.equal(await desktopPrimary.getAttribute('data-active-tab'),'0');
-    await page.goBack();await ready();
-    assert.equal(await desktopPrimary.getAttribute('data-active-tab'),'2');
-    assert.equal(await page.locator('.archive-route-body:not(.archive-route-leaving)').getAttribute('data-section-motion'),'forward');
-    await desktopPrimary.getByRole('link',{name:'书册',exact:true}).click();await ready();
     await page.emulateMedia({reducedMotion:'reduce'});
-    evidence.checks.push('centered icon-only desktop chrome; all three desktop/mobile destinations, direction, narrow viewport and reduced motion');
+    evidence.checks.push('book contents and endpapers; no persistent chrome; three viewport sizes; scoped return links and reduced motion');
     step('guarded stage fixture');
     const stage = await post('/api/stages', {title: 'Synthetic browser photo chapter',
       summary: 'Disposable CI acceptance only.', startYear: 2026, endYear: null, ongoing: true,

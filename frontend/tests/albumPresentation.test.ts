@@ -35,7 +35,7 @@ test('album never requests photos belonging to a trashed record',async()=>{
 });
 test('home uses clearly decorative cover and summary-only recent entries without inventing photos or archive counts',async()=>{
  const stage={id:'stage',title:'真实章节',summary:'原有简介',startYear:2020,endYear:null,ongoing:true,experienceCount:27,reflectionCount:3};
- const html=await component('AlbumHome',{home:{stages:[stage],recentEntries:[entry()],latestReflection:null},cover:stage}).html();assert.match(html,/AI 生成装饰封面/);assert.match(html,/27 段经历/);assert.match(html,/保留标题（示例）/);assert.match(html,/示例记录：这是用户原文 &lt;script&gt;/);assert.doesNotMatch(html,/\/media\//);assert.match(html,/本页最近/);
+ const html=await component('AlbumHome',{home:{stages:[stage],recentEntries:[entry()],latestReflection:null},cover:stage}).html();assert.match(html,/AI 生成装饰封面/);assert.match(html,/27 段经历/);assert.match(html,/保留标题（示例）/);assert.match(html,/示例记录：这是用户原文 &lt;script&gt;/);assert.doesNotMatch(html,/\/media\//);assert.match(html,/本页最近/);assert.match(html,/#\/entries"/);assert.match(html,/#\/review"/);assert.match(html,/整理档案/);
 });
 test('empty home offers chapter and entry creation with no invented life content',async()=>{
  const html=await component('AlbumHome',{home:{stages:[],recentEntries:[],latestReflection:null},cover:null}).html();assert.match(html,/#\/chapters\/new/);assert.match(html,/#\/write/);assert.match(html,/还没有章节/);assert.match(html,/记下第一段经历/);
