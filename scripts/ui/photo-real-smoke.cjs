@@ -174,7 +174,15 @@ async function main() {
       await target.bringToFront();
       if (verifyOpening) await target.emulateMedia({reducedMotion: 'no-preference'});
       await target.locator('.archive-entrance').waitFor({state: 'visible'});
-      const showLogin=target.getByRole('button',{name:'登录',exact:true});
+      await target.locator('.archive-cover-touch-target,.archive-login-form').first().waitFor({state:'visible'});
+      const showLogin=target.getByRole('button',{name:'翻开简章',exact:true});
+      const clickCover=async()=>{
+        await showLogin.waitFor({state:'visible'});
+        const face=await target.locator('.archive-cover-front').boundingBox();
+        assert.ok(face,'The visible book front has a click target');
+        await target.mouse.click(face.x+face.width/2,face.y+face.height/2);
+        await target.getByLabel('账号',{exact:true}).waitFor({state:'visible'});
+      };
       if(verifyOpening) {
         if(await target.evaluate(()=>matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)').matches)){
           await target.mouse.move(1100,420);
@@ -188,13 +196,13 @@ async function main() {
         const checkSame=async()=>assert.ok(await physical.evaluate(el=>el.isConnected&&document.querySelector('.archive-physical-book')===el),'The opened and closed book must be the same DOM object');
         const fullyOpened=()=>target.waitForFunction(()=>new DOMMatrixReadOnly(getComputedStyle(document.querySelector('.archive-cover-hinge')).transform).m11 < -.99);
         const fullyClosed=()=>target.waitForFunction(()=>new DOMMatrixReadOnly(getComputedStyle(document.querySelector('.archive-cover-hinge')).transform).m11 > .99);
-        await showLogin.click();await fullyOpened();await checkSame();
+        await clickCover();await fullyOpened();await checkSame();
         assert.ok(await hinge.evaluate(el=>el.isConnected&&document.querySelector('.archive-cover-hinge')===el),'Original cover hinge survives the transition');
         await target.getByRole('button',{name:'返回封面',exact:false}).click();await fullyClosed();await checkSame();
         assert.equal(await target.locator('input[type=password]').count(),0);
-        await showLogin.click();await fullyOpened();await checkSame();
+        await clickCover();await fullyOpened();await checkSame();
         evidence.checks.push('the same physical cover and hinge survives cinematic open, close and reopen');
-      }else if(await showLogin.isVisible())await showLogin.click();
+      }else if(await showLogin.isVisible())await clickCover();
       await target.getByLabel('账号', {exact: true}).fill(config.username);
       await target.getByLabel('密码', {exact: true}).fill(config.password);
       const response = target.waitForResponse(response => new URL(response.url()).pathname === '/login' && response.request().method() === 'POST');

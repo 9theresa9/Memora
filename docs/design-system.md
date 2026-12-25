@@ -36,7 +36,7 @@
 
 ## 时间之书 · 2026-12-25（二次产品调整）
 
-**入口。** 访问时先显示全屏的天空与海、实体书封、书名和一句话。右上角的登录按钮才会揭开纸页、显示表单；未打开前不渲染账号密码输入、无旧登录界面的入口。会话检查显示真实的翻书加载状态，不伪造进度或延迟；登录失败保留表单和明确反馈。普通 GET /login（包括 error/logout 参数）只重定向；无 JavaScript 时可通过 noscript 中的 /login?basic=1 使用原生兼容表单，不显示在新版主流程中。POST、CSRF、速率限制、账号隔离和会话安全不变。
+**入口。** 访问时先显示全屏的天空与海、实体书封、书名和一句话。点击书封才会揭开纸页、显示表单；未打开前不渲染账号密码输入、无旧登录界面的入口。会话检查显示真实的翻书加载状态，不伪造进度或延迟；登录失败保留表单和明确反馈。普通 GET /login（包括 error/logout 参数）只重定向；无 JavaScript 时可通过 noscript 中的 /login?basic=1 使用原生兼容表单，不显示在新版主流程中。POST、CSRF、速率限制、账号隔离和会话安全不变。
 
 **书册与时间轴。** 登录后主导航只有书册、时间轴和写一页；相册、年度回望、片段、专题、对照、整理、退出归入额外菜单，所有已有路由和内容保留。书册首页是一套目录与章节封面并合的展开书册，而不再堆叠入口卡。时间轴以真实日期为目录，选日期、上一页、下一页可翻阅本册中的记录。完整经历、感悟、照片与编辑仍通过详情页操作；跨册分页使用原 API，模糊时间保留原精度。当前翻页是视觉展示状态，不存历史私人快照，不重建受保护的编辑区。
 
@@ -57,6 +57,9 @@
 
 重新核对用户提供的设计参考：[Apple Motion](https://developer.apple.com/design/human-interface-guidelines/motion)、[Apple fluid transitions](https://developer.apple.com/documentation/uikit/enhancing-your-app-with-fluid-transitions)、[Material Transitions](https://m3.material.io/styles/motion/transitions)、[Fluent 2 Motion](https://fluent2.microsoft.design/motion)、[Fluent 2 Layout](https://fluent2.microsoft.design/layout)、[Carbon Motion](https://www.carbondesignsystem.com/building-blocks/foundations/motion/overview)、[Atlassian Spacing](https://atlassian.design/foundations/spacing/)、[Ant Design Layout](https://ant.design/docs/spec/layout/)。对照用户提供的组件索引中 Sonner 作者 [Good vs Great Animations](https://emilkowal.ski/ui/good-vs-great-animations) 及 [Floating UI transition origin](https://floating-ui.com/docs/usetransition)，重点不在某个框架，而在物体的连续性、对输入的即时响应、明确的变换原点和节奏。
 
-- 首次打开的合成风景、列车与书桌装饰照片由不同景深汇入实体书，整段入场为一次协调的表达。静止后不让正文晃动；鼠标实时改变书面角度、光泽和海天视差，阻尼动画到达目标后停止排帧。点击真实书封或右上角登录均沿原书脊打开；键盘、触屏和系统减少动效仍可正常进入。仅使用本地装饰图，无外部媒体或用户照片。
+- 首次打开的合成风景、列车与书桌装饰照片由不同景深汇入实体书，整段入场为一次协调的表达。静止后不让正文晃动；鼠标实时改变书面角度、光泽和海天视差，阻尼动画到达目标后停止排帧。点击真实书封沿原书脊打开；键盘、触屏和系统减少动效仍可正常进入。仅使用本地装饰图，无外部媒体或用户照片。
 - 时间轴使用同一书脊上的双面纸张，较早日期翻出当前叶片露出下一页，较晚日期将目标叶片反向翻回来；直接选择日期使用相同机制。动画期间只引用当前列表中的记录 ID、不保存私人快照、不能操作过渡纸叶。
 - 去掉显眼的手动验证登录全屏界面。可见的浏览器窗格失焦不再中断阅读，写入仍受失焦与账号状态保护；实际后台、账号变化、退出和焦点重验依旧立即隐藏私人数据直到核验通过。真实会话失效回登录，网络错误仅提供小型重新连接反馈。
+
+### 书册 / 时间轴的连续切换
+主导航只保留书册与时间轴，写一页等辅助操作收进更多菜单；手机沿用同样的两个主目的地。以可移动的独立玻璃选中层表达当前目的地（Apple HIG Motion 的连续性），页面读完后按目的地方向进入，不为动效延迟网络或保留旧私人页面快照。减少动态效果偏好下直接切换。封面是唯一的登录入口，点击或键盘启动实际书脊开合。

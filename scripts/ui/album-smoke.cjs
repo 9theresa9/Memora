@@ -47,22 +47,22 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  for (const [name,width,height] of [['desktop',1440,900],['mobile',390,844],['narrow',320,700]]) {
    await page.setViewportSize({width,height});await page.goto(base+'/app/#/');sessionDelay=name==='desktop'?500:0;await page.reload();
    if(sessionDelay){await page.locator('.archive-arrival-loader').waitFor({state:'visible'});await page.locator('.archive-arrival-loader').waitFor({state:'hidden'});sessionDelay=0;}
-   await page.locator('.archive-entrance').waitFor();await page.getByRole('button',{name:/登录/}).waitFor();
-   await page.waitForFunction(()=>!document.querySelector('#archive-login-trigger')?.disabled);await page.waitForTimeout(680);
+   await page.locator('.archive-entrance').waitFor();await page.getByRole('button',{name:'翻开简章',exact:true}).waitFor();
+   await page.waitForFunction(()=>!!document.querySelector('#archive-cover-trigger'));await page.waitForTimeout(680);
    assert.equal(await page.locator('#password').count(),0);assert.equal(await page.locator('.j-private-region').count(),0);
    assert.equal(await page.locator('.archive-horizon').evaluate(el=>getComputedStyle(el).animationName),'archive-hero-drift');
    await noOverflow();
    if(screenshots)await page.screenshot({path:path.join(out,'cover-'+name+'-viewport.jpg'),type:'jpeg',quality:90,timeout:120000});
-   await page.getByRole('button',{name:/登录/}).click();await page.locator('.archive-login-spread').waitFor();
+   await page.getByRole('button',{name:'翻开简章',exact:true}).click();await page.locator('.archive-login-form').waitFor();
    assert.equal(await page.locator('#password').count(),1);
-   assert.equal(await page.locator('.archive-login-form').evaluate(el=>getComputedStyle(el).animationName),'archive-login-open');
+   assert.equal(await page.locator('.archive-entrance').evaluate(el=>el.classList.contains('is-open')),true);
    await page.waitForTimeout(620);await noOverflow();
    assert.equal(await page.locator('#password').getAttribute('autocomplete'),'current-password');
    if(screenshots)await page.screenshot({path:path.join(out,'login-'+name+'-viewport.jpg'),type:'jpeg',quality:90,timeout:120000});
    await page.getByRole('button',{name:/返回封面/}).click();assert.equal(await page.locator('#password').count(),0);
  }
  await page.setViewportSize({width:1440,height:1080});
- await page.getByRole('button',{name:/登录/}).click();
+ await page.getByRole('button',{name:'翻开简章',exact:true}).click();
  await page.locator('#username').fill('demo');await page.locator('#password').fill('demo');
  await page.getByRole('button',{name:'登录并翻开档案',exact:true}).click();await ready();
  await page.emulateMedia({reducedMotion:'reduce'});
@@ -130,6 +130,6 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  for(const width of [390,320]){await page.setViewportSize({width,height:844});for(const [name,hash,selector] of [['home','#/','.album-home'],['timeline','#/timeline','.timeline-book'],['library','#/entries','.album-grid'],['reading','#/entries/qa-entry-0','.album-entry-page'],['comparison','#/compare?entry=qa-entry-0&reflection=qa-reflection-exact','.comparison-spread'],['editor','#/write','.album-editor-layout'],['settings','#/settings','#sessions-title']]){await go(hash);await page.locator(selector).waitFor();await noOverflow();if(width===390)await capture(name+'-mobile');}}
  await page.setViewportSize({width:390,height:844});await go('#/entries?q=no-results');await page.getByRole('heading',{name:'还没有找到这一段。'}).waitFor();
  failEntries=true;await go('#/entries');await page.locator('.j-error').waitFor();failEntries=false;await page.getByRole('button',{name:'重新读取这一页'}).click();await page.locator('.album-grid').waitFor();
- sessionValid=false;await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));window.dispatchEvent(new Event('focus'));});await page.locator('.archive-entrance').waitFor();assert.equal(await page.locator('#password').count(),0);await page.getByRole('button',{name:/登录/}).click();assert.equal(await page.locator('#username').count(),1);assert.equal(await page.locator('#password').count(),1);assert.equal(await page.locator('.archive-login-form').evaluate(el=>getComputedStyle(el).animationName),'none');await noOverflow();assert.equal(await page.locator('.j-private-region').count(),0);await capture('login-mobile');
+ sessionValid=false;await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));window.dispatchEvent(new Event('focus'));});await page.locator('.archive-entrance').waitFor();assert.equal(await page.locator('#password').count(),0);await page.getByRole('button',{name:'翻开简章',exact:true}).click();assert.equal(await page.locator('#username').count(),1);assert.equal(await page.locator('#password').count(),1);assert.equal(await page.locator('.archive-login-form').evaluate(el=>getComputedStyle(el).animationName),'none');await noOverflow();assert.equal(await page.locator('.j-private-region').count(),0);await capture('login-mobile');
  assert.deepEqual(errors,[]);await writeFile(path.join(out,'results.json'),JSON.stringify({status:'passed',data:'synthetic in-process HTTP fixtures only',viewports:[1440,390,320],screenshots:screenshots?24:0,checks:['animated public cover, actual state-based loading, explicit login reveal and successful demo authentication at three widths','timeline book turns and date selection','secondary menu navigation and closing','fragment, topic and trash layouts at three widths','bounded album/list and paging','unknown dates','home without fabricated photos','home→chapter→entry and authorized synthetic photo','back navigation and scroll reset','normal motion and reduced motion','focus keyboard entry/exit and navigation reset','exact comparison reflection','real editor file input identity across blur/focus','dirty navigation rejection','hidden/inert privacy region','chapter bounded list link','empty and failed reads/retry','auth expiry purge','no horizontal overflow','reduced motion','zero browser page errors'],requests:requests.length},null,2));console.log('PASS: production UI synthetic Chromium checks; output '+out);
  }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
