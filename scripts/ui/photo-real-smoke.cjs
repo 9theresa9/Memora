@@ -170,8 +170,9 @@ async function main() {
       await ready(target);
     }
     async function reload() { await page.reload(); await ready(); }
-    async function login(target = page) {
+    async function login(target = page, verifyOpening = false) {
       await target.bringToFront();
+      if (verifyOpening) await target.emulateMedia({reducedMotion: 'no-preference'});
       await target.locator('.archive-entrance').waitFor({state: 'visible'});
       const showLogin=target.getByRole('button',{name:'登录',exact:true});
       if(await showLogin.isVisible())await showLogin.click();
@@ -180,7 +181,16 @@ async function main() {
       const response = target.waitForResponse(response => new URL(response.url()).pathname === '/login' && response.request().method() === 'POST');
       await target.getByRole('button', {name: '登录并翻开档案', exact: true}).click();
       await assertStatus(await response, 200, 'real UI login');
+      if (verifyOpening) {
+        await target.locator('.archive-opening-screen').waitFor({state:'visible', timeout:5000});
+        assert.equal(await target.locator('.j-private-region').isVisible(), false, 'Private archive must not reveal behind the login transition');
+      }
       await ready(target);
+      if (verifyOpening) {
+        await target.locator('.archive-opening-screen').waitFor({state:'detached'});
+        await target.emulateMedia({reducedMotion: 'reduce'});
+        evidence.checks.push('verified real animated post-login book opening and private content gate');
+      }
     }
     async function mutation(url, action, expected = 204, target = page) {
       evidence.pendingMutation = {method: 'POST', path: url, expectedStatus: expected};
@@ -245,7 +255,7 @@ async function main() {
     });
     assert.equal(evidence.timerReceiverProbe.foreignReceiverRejected, true,
       'Chromium must exercise the native timer receiver boundary reproduced by the checkpoint regression');
-    await login();
+    await login(page, true);
     step('guarded stage fixture');
     const stage = await post('/api/stages', {title: 'Synthetic browser photo chapter',
       summary: 'Disposable CI acceptance only.', startYear: 2026, endYear: null, ongoing: true,
@@ -482,7 +492,7 @@ async function main() {
     await page.locator('.archive-entrance').waitFor();
     assert.equal(await page.locator('.j-private-region').count(), 0);
     assert.equal(await page.locator('#entry-body, #entry-photos').count(), 0);
-    assert.match(await page.locator('.j-auth-note, .archive-cover-notice').innerText(), /账号已改变/);
+    assert.match(await page.locator('.j-auth-note[role="status"], .archive-cover-notice[role="status"]').innerText(), /账号已改变/);
     // Returning to A must reload the saved record, without replaying the old
     // in-memory text or selected file that belonged to the pre-switch page.
     step('real account switch B to A');
@@ -564,3 +574,4 @@ if (require.main === module) main().catch(error => {
   console.error(redact(String(error.message || error), [process.env.PHOTO_BROWSER_USERNAME, process.env.PHOTO_BROWSER_SECOND_USERNAME, process.env.PHOTO_BROWSER_PASSWORD]));
   process.exitCode = 1;
 });
+

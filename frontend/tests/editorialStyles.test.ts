@@ -63,8 +63,8 @@ test('book opening is a progressive effect on real pages, not a remount of the p
   assert.match(css, /\.editorial-app\s*\[hidden\][^{}]*\{/);
   const app=readFileSync(new URL('../src/ProductionApp.vue', import.meta.url), 'utf8');
   const region=app.match(/<div v-if="!checking&&state\.username" class="j-private-region"[^>]*>/)?.[0]||'';
-  assert.match(region, /:hidden="privacyLocked"/);
-  assert.match(region, /:inert="privacyLocked"/);
+  assert.match(region, /:hidden="privacyLocked\|\|openingBook"/);
+  assert.match(region, /:inert="privacyLocked\|\|openingBook"/);
   assert.doesNotMatch(region, /:key=/);
   const legacy = readFileSync(new URL('../../src/main/resources/templates/login.html',import.meta.url),'utf8');
   // The compatibility form is reachable only by an explicit no-script URL.
@@ -75,4 +75,17 @@ test('book opening is a progressive effect on real pages, not a remount of the p
   assert.match(legacy, /th:href="@\{\/app\/\}"/);
   const shell=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   assert.match(shell, /<noscript>%ARCHIVE_NOSCRIPT%<\/noscript>/);
+});
+
+
+test('the animated arrival is distinct from the cover and never renders a private record',()=>{
+ const css=source();
+ const app=readFileSync(new URL('../src/ProductionApp.vue',import.meta.url),'utf8');
+ assert.match(app,/v-if="openingBook" class="archive-opening-screen"/);
+ assert.match(app,/archive-opening-screen[^>]*role="status"/);
+ assert.match(app,/class="archive-living-light"/);
+ assert.match(app,/class="archive-cover-shine"/);
+ assert.match(css,/@keyframes archive-opening-cover/);
+ assert.match(css,/@keyframes archive-opening-leaf/);
+ assert.match(css,/@keyframes archive-living-light/);
 });

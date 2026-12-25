@@ -27,9 +27,9 @@ function channelHub(){
  }
  return {Channel,instances,messages};
 }
-function makeApp(api:any,Channel?:any){
+function makeApp(api:any,Channel?:any,windowOverrides:Record<string,unknown>={}){
  const mounted:Function[]=[],unmounted:Function[]=[];
- const window={...events(),scrollTo(){},confirm:()=>true,...(Channel?{BroadcastChannel:Channel}:{})};
+ const window={...events(),scrollTo(){},confirm:()=>true,...(Channel?{BroadcastChannel:Channel}:{}),...windowOverrides};
  const document={...events(),visibilityState:'visible',title:'',getElementById:()=>null};
  const app=factory({...vue,...stateFns,...recoveryFns,...safetyFns,ApiError,api:withRecoveryApi(api),window,document,onMounted:(fn:Function)=>mounted.push(fn),onUnmounted:(fn:Function)=>unmounted.push(fn),location:{hash:'#/settings',pathname:'/app/',search:''},history:{state:null,replaceState(){},pushState(){}}});
  return {...app,window,document,async mount(){for(const fn of mounted)await fn();},unmount(){for(const fn of unmounted)fn();}};
@@ -198,4 +198,35 @@ test('successful legacy login landing page revalidates another visible window wi
  release({username:'bob'});await flush();
  assert.equal(app.state.username,null);assert.equal(app.state.draft,null);
  app.unmount();
+});
+
+test('successful anonymous sign-in displays the opening book until both data and motion settle',async()=>{
+ let finishAuth!:(v:any)=>void,finishHome!:(v:any)=>void,finishMotion!:()=>void;
+ const app=makeApp({session:async()=>{throw new ApiError(401,'Anonymous');},login:()=>new Promise(resolve=>{finishAuth=resolve;}),home:()=>new Promise(resolve=>{finishHome=resolve;})},undefined,{matchMedia:()=>({matches:false}),setTimeout:(cb:()=>void)=>{finishMotion=cb;return 1;}});
+ await app.mount();app.route.value={kind:'home'};app.username.value='alice';app.password.value='synthetic';
+ const pending=app.signIn();await flush();assert.equal(app.openingBook.value,false,'never show success before credentials are verified');
+ finishAuth({username:'alice'});await flush();assert.equal(app.openingBook.value,true);assert.equal(app.state.username,'alice');
+ finishHome(emptyHome());await flush();assert.equal(app.openingBook.value,true,'fast data should not cut off the opening-book motion');
+ finishMotion();await pending;assert.equal(app.openingBook.value,false);assert.ok(app.state.home);assert.equal(app.password.value,'');app.unmount();
+});
+test('slow archive data keeps the opening screen even after the motion interval',async()=>{
+ let finishHome!:(v:any)=>void,finishMotion!:()=>void;
+ const app=makeApp({session:async()=>{throw new ApiError(401,'Anonymous');},login:async()=>({username:'alice'}),home:()=>new Promise(resolve=>{finishHome=resolve;})},undefined,{matchMedia:()=>({matches:false}),setTimeout:(cb:()=>void)=>{finishMotion=cb;return 1;}});
+ await app.mount();app.route.value={kind:'home'};const pending=app.signIn();await flush();finishMotion();await flush();assert.equal(app.openingBook.value,true);finishHome(emptyHome());await pending;assert.equal(app.openingBook.value,false);app.unmount();
+});
+test('a rejected login never opens the book, and reduced-motion users have no added delay',async()=>{
+ let waits=0;
+ const app=makeApp({session:async()=>{throw new ApiError(401,'Anonymous');},login:async()=>{throw new ApiError(401,'Invalid login');}},undefined,{matchMedia:()=>({matches:false}),setTimeout:()=>{waits++;return 1;}});
+ await app.mount();await app.signIn();assert.equal(app.openingBook.value,false);assert.equal(app.state.username,null);assert.equal(waits,0);app.unmount();
+ const reduced=makeApp({session:async()=>{throw new ApiError(401,'Anonymous');},login:async()=>({username:'alice'}),home:async()=>emptyHome()},undefined,{matchMedia:()=>({matches:true}),setTimeout:()=>{waits++;return 1;}});
+ await reduced.mount();reduced.route.value={kind:'home'};await reduced.signIn();assert.equal(reduced.openingBook.value,false);assert.equal(waits,0);assert.ok(reduced.state.home);reduced.unmount();
+});
+test('an account-change broadcast during the opening motion is revalidated before revealing private data',async()=>{
+ let owner:string|null=null,finishMotion!:()=>void;
+ const hub=channelHub();
+ const app=makeApp({session:async()=>{if(!owner)throw new ApiError(401,'Anonymous');return {username:owner};},login:async()=>{owner='alice';return {username:'alice'};},home:async()=>emptyHome()},hub.Channel,{matchMedia:()=>({matches:false}),setTimeout:(cb:()=>void)=>{finishMotion=cb;return 1;}});
+ await app.mount();app.route.value={kind:'home'};const pending=app.signIn();await flush();
+ assert.equal(app.openingBook.value,true);owner='bob';const other=new hub.Channel('jianzhang-auth');other.postMessage('recheck');
+ assert.equal(app.privacyLocked.value,true);finishMotion();await pending;await flush();
+ assert.equal(app.state.username,null);assert.equal(app.state.home,null);assert.equal(app.openingBook.value,false);app.unmount();other.close();
 });
