@@ -71,7 +71,7 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  await page.locator('.archive-more > summary').click();
  await page.locator('.archive-more-menu').waitFor();
  await page.locator('.archive-more-menu').getByRole('link',{name:'年度回望'}).click();
- await page.locator('.album-year-plate').waitFor();assert.equal(await page.locator('.archive-more-menu').isVisible(),false);
+ await page.locator('.annual-review').waitFor();assert.equal(await page.locator('.archive-more-menu').isVisible(),false);
  await go('#/');await page.locator('.album-home').waitFor();assert.equal(await page.locator('.album-summary-spread img').count(),0);
  // Follow the real home → chapter → entry path rather than only direct hashes.
  assert.equal(await page.locator('.album-cover').evaluate(el=>getComputedStyle(el).animationName),'none');
@@ -118,7 +118,7 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  page.once('dialog',dialog=>dialog.dismiss());await page.getByRole('link',{name:'书册',exact:true}).click();assert.match(page.url(),/#\/write$/);assert.equal(await page.locator('#entry-body').inputValue(),'合成未保存正文，必须保留。');
  // Fresh documents keep subsequent fixture checks independent of the dirty-editor guard.
  page.once('dialog',dialog=>dialog.accept());await go('#/settings');await page.locator('#sessions-title').waitFor();await capture('settings-desktop');await noOverflow();
- await go('#/review');await page.locator('.album-year-plate').waitFor();await capture('review-desktop');
+ await go('#/review');await page.locator('.annual-review').waitFor();await capture('review-desktop');
  stages[0].summary='合成长章节简介：'+('每一段日子都有值得留下的细节。\n'.repeat(18));await go('#/chapters/qa-stage');await page.locator('.album-chapter-cover').waitFor();assert.ok(await page.locator('.album-chapter-cover .j-lead').evaluate(el=>el.scrollHeight<=el.clientHeight+1),'The only full chapter summary must not be clipped');await capture('chapter-desktop');assert.ok(await page.getByRole('link',{name:/分批查看全部经历/}).isVisible());
  // Additional archive tools use the same layout and do not introduce overflow.
  for (const width of [1440,390,320]) {

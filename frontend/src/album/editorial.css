@@ -2149,65 +2149,89 @@
 .archive-edition .archive-review-year-picker .j-year-form>label {margin:0;white-space:nowrap;}
 .archive-edition .archive-review-year-picker .j-year-form .j-actions {margin:0;gap:8px;}
 @media(max-width:640px) {.archive-edition .archive-route-stage {padding-top:16px;}.archive-edition .archive-review-year-picker .j-year-form {flex-wrap:wrap;padding:10px;gap:8px;}}
-/* Concurrent old/new DOM, kept inside the private parent. Target data is ready
-   before this starts; there is no blank frame or simulated network delay. */
+/* Real page regions exchange under the private parent. The wrapper merely
+   protects continuity; each destination animates its own signature object. */
 .archive-route-stage {isolation:isolate;}
 .archive-route-leaving {
  position:absolute!important;top:clamp(18px,2.6vw,34px);left:0;right:0;z-index:0;
  pointer-events:none!important;user-select:none!important;
 }
-.archive-route-stage[data-motion="forward"] {--section-exit-x:-38px;--section-enter-x:28px;}
-.archive-route-stage[data-motion="backward"] {--section-exit-x:38px;--section-enter-x:-28px;}
-:is(.archive-book-enter-active,.archive-time-enter-active,.archive-gallery-enter-active,.archive-review-enter-active){
- position:relative;z-index:1;transition:opacity 360ms ease,transform 580ms cubic-bezier(.16,.82,.22,1),clip-path 520ms cubic-bezier(.19,.78,.24,1);
- will-change:transform,opacity;
+.archive-route-stage[data-motion="forward"] {--archive-exit-x:-18px;}
+.archive-route-stage[data-motion="backward"] {--archive-exit-x:18px;}
+@media(prefers-reduced-motion:no-preference) {
+ :is(.archive-book-enter-active,.archive-time-enter-active,.archive-gallery-enter-active,.archive-review-enter-active) {
+  position:relative;isolation:isolate;z-index:1;
+ }
+ :is(.archive-book-enter-active,.archive-time-enter-active,.archive-gallery-enter-active,.archive-review-enter-active)::before {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(180deg,#f0f2ef,var(--editorial-canvas) 280px,#f8f6f0);
+  animation:archive-paper-bridge 640ms linear both;
+ }
+ @keyframes archive-paper-bridge {0%{opacity:0;}17%,72%{opacity:1;}100%{opacity:0;}}
+ :is(.archive-book-leave-active,.archive-time-leave-active,.archive-gallery-leave-active,.archive-review-leave-active) {
+  transition:transform 240ms cubic-bezier(.25,.6,.34,1),opacity 200ms ease;
+ }
+ :is(.archive-book-leave-to,.archive-time-leave-to,.archive-gallery-leave-to,.archive-review-leave-to) {
+  opacity:0;transform:translateX(var(--archive-exit-x,0px)) scale(.985);
+ }
+ /* Four explicit enter anchors preserve app-shell continuity without whole-page wipes. */
+ .archive-book-enter-from,.archive-time-enter-from,.archive-gallery-enter-from,.archive-review-enter-from {opacity:1;}
+ .archive-book-enter-active .archive-home-book {animation:archive-cover-volume 620ms cubic-bezier(.18,.76,.22,1) both;}
+ .archive-book-enter-active .archive-contents-page {animation:archive-left-leaf-open 620ms cubic-bezier(.2,.8,.22,1) both;transform-origin:right center;backface-visibility:hidden;}
+ .archive-book-enter-active .archive-contents-cover {animation:archive-right-leaf-open 650ms cubic-bezier(.2,.8,.22,1) both;transform-origin:left center;backface-visibility:hidden;}
+ .archive-book-enter-active .archive-home-notes,.archive-book-enter-active .archive-home-reflection {animation:archive-reading-arrive 400ms cubic-bezier(.2,.8,.22,1) 220ms both;}
+ @keyframes archive-cover-volume {0%{opacity:0;transform:perspective(1600px) translateY(24px) scale(.91);}17%{opacity:1;}100%{opacity:1;transform:none;}}
+ @keyframes archive-left-leaf-open {0%{opacity:0;transform:perspective(1100px) rotateY(-55deg) scaleX(.7);}12%{opacity:1;}100%{transform:none;opacity:1;}}
+ @keyframes archive-right-leaf-open {0%{opacity:0;transform:perspective(1100px) rotateY(58deg) scaleX(.7);}12%{opacity:1;}100%{transform:none;opacity:1;}}
+ @keyframes archive-reading-arrive {from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:none;}}
+ /* Time: the actual date rail lays itself down, then the existing physical leaf settles at its spine. */
+ .archive-time-enter-active .album-filter-drawer,.archive-time-enter-active .album-collection-bar {animation:archive-reading-arrive 260ms ease-out 100ms both;}
+ .archive-time-enter-active .timeline-book {animation:archive-time-volume 430ms ease-out 75ms both;}
+ .archive-time-enter-active .timeline-book-index {animation:archive-time-index 520ms cubic-bezier(.2,.78,.26,1) 90ms both;transform-origin:top;}
+ .archive-time-enter-active .timeline-leaf-list>li {animation:archive-time-tick 370ms cubic-bezier(.16,.8,.22,1) both;animation-delay:calc(160ms + var(--date-beat,0)*35ms);}
+ .archive-time-enter-active .timeline-leaf-list>li:nth-child(2){--date-beat:1;}.archive-time-enter-active .timeline-leaf-list>li:nth-child(3){--date-beat:2;}.archive-time-enter-active .timeline-leaf-list>li:nth-child(4){--date-beat:3;}.archive-time-enter-active .timeline-leaf-list>li:nth-child(n+5){--date-beat:4;}
+ .archive-time-enter-active .timeline-book-leaves {animation:archive-time-paper-open 560ms cubic-bezier(.18,.78,.22,1) 90ms both;transform-origin:left center;}
+ .archive-time-enter-active .j-pagination {animation:archive-reading-arrive 330ms ease 220ms both;}
+ @keyframes archive-time-volume {from{opacity:0;transform:translateY(12px);}to{opacity:1;transform:none;}}
+ @keyframes archive-time-index {from{opacity:0;clip-path:inset(0 0 94% 0);transform:translateY(-8px);}to{opacity:1;clip-path:inset(0 0 0 0);transform:none;}}
+ @keyframes archive-time-tick {from{opacity:0;transform:translateX(-16px);}to{opacity:1;transform:none;}}
+ @keyframes archive-time-paper-open {from{opacity:0;transform:perspective(1500px) rotateY(-29deg) translateX(-10px);}22%{opacity:1;}to{opacity:1;transform:none;}}
+ /* Gallery: real cards fan out at different angles and settle into the grid. */
+ .archive-gallery-enter-active .album-filter-drawer,.archive-gallery-enter-active .album-collection-bar {animation:archive-reading-arrive 260ms ease-out 95ms both;}
+ .archive-gallery-enter-active .album-grid>li {
+  animation:archive-photo-fan 490ms cubic-bezier(.2,.84,.2,1) both;
+  animation-delay:calc(105ms + var(--photo-beat,0)*28ms);
+  --photo-x:0px;--photo-rotation:0deg;
+ }
+ .archive-gallery-enter-active .album-grid>li:nth-child(3n+1){--photo-x:52px;--photo-rotation:-7deg;}
+ .archive-gallery-enter-active .album-grid>li:nth-child(3n+2){--photo-beat:1;--photo-rotation:2deg;}
+ .archive-gallery-enter-active .album-grid>li:nth-child(3n){--photo-x:-52px;--photo-rotation:7deg;--photo-beat:2;}
+ .archive-gallery-enter-active .album-grid>li:nth-child(n+4){--photo-beat:3;}
+ .archive-gallery-enter-active .album-grid>li:nth-child(n+7){--photo-beat:4;}
+ .archive-gallery-enter-active .album-grid>li figure img {animation:archive-photo-focus 520ms cubic-bezier(.2,.78,.22,1) 110ms both;}
+ .archive-gallery-enter-active .j-pagination {animation:archive-reading-arrive 330ms ease 220ms both;}
+ @keyframes archive-photo-fan {0%{opacity:0;transform:translate3d(var(--photo-x),42px,0) rotate(var(--photo-rotation)) scale(.82);}27%{opacity:1;}100%{opacity:1;transform:none;}}
+ @keyframes archive-photo-focus {from{transform:scale(1.12);}to{transform:scale(1);}}
+ /* Year story: real digits rise through their baselines, memories then unfold. */
+ .archive-review-enter-active .annual-year-hero {animation:archive-annual-chapter 460ms cubic-bezier(.18,.78,.22,1) 90ms both;}
+ .archive-review-enter-active .annual-year-digits>span {display:inline-block;animation:archive-annual-digit 460ms cubic-bezier(.16,.85,.2,1) both;animation-delay:calc(70ms + var(--digit-beat,0)*50ms);}
+ .archive-review-enter-active .annual-year-digits>span:nth-child(2){--digit-beat:1;}.archive-review-enter-active .annual-year-digits>span:nth-child(3){--digit-beat:2;}.archive-review-enter-active .annual-year-digits>span:nth-child(4){--digit-beat:3;}
+ .archive-review-enter-active .annual-metric {animation:archive-reading-arrive 350ms ease-out 220ms both;}
+ .archive-review-enter-active .annual-memory-card {animation:archive-annual-chapter 430ms cubic-bezier(.16,.8,.23,1) 230ms both;}
+ .archive-review-enter-active .annual-chapter {animation:archive-reading-arrive 410ms ease-out 235ms both;}
+ @keyframes archive-annual-digit {from{opacity:0;transform:translateY(58%) scale(.94);}to{opacity:1;transform:none;}}
+ @keyframes archive-annual-chapter {from{opacity:0;transform:translate3d(0,24px,0) scale(.98);}to{opacity:1;transform:none;}}
+ @media(max-width:640px) {
+  .archive-route-leaving{top:16px;}
+  .archive-gallery-enter-active .album-grid>li {--photo-x:0px!important;--photo-rotation:2deg!important;}
+  .archive-book-enter-active .archive-contents-page,.archive-book-enter-active .archive-contents-cover {transform-origin:center;}
+  .archive-time-enter-active .timeline-book-leaves{transform-origin:top center;}
+ }
 }
-:is(.archive-book-leave-active,.archive-time-leave-active,.archive-gallery-leave-active,.archive-review-leave-active) {
- transition:opacity 380ms ease,transform 470ms cubic-bezier(.22,.67,.28,1);will-change:transform,opacity;
-}
-:is(.archive-book-leave-to,.archive-time-leave-to,.archive-gallery-leave-to,.archive-review-leave-to) {
- opacity:0;transform:perspective(1800px) translate3d(var(--section-exit-x,0px),0,-72px) scale(.974);
-}
-.archive-book-enter-from {opacity:.08;transform:perspective(1800px) translate3d(var(--section-enter-x,0px),22px,-74px) rotateX(6deg);}
-.archive-book-enter-active .archive-home-book {animation:archive-book-spread-settle 630ms cubic-bezier(.16,.8,.23,1) both;transform-origin:center center;}
-@keyframes archive-book-spread-settle {from{transform:perspective(1500px) rotateX(8deg) scale(.96);opacity:.5;}to{transform:none;opacity:1;}}
-.archive-time-enter-from {opacity:.12;transform:perspective(1800px) translate3d(var(--section-enter-x,0px),0,-38px) rotateY(-7deg);clip-path:inset(0 12% 0 0 round 18px);}
-.archive-time-enter-active .timeline-book {animation:archive-time-unfold 620ms cubic-bezier(.18,.82,.2,1) both;transform-origin:left center;}
-@keyframes archive-time-unfold {from{transform:perspective(1800px) rotateY(-13deg) translateX(-12px);opacity:.55;}to{transform:none;opacity:1;}}
-.archive-gallery-enter-from {opacity:.08;transform:translate3d(var(--section-enter-x,0px),9px,-35px) scale(.98);}
-.archive-gallery-enter-active .album-grid>li {animation:archive-gallery-photo-arrive 570ms cubic-bezier(.16,.84,.22,1) both;animation-delay:calc(min(var(--gallery-order,0),5)*35ms);}
-.archive-gallery-enter-active .album-grid>li:nth-child(2){--gallery-order:1;}.archive-gallery-enter-active .album-grid>li:nth-child(3){--gallery-order:2;}.archive-gallery-enter-active .album-grid>li:nth-child(4){--gallery-order:3;}.archive-gallery-enter-active .album-grid>li:nth-child(5){--gallery-order:4;}.archive-gallery-enter-active .album-grid>li:nth-child(n+6){--gallery-order:5;}
-@keyframes archive-gallery-photo-arrive {from{opacity:0;transform:translate3d(0,28px,-22px) scale(.95) rotate(-1.4deg);}to{opacity:1;transform:none;}}
-.archive-review-enter-from {opacity:.12;transform:translate3d(0,26px,-35px);clip-path:inset(10% 0 10% 0 round 20px);}
-.archive-review-enter-active .album-year-plate {animation:archive-review-unroll 640ms cubic-bezier(.18,.78,.2,1) both;transform-origin:center top;}
-@keyframes archive-review-unroll {from{clip-path:inset(1% 0 48% 0 round 24px);transform:translateY(-14px) scale(.985);}to{clip-path:inset(0 0 0 0 round 24px);transform:none;}}
-@media(max-width:640px) {.archive-route-leaving{top:16px;}.archive-time-enter-from{clip-path:inset(0 6% 0 0 round 12px);}}
 @media(prefers-reduced-motion:reduce) {
  .archive-edition .j-nav::before,.archive-edition .j-bottom-nav::before,.archive-edition .j-nav a,.archive-edition .j-bottom-nav a {transition:none!important;}
- .archive-route-stage :is(.archive-book-enter-active,.archive-time-enter-active,.archive-gallery-enter-active,.archive-review-enter-active,.archive-book-leave-active,.archive-time-leave-active,.archive-gallery-leave-active,.archive-review-leave-active) {transition:none!important;animation:none!important;transform:none!important;opacity:1!important;clip-path:none!important;}
- .archive-route-stage :is(.archive-home-book,.timeline-book,.album-grid>li,.album-year-plate){animation:none!important;}
+ .archive-route-stage :is(.archive-book-enter-active,.archive-time-enter-active,.archive-gallery-enter-active,.archive-review-enter-active,.archive-book-leave-active,.archive-time-leave-active,.archive-gallery-leave-active,.archive-review-leave-active) {transition:none!important;animation:none!important;transform:none!important;opacity:1!important;}
+ .archive-route-stage :is(.archive-home-book,.timeline-book,.album-grid>li,.annual-review *) {animation:none!important;}
 }
-/* Keep directional page motion inside the window without creating a scrolling container. */
+/* Keep the actual route movement inside the window, no extra scrolling context. */
 .archive-edition {overflow-x:clip;overflow-y:visible;}
-
-/* Opaque paper reveal instead of mixing two layers of readable text.
-   The leaving page remains visible outside the growing incoming shape. */
-@media(prefers-reduced-motion:no-preference) {
- .archive-route-stage :is(.archive-book-enter-active,.archive-time-enter-active,.archive-gallery-enter-active,.archive-review-enter-active) {
-  isolation:isolate;opacity:1;transition:transform 580ms cubic-bezier(.16,.82,.22,1),clip-path 560ms cubic-bezier(.19,.78,.24,1);
- }
- .archive-route-stage :is(.archive-book-enter-active,.archive-time-enter-active,.archive-gallery-enter-active,.archive-review-enter-active)::before {
-  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:linear-gradient(180deg,#f1f3ef,var(--editorial-canvas) 280px,#f8f6f0);
-  animation:archive-paper-reveal-backdrop 580ms linear both;
- }
- @keyframes archive-paper-reveal-backdrop {0%,74%{opacity:1;}100%{opacity:0;}}
- .archive-route-stage :is(.archive-book-leave-active,.archive-time-leave-active,.archive-gallery-leave-active,.archive-review-leave-active) {
-  transition:opacity 250ms ease 80ms,transform 380ms cubic-bezier(.22,.67,.28,1);
- }
- .archive-route-stage .archive-book-enter-from {opacity:1;clip-path:inset(0 43% 0 43% round 22px);}
- .archive-route-stage .archive-time-enter-from {opacity:1;clip-path:inset(0 88% 0 0 round 18px);}
- .archive-route-stage .archive-gallery-enter-from {opacity:1;clip-path:inset(12% 20% 12% 20% round 24px);}
- .archive-route-stage .archive-review-enter-from {opacity:1;clip-path:inset(0 0 82% 0 round 24px);}
- .archive-route-stage :is(.archive-book-enter-to,.archive-time-enter-to,.archive-gallery-enter-to,.archive-review-enter-to) {opacity:1;clip-path:inset(0 0 0 0 round 0);}
-}

@@ -127,7 +127,7 @@ test('actual compiled template retains the mounted editor and file input during 
  function insert(child:Node,parent:Node,anchor?:Node|null){if(child.parent)child.parent.children.splice(child.parent.children.indexOf(child),1);child.parent=parent;const index=anchor?parent.children.indexOf(anchor):-1;if(index<0)parent.children.push(child);else parent.children.splice(index,0,child);}
  const renderer=vue.createRenderer<Node,Node>({createElement:tag=>node(tag),createText:()=>node('text'),createComment:()=>node('comment'),setText(){},setElementText(){},parentNode:child=>child.parent,nextSibling:child=>child.parent?.children[child.parent.children.indexOf(child)+1]||null,insert,remove(child){if(child.parent)child.parent.children.splice(child.parent.children.indexOf(child),1);child.parent=null;},patchProp(element,key,_old,value){element.props[key]=value;},insertStaticContent(_content,parent,anchor){const child=node('static');insert(child,parent,anchor);return [child,child];}});
  let mounts=0,unmounts=0;const Editor=vue.defineComponent({setup(){vue.onMounted(()=>mounts++);vue.onUnmounted(()=>unmounts++);return ()=>vue.h('input',{type:'file','data-test-picker':true});}});
- const view=renderer.createApp({setup:()=>({...app,primaryTabs:navFns.primaryTabs,categories:stateFns.categories}),render});view.component('EditorForm',Editor);view.component('AlbumCollection',{props:['active'],setup:(props:any)=>()=>props.active?vue.h('img',{'data-private-album-photo':true}):null});for(const name of ['AlbumIcon','AlbumHome','TimelineBook','ReflectionSection','EntryCollection','PhotoGallery','FragmentInbox','TopicEditor','ReflectionComparison','SafetySettings','DraftRecovery'])view.component(name,{render:()=>null});
+ const view=renderer.createApp({setup:()=>({...app,primaryTabs:navFns.primaryTabs,categories:stateFns.categories}),render});view.component('EditorForm',Editor);view.component('AlbumCollection',{props:['active'],setup:(props:any)=>()=>props.active?vue.h('img',{'data-private-album-photo':true}):null});for(const name of ['AlbumIcon','AlbumHome','AnnualReview','TimelineBook','ReflectionSection','EntryCollection','PhotoGallery','FragmentInbox','TopicEditor','ReflectionComparison','SafetySettings','DraftRecovery'])view.component(name,{render:()=>null});
  const root=node('root');view.mount(root);await vue.nextTick();
  const find=(target:Node,predicate:(node:Node)=>boolean):Node|undefined=>predicate(target)?target:target.children.map(child=>find(child,predicate)).find(Boolean);
  const picker=find(root,item=>item.props['data-test-picker']);assert.ok(picker);assert.equal(mounts,1);
@@ -246,4 +246,12 @@ test('a rapid primary hop cannot restore a stale page after account clearing',as
  app.applyRoute('#/timeline');app.applyRoute('#/review');await flush();await flush();assert.equal(app.route.value.kind,'review');assert.equal(app.primaryIndex.value,3);
  release({items:[{entry:{id:'stale'}}],page:0,hasNext:false});await flush();assert.equal(app.route.value.kind,'review');assert.equal(app.state.page,null);
  app.applyRoute('#/timeline');stateFns.clearPrivateState(app.state,false);release({items:[{entry:{id:'private'}}],page:0,hasNext:false});await flush();await flush();assert.equal(app.state.page,null);assert.equal(app.pendingPrimary.value,null);app.unmount();
+});
+
+test('annual story reads actual records for the selected year and merges only the available source records',async()=>{
+ const calls:any[]=[];const memory={entry:{id:'memory',title:'Real memory',highlight:false,deleted:false},photos:[{id:'actual-photo'}],removedPhotos:[],reflections:[]};
+ const app=makeApp({session:async()=>({username:'alice'}),review:async(year:number)=>({year:year||2026,years:[2026,2025],total:1,highlights:0,stageCount:1,categoryCounts:[],entries:[]}),entries:async(filters:any)=>{calls.push(filters);return {items:[memory],page:0,hasNext:false};}});
+ await app.mount();app.applyRoute('#/review?year=2025');await flush();await flush();
+ assert.equal(app.state.review.year,2025);assert.deepEqual(calls,[{year:2025,page:0}]);assert.equal(app.reviewEntries.value[0].photos[0].id,'actual-photo');
+ stateFns.clearPrivateState(app.state,false);assert.equal(app.reviewDetails.value.length,0);assert.equal(app.reviewEntries.value.length,0);app.unmount();
 });

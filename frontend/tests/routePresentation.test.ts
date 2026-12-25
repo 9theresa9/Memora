@@ -16,6 +16,16 @@ test('duplicate page banners and links are removed and the login action is conci
  assert.doesNotMatch(app,/登录并翻开档案/);
  assert.match(app,/loginBusy\?'正在翻开…':'翻开档案'/);
  assert.match(app,/v-if="listRoute.kind==='trash'" class="j-page-heading/);
- assert.match(app,/class="archive-review-year-picker"/);
+ assert.match(app,/<AnnualReview[^>]*:review="state.review"[^>]*:entries="reviewEntries"/);
  assert.match(app,/class="archive-route-stage"/);
+});
+
+test('distinct arrival motion belongs to the actual book, date rail, photo cards and year digits',()=>{
+ const css=read('../src/album/editorial.css');
+ assert.match(css,/\.archive-book-enter-active \.archive-contents-page[^}]*archive-left-leaf-open/);
+ assert.match(css,/\.archive-book-enter-active \.archive-contents-cover[^}]*archive-right-leaf-open/);
+ assert.match(css,/\.archive-time-enter-active \.timeline-leaf-list>li[^}]*archive-time-tick/);
+ assert.match(css,/\.archive-time-enter-active \.timeline-book-leaves[^}]*archive-time-paper-open/);
+ assert.match(css,/\.archive-gallery-enter-active \.album-grid>li[^}]*archive-photo-fan/);
+ assert.match(css,/\.archive-review-enter-active \.annual-year-digits>span[^}]*archive-annual-digit/);
 });

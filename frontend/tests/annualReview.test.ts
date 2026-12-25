@@ -1,0 +1,31 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {parse,compileScript,compileTemplate} from '@vue/compiler-sfc';
+import postcss from 'postcss';
+const path=new URL('../src/album/AnnualReview.vue',import.meta.url);
+test('annual story has a real year heading, selection, metrics and authorized memory photos',()=>{
+ const source=readFileSync(path,'utf8');
+ const {descriptor,errors}=parse(source,{filename:path.pathname});
+ assert.deepEqual(errors,[]);
+ const script=compileScript(descriptor,{id:'annual-review-test'});
+ assert.deepEqual(compileTemplate({id:'annual-review-test',filename:path.pathname,source:descriptor.template!.content,compilerOptions:{bindingMetadata:script.bindings}}).errors,[]);
+ for(const name of ['annual-review','annual-year-digits','annual-year-hero','annual-metric','annual-memory-card','annual-chapter'])assert.ok(source.includes(name),name);
+ assert.match(source,/<figure v-if="active&&[^"]*photos/);
+ assert.match(source,/review\.entries/);
+ assert.match(source,/review\.categoryCounts/);
+ assert.match(source,/emit\('year'/);
+ assert.match(source,/emit\('favorite'/);
+ assert.match(source,/\/media\/\$\{encodeURIComponent\(id\)\}\?thumbnail=true/);
+ assert.doesNotMatch(source,/album-train|type="number"|https?:\/\//);
+});
+test('annual story uses fluid typography, responsive layout, and reduced-motion handling',()=>{
+ const css=readFileSync(new URL('../src/album/annualReview.css',import.meta.url),'utf8');
+ postcss.parse(css);
+ assert.match(css,/prefers-reduced-motion:\s*reduce/);
+ assert.match(css,/max-width:\s*680px/);
+ assert.match(css,/minmax\(0,/);
+ assert.match(css,/clamp\(/);
+ assert.match(css,/:focus-visible/);
+ assert.doesNotMatch(css,/https?:\/\//);
+});
