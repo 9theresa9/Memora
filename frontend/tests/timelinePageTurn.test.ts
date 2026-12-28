@@ -78,3 +78,20 @@ test('only a settled leaf can open a detail in the same tab',()=>{
   app.read('July',{...event,ctrlKey:true});assert.equal(app.emissions.length,1);
  }finally{app.dispose();}
 });
+
+test('turning paper is clipped at the binding and avoids lingering on the hidden reverse',()=>{
+ const css=readFileSync(stylesheet,'utf8');
+ const root=postcss.parse(css);
+ const windowRule=root.nodes.find(node=>node.type==='rule'&&node.selector==='.timeline-book .timeline-leaf-window');
+ assert.ok(windowRule);
+ assert.match(windowRule.toString(),/overflow:\s*clip\b/,'left directory stays outside the rotating sheet');
+ const sheet=root.nodes.find(node=>node.type==='rule'&&node.selector==='.timeline-page-sheet.is-turning');
+ assert.ok(sheet);
+ const duration=Number(sheet.toString().match(/animation:timeline-paper-turn (\d+)ms/)?.[1]);
+ assert.ok(duration>0&&duration<=450,'keep the complete turning interval short');
+ for(const name of ['timeline-paper-turn','timeline-paper-return']){
+  const frames=root.nodes.find(node=>node.type==='atrule'&&node.name==='keyframes'&&node.params===name);
+  assert.ok(frames);
+  assert.match(frames.toString(),/78%\s*\{transform:rotateY\(-95deg\)/,'most of the motion is spent on the visible page');
+ }
+});

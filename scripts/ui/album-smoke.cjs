@@ -125,8 +125,35 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  await page.waitForFunction(()=>document.querySelector('.timeline-readable-leaf h2')?.textContent==='和朋友慢慢吃的一顿饭');
  assert.equal(await page.locator('.timeline-leaf-list button[aria-current="true"]').count(),1);
  await page.emulateMedia({reducedMotion:'no-preference'});
- await page.locator('.timeline-book-controls').getByRole('button',{name:/上一页/}).click();
- await page.waitForFunction(()=>document.querySelector('.timeline-readable-leaf h2')?.textContent==='重新开始学一件小事');
+ // Reproduce the old blank-left-page frame with real production CSS.
+ // Clicking from the page avoids Playwright's automatic scroll-into-view.
+ for(const [direction,buttonName,expectedTitle] of [['backward','上一页',titles[3]],['forward','下一页',titles[4]],['backward','上一页',titles[3]]]){
+  const sample=await page.evaluate(async({direction,buttonName})=>{
+   const windowEl=document.querySelector('.timeline-leaf-window');
+   const indexEl=document.querySelector('.timeline-book-index');
+   const control=Array.from(document.querySelectorAll('.timeline-book-controls button')).find(el=>el.textContent.includes(buttonName));
+   const originalRect=indexEl.getBoundingClientRect(),originalScroll=window.scrollY;
+   const frames=[];let moving=false;
+   control.click();
+   const start=performance.now();
+   await new Promise(resolve=>{
+    function frame(now){
+     const sheet=windowEl.querySelector('.timeline-page-sheet.is-turning');
+     if(sheet){
+      const rect=indexEl.getBoundingClientRect();
+      frames.push({overflow:getComputedStyle(windowEl).overflowX,duration:parseFloat(getComputedStyle(sheet).animationDuration),direction:sheet.classList.contains('turn-'+direction),shift:Math.abs(rect.top-originalRect.top),scroll:Math.abs(window.scrollY-originalScroll)});
+      moving=true;
+     }
+     if((moving&&!sheet)||now-start>1500)resolve();else requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+   });
+   return {frames,moving,settled:!windowEl.classList.contains('is-flipping')};
+  },{direction,buttonName});
+  assert.ok(sample.moving&&sample.settled&&sample.frames.length>1,'real page turn must animate and settle');
+  assert.ok(sample.frames.every(f=>f.overflow==='clip'&&f.duration<=.45&&f.direction&&f.shift<2&&f.scroll<2),'left directory, scroll and visible motion stay stable throughout the turn');
+  await page.waitForFunction(title=>document.querySelector('.timeline-readable-leaf h2')?.textContent===title,expectedTitle);
+ }
  await page.emulateMedia({reducedMotion:'reduce'});
 
  await go('#/entries/qa-entry-0');await page.locator('.album-entry-page').waitFor();await page.locator('.j-photo-grid img').first().scrollIntoViewIfNeeded();await page.waitForFunction(()=>document.querySelector('.j-photo-grid img')?.naturalWidth>0);await page.evaluate(()=>window.scrollTo(0,0));await capture('reading-desktop');await noOverflow();

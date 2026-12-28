@@ -1,10 +1,12 @@
 /* A right-hand leaf is bound at the spine. Its private front and blank reverse
-   occupy the same grid cell as the live destination, without raster snapshots. */
+   occupy the same grid cell as the live destination, without raster snapshots.
+   Clip at the binding: the permanent left-hand catalog must never be covered. */
 .timeline-book .timeline-leaf-window {
  display:grid;
  grid-template-columns:minmax(0,1fr);
  grid-template-rows:minmax(min-content,1fr);
- overflow:visible;
+ overflow:clip;
+ overflow-anchor:none;
  perspective:1500px;
  perspective-origin:20% 50%;
  isolation:isolate;
@@ -26,7 +28,7 @@
  z-index:4;
  transform-style:preserve-3d;
  will-change:transform;
- animation:timeline-paper-turn 600ms cubic-bezier(.42,.02,.24,1) both;
+ animation:timeline-paper-turn 440ms cubic-bezier(.42,.02,.24,1) both;
 }
 .timeline-page-sheet.is-turning.turn-backward {
  animation-name:timeline-paper-return;
@@ -67,15 +69,19 @@
  background:linear-gradient(90deg,rgba(55,42,27,.22),rgba(104,80,50,.075) 48%,transparent 100%);
  will-change:transform,opacity;
  transform-origin:left center;
- animation:timeline-paper-shadow 600ms ease both;
+ animation:timeline-paper-shadow 440ms ease both;
 }
 .timeline-cast-shadow.shadow-backward {animation-direction:reverse;}
 @keyframes timeline-paper-turn {
  from {transform:rotateY(0deg) translateZ(1px);}
+ /* The visible face takes most of the turn; the clipped reverse clears quickly. */
+ 78% {transform:rotateY(-95deg) translateZ(1px);}
  to {transform:rotateY(-180deg) translateZ(1px);}
 }
 @keyframes timeline-paper-return {
  from {transform:rotateY(0deg) translateZ(1px);}
+ /* The visible face takes most of the turn; the clipped reverse clears quickly. */
+ 78% {transform:rotateY(-95deg) translateZ(1px);}
  to {transform:rotateY(-180deg) translateZ(1px);}
 }
 @keyframes timeline-paper-shadow {
@@ -87,7 +93,7 @@
 /* At narrow widths the catalog sits above the book; the outer book boundary
    clips the leaf as it passes the spine so the viewport never scrolls sideways. */
 @media(max-width:768px) {
- .timeline-book .timeline-leaf-window {perspective:950px;perspective-origin:12% 50%;overflow:hidden;min-height:0;}
+ .timeline-book .timeline-leaf-window {perspective:950px;perspective-origin:12% 50%;overflow:clip;min-height:0;}
 }
 @media(prefers-reduced-motion:reduce) {
  .timeline-page-sheet.is-turning,.timeline-cast-shadow {display:none;animation:none!important;}
