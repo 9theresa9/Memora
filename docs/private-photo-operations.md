@@ -65,4 +65,6 @@ sudo install -o root -g root -m 0755 jianzhang-heif-decode /usr/local/bin/jianzh
 
 也可以用 `JOURNAL_HEIF_DECODER` 指定绝对路径；不要将可执行文件放到上传目录或可由普通应用用户改写的目录。独立助手只接收受限大小的字节，加载系统解码器后限制 Linux 系统调用、进程地址空间、CPU、文件大小和时间，不继承应用凭据，也不接触网络或其它原片。没有安装、执行权限或系统隔离能力时，只有 HEIF 上传/HEIF 完整备份验证会明确失败，JPEG/PNG 不依赖助手。原始文件仍按 SHA-256 原样存放，预览不含 EXIF 和定位。旧版本应用无法读取含 HEIF 资产的新备份，回滚前需另行保留支持 HEIF 的应用及解码器。
 
+Java 集成 CI 固定 Ubuntu 24.04 Noble，与容器基础发行版一致。Ubuntu 26.04 Resolute 的 libheif 1.21.2-3ubuntu0.8 / libde265 1.0.16-1build1 曾出现多线程解码时 glibc 默认分配 arena 的虚拟地址空间接近 768 MiB 上限、worker 等待直至 25s 超时。助手现在将 glibc arena 上限设为 2，不增加内存、CPU、并发权限或系统调用范围。独立提取的 amd64 Noble libheif 1.17.6-1ubuntu4.12 / libde265 1.0.15-1ubuntu0.2 与 amd64v3 Resolute 上述版本，使用同一 Linux/glibc 2.41 测试环境均对固定 iPhone 样图重复解码成功，像素结果各自一致，伪造文件拒绝；这不是整个 Resolute 运行环境或 ARM64 的完整部署验收。
+
 CI 实际样图采用 [OpenImageIO-images 的公开 HEIC 样本](https://github.com/AcademySoftwareFoundation/OpenImageIO-images/tree/d13e98f92b4e75ae7cd949cc5aa1df219560fb93/heif)，原作者网站 [HEIC Digital](https://heic.digital/samples/) 声明可自由下载使用，仓库 [THIRD-PARTY.md](https://github.com/AcademySoftwareFoundation/OpenImageIO-images/blob/main/THIRD-PARTY.md) 记录来源。固定提交及 SHA-256 后下载测试，不复制用户照片。

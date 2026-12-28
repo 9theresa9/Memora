@@ -14,6 +14,9 @@
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <linux/sched.h>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 
 #define MAX_INPUT (8u*1024u*1024u)
 #define MAX_PREVIEW 1600
@@ -193,6 +196,13 @@ static int isolate(void){
 
 int main(void) {
     if(limits())return 4;
+#ifdef __GLIBC__
+    /* Modern codecs may create several workers. glibc's default per-thread
+     * malloc arenas reserve large virtual address ranges, starving the worker
+     * pool under RLIMIT_AS even for small images. Bound arenas, not the
+     * existing process memory, CPU or wall limits. */
+    if(!mallopt(M_ARENA_MAX,2))return 4;
+#endif
     alarm(25);
 #if LIBHEIF_HAVE_VERSION(1,17,0)
     if(heif_init(NULL).code)return 4;

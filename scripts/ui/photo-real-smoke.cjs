@@ -250,16 +250,48 @@ async function main() {
       await page.screenshot({path: path.join(config.out, filename), fullPage: true});
       evidence.screenshots.push(filename);
     }
-    async function verifyImage(scope, url) {
+    async function verifyImage(scope, url, kind = 'entry') {
       const image = scope.locator('img').first();
       await image.scrollIntoViewIfNeeded();
       await image.waitFor({state: 'visible'});
       await page.waitForFunction(src => Array.from(document.images).some(image =>
         image.getAttribute('src') === src && image.complete && image.naturalWidth > 0), url + '?thumbnail=true');
       assert.equal(await image.getAttribute('src'), url + '?thumbnail=true');
-      assert.equal(await scope.locator('a').first().getAttribute('href'), url);
       const dimensions = await image.evaluate(image => ({width: image.naturalWidth, height: image.naturalHeight}));
       assert.equal(Math.max(dimensions.width, dimensions.height), 480, 'The UI must decode the bounded derivative');
+      if (kind === 'entry') {
+        const trigger = scope.getByRole('button', {name: '查看照片 1', exact: true});
+        const viewer = page.locator('dialog.photo-viewer');
+        const currentUrl = page.url(), tabCount = context.pages().length;
+        assert.equal(await scope.locator('.photo-viewer-original').count(), 0,
+          'The original link must not render until a photo is selected');
+        await trigger.click();
+        await viewer.waitFor({state: 'visible'});
+        assert.equal(await viewer.evaluate(dialog => dialog.open && dialog.matches(':modal')), true,
+          'Clicking a detail photo must open a native modal');
+        assert.equal(page.url(), currentUrl);
+        assert.equal(context.pages().length, tabCount, 'Photo preview must remain in the same tab');
+        const originalLink = viewer.getByRole('link', {name: '查看原图', exact: true});
+        assert.equal(await originalLink.getAttribute('href'), url);
+        await page.waitForFunction(src => {
+          const full = document.querySelector('dialog.photo-viewer[open] img.photo-viewer-full.is-ready');
+          return full?.getAttribute('src') === src && full.complete && full.naturalWidth > 0;
+        }, url);
+        assert.deepEqual(await viewer.locator('.photo-viewer-full').evaluate(image =>
+          ({width: image.naturalWidth, height: image.naturalHeight})), {width: 800, height: 600},
+          'The viewer must decode the uploaded full-size original');
+        await viewer.getByRole('button', {name: '关闭照片查看器', exact: true}).click();
+        await viewer.waitFor({state: 'hidden'});
+        assert.equal(await viewer.locator('img, .photo-viewer-original').count(), 0,
+          'Closing the viewer must remove original media and link from the DOM');
+        assert.equal(await trigger.evaluate(button => document.activeElement === button), true,
+          'Closing the viewer must return focus to the original thumbnail');
+      } else if (kind === 'fragment') {
+        // Fragment cards retain their existing direct original link.
+        assert.equal(await scope.locator('a').first().getAttribute('href'), url);
+      } else {
+        assert.fail('Unexpected gallery kind: ' + kind);
+      }
       const fetchedOriginal = await (await read(url)).body();
       assert.equal(sha256(fetchedOriginal), originalHash, 'Downloaded original SHA-256 must equal the uploaded bytes');
       assert.ok(fetchedOriginal.includes(Buffer.from('synthetic-original-preservation-marker')), 'Original metadata chunk must survive');
@@ -446,7 +478,7 @@ async function main() {
       assert.equal(restored.entry.body, body);
       await capture(`entry-after-restore-${label}`);
       evidence.photos.push({kind: 'entry', viewport: label, ...hashes});
-      evidence.checks.push(`${label}: UI upload, selection cancellation, remove cancellation, remove/restore, refresh persistence, original SHA equality and thumbnail`);
+      evidence.checks.push(`${label}: UI upload, selection cancellation, remove cancellation, remove/restore, refresh persistence, same-tab modal and decoded original, original SHA equality and thumbnail`);
       lastEntry = {id, photoId, url, body};
 
       step(`${label}: fragment upload`);
@@ -464,7 +496,7 @@ async function main() {
       const card = page.locator('.fragment-card').filter({has: page.getByText(fragmentBody, {exact: true})});
       await card.waitFor();
       const fragmentUrl = '/api/fragments/photos/' + fphoto;
-      await verifyImage(card.locator('.fragment-photos'), fragmentUrl);
+      await verifyImage(card.locator('.fragment-photos'), fragmentUrl, 'fragment');
       step(`${label}: fragment removal and refresh`);
       await mutation(`/api/fragments/${fid}/photos/${fphoto}/remove`, () => confirm(() =>
         card.getByRole('button', {name: '移除照片', exact: true}).click(), true));
@@ -480,7 +512,7 @@ async function main() {
         card.getByRole('button', {name: '恢复照片', exact: true}).click());
       await card.getByRole('button', {name: '移除照片', exact: true}).waitFor();
       await reload();
-      const fragmentHashes = await verifyImage(card.locator('.fragment-photos'), fragmentUrl);
+      const fragmentHashes = await verifyImage(card.locator('.fragment-photos'), fragmentUrl, 'fragment');
       const restoredFragment = await json('/api/fragments/' + fid);
       assert.equal(restoredFragment.fragment.body, fragmentBody);
       assert.equal(restoredFragment.photos[0].id, fphoto); assert.equal(restoredFragment.removedPhotos.length, 0);
