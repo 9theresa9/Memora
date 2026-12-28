@@ -2399,3 +2399,15 @@
  .archive-route-stage:has(>.archive-route-leaving[data-route-theme="time"])>.archive-book-enter-active :is(.archive-home-book,.archive-contents-page,.archive-contents-cover) {animation-delay:410ms;}
  .archive-route-stage:has(.archive-book-enter-active)>.archive-route-leaving:not([data-route-theme="time"]) {visibility:hidden;}
 }
+
+/* The open login book sits directly on a single continuous ocean scene. */
+.archive-entrance { overflow:clip; }
+.archive-sky-shade { transition:opacity 420ms ease; }
+.archive-entrance.is-open .archive-sky-shade { opacity:0; }
+.archive-entrance.is-open .archive-entrance-brand,
+.archive-entrance.is-open .archive-entrance-foot,
+.archive-entrance.is-open .archive-login-back { text-shadow:0 1px 2px #102d3e,0 0 6px #102d3ed9; }
+.archive-entrance.is-open .archive-entrance-foot { color:#fffdf6; }
+.archive-edition:is(.album-app,.glass-surface) .archive-book-paper .archive-login-form {
+  padding-block:clamp(18px,3.6vh,44px);
+}

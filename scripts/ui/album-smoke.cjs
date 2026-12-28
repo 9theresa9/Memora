@@ -58,6 +58,14 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
    assert.equal(await page.locator('#password').count(),1);
    assert.equal(await page.locator('.archive-entrance').evaluate(el=>el.classList.contains('is-open')),true);
    await page.waitForTimeout(620);await noOverflow();
+   await page.locator('#password').focus();
+   await page.waitForFunction(()=>getComputedStyle(document.querySelector('.archive-sky-shade')).opacity==='0');
+   assert.equal(await page.locator('.archive-entrance').evaluate(el=>el.scrollTop),0);
+   assert.equal(await page.locator('.archive-entrance').evaluate(el=>getComputedStyle(el).overflowY),'clip');
+   assert.ok(await page.locator('.archive-entrance').evaluate(el=>{
+     const shade=el.querySelector('.archive-sky-shade').getBoundingClientRect(), scene=el.getBoundingClientRect();
+     return Math.abs(shade.bottom-scene.bottom)<1;
+   }));
    assert.equal(await page.locator('#password').getAttribute('autocomplete'),'current-password');
    if(screenshots)await page.screenshot({path:path.join(out,'login-'+name+'-viewport.jpg'),type:'jpeg',quality:90,timeout:120000});
    await page.getByRole('button',{name:/返回封面/}).click();assert.equal(await page.locator('#password').count(),0);
