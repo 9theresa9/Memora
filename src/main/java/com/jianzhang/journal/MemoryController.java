@@ -53,10 +53,10 @@ public class MemoryController {
         memory.removePhoto(principal.getName(),id,photoId,form.version());
     }
     @GetMapping("/fragments/photos/{photoId}")
-    ResponseEntity<byte[]> photo(@PathVariable String photoId,@RequestParam(defaultValue="false") boolean thumbnail,Principal principal) {
+    ResponseEntity<byte[]> photo(@PathVariable String photoId,@RequestParam(defaultValue="false") boolean thumbnail,@RequestParam(defaultValue="false") boolean download,Principal principal) {
         PhotoSanitizer.CleanPhoto photo=memory.photo(principal.getName(),photoId,thumbnail);
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(photo.contentType()))
-            .header("Cache-Control","no-store").header("X-Content-Type-Options","nosniff").body(photo.bytes());
+            .header("Cache-Control","no-store").header("X-Content-Type-Options","nosniff").header("Content-Disposition",(download||PhotoTypes.heif(photo.contentType())?"attachment":"inline")+"; filename=photo"+PhotoTypes.extension(photo.contentType())).body(photo.bytes());
     }
     @GetMapping("/topics") List<Topic> topics(Principal principal) { return memory.topics(principal.getName()); }
     @GetMapping("/topics/{id}") TopicDetail topic(@PathVariable String id,Principal principal) { return memory.topicDetail(principal.getName(),id); }

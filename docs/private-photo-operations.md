@@ -4,9 +4,9 @@
 
 ## 数据与容量
 
-- 新 JPEG/PNG 原片保存在 `JOURNAL_PHOTO_DIR`，默认 `./data/photos`；MySQL 只新增元数据和照片关联。列表使用最大边 480px 的去元数据缩略图，打开详情读取原始字节。没有额外高清副本。
+- 新 JPEG/PNG/HEIC/HEIF 原片保存在 `JOURNAL_PHOTO_DIR`，默认 `./data/photos`；MySQL 只新增元数据和照片关联。JPEG/PNG 列表仍使用最大边 480px 的去元数据缩略图；HEIC/HEIF 使用最大边 1600px 的去元数据 JPEG 预览作为同一个派生文件，详情可直接显示预览并下载原始 HEIC/HEIF。没有额外高清副本。
 - 原片保留 EXIF，可能包含定位、设备、拍摄时间。媒体端点仍需登录并按账号鉴权，不能把照片目录配置为 Nginx/静态服务公开目录。分享或导出前请自行检查。
-- 保持每张 8 MiB、2000 万像素、每段经历/片段最多 6 张有效照片；HEIC、RAW 不受支持。移除只隐藏关联，可恢复，不释放磁盘。已转为经历的原始片段保持只读；其中此前移除的照片仍在完整备份/导出保留，不能在转换后修改原片段。
+- 保持每张 8 MiB、2000 万像素、每段经历/片段最多 6 张有效照片；静态 HEIC/HEIF 需安装本机解码器，RAW、视频、HEIF/HEIC 序列、超过尺寸限制的照片仍不受支持。移除只隐藏关联，可恢复，不释放磁盘。已转为经历的原始片段保持只读；其中此前移除的照片仍在完整备份/导出保留，不能在转换后修改原片段。
 - `JOURNAL_PHOTO_QUOTA_BYTES` 默认 10 GiB，必须为有限正整数；`JOURNAL_PHOTO_RESERVE_BYTES` 默认 256 MiB。额度包含保留/孤立/暂存文件。达到额度或剩余空间不足时拒绝新上传，原有记录保留。这是保守的单实例容量边界，不是服务器容量评估。
 - root、originals、thumbnails、staging 目录必须专用且权限 0700，文件为 0600。应用拒绝符号链接和非私有目录。不要把 root 设置成已有的宽松权限共享目录。
 - systemd 模板指定 `/var/lib/jianzhang/photos`，Docker 指定已持久挂载的 `/data/photos`。必须核验实际用户/卷权限和可用容量；模板不会替你完成服务器设置。
@@ -53,3 +53,16 @@ java -jar app.jar --journal.command=photo-migrate --journal.photo-migration-mode
 数据库备份单独不足以保护新照片。当前完整 portable/encrypted 备份 v4 同时包含资产字节、元数据、所有保留关联与旧 BLOB；v1–v3 保持可读。参见 [照片备份格式](photo-backup-format.md)。恢复前完整验真，目标数据库和照片目录均需为空。失败目标中的文件不要直接删除，核验提交结果后改用新的空目标。
 
 仍待确定：服务器实际磁盘/配额、独立备份目的地、频率和保留周期。没有设置自动/异地备份，也没有把同盘备份当成独立保护。
+
+## HEIC / HEIF 解码器
+
+容器构建使用同一 Ubuntu Noble 发行版的 libheif 及 HEVC libde265 插件，运行环境随系统包安全更新。部署独立 JAR 的 Linux x86_64 或 ARM64（需要支持 seccomp 的内核）主机，安装发行版维护的 `gcc libc6-dev libheif-dev pkg-config libheif1` 及 HEVC 解码插件（Ubuntu Noble 为 `libheif-plugin-libde265`），在项目目录编译：
+
+```sh
+cc -std=c11 -Wall -Wextra -O2 scripts/heif-decode.c $(pkg-config --cflags --libs libheif) -o jianzhang-heif-decode
+sudo install -o root -g root -m 0755 jianzhang-heif-decode /usr/local/bin/jianzhang-heif-decode
+```
+
+也可以用 `JOURNAL_HEIF_DECODER` 指定绝对路径；不要将可执行文件放到上传目录或可由普通应用用户改写的目录。独立助手只接收受限大小的字节，加载系统解码器后限制 Linux 系统调用、进程地址空间、CPU、文件大小和时间，不继承应用凭据，也不接触网络或其它原片。没有安装、执行权限或系统隔离能力时，只有 HEIF 上传/HEIF 完整备份验证会明确失败，JPEG/PNG 不依赖助手。原始文件仍按 SHA-256 原样存放，预览不含 EXIF 和定位。旧版本应用无法读取含 HEIF 资产的新备份，回滚前需另行保留支持 HEIF 的应用及解码器。
+
+CI 实际样图采用 [OpenImageIO-images 的公开 HEIC 样本](https://github.com/AcademySoftwareFoundation/OpenImageIO-images/tree/d13e98f92b4e75ae7cd949cc5aa1df219560fb93/heif)，原作者网站 [HEIC Digital](https://heic.digital/samples/) 声明可自由下载使用，仓库 [THIRD-PARTY.md](https://github.com/AcademySoftwareFoundation/OpenImageIO-images/blob/main/THIRD-PARTY.md) 记录来源。固定提交及 SHA-256 后下载测试，不复制用户照片。

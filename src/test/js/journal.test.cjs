@@ -107,9 +107,15 @@ test('photo changes enforce count, type and byte bounds then recover after corre
   upload.files = [new SyntheticFile('large.jpg', 8 * 1024 * 1024 + 1)]; upload.emit('change');
   assert.match(upload.validationMessage, /8 MiB/);
   upload.files = [new SyntheticFile('file.gif', 128, 'image/gif')]; upload.emit('change');
-  assert.match(upload.validationMessage, /JPEG 和 PNG/);
+  assert.match(upload.validationMessage, /JPEG、PNG 和 HEIC\/HEIF/);
   upload.files = [new SyntheticFile('okay.png', 8 * 1024 * 1024, 'image/png')]; upload.emit('change');
   assert.equal(upload.validationMessage, ''); assert.match(selection.textContent, /已选择 1 张/);
+  for (const [name,type] of [['phone.heic','image/heic'],['phone.heif','image/heif'],['phone.HEIC','application/octet-stream'],['phone.heif','']]) {
+    upload.files = [new SyntheticFile(name, 128, type)]; upload.emit('change');
+    assert.equal(upload.validationMessage, '');
+  }
+  upload.files = [new SyntheticFile('unknown.bin', 128, 'application/octet-stream')]; upload.emit('change');
+  assert.notEqual(upload.validationMessage, '');
   upload.files = []; upload.emit('change');
   assert.equal(selection.textContent, '');
 });

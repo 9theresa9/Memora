@@ -8,9 +8,11 @@ Use an offline maintenance process after stopping the application. Configure `JO
 
 Database snapshot versions 1, 2, and 3 keep their original exact layouts and remain restorable into an empty current schema. Format 4 introduces `photo_assets`, nullable legacy image bytes, association asset references, and association removal timestamps. The new `original_data` and `thumbnail_data` fields exist in the archive only, not as database columns. An asset shared by an entry and its converted fragment appears once in the full backup. Unreferenced asset records are retained as well.
 
-Each asset includes byte lengths and SHA-256 checksums for both files. Before restore writes, both files must also decode as bounded JPEG/PNG images whose type matches the metadata; legacy BLOB decoding rules remain unchanged. A migration may preserve both the BLOB and the asset reference; the retained BLOB must match the verified asset original. The normal six-photo cap applies only to active associations; retained removed associations are still backed up.
+Each asset includes byte lengths and SHA-256 checksums for both files. Before restore writes, both files must decode within the image safety bounds. The original type must match metadata (JPEG/PNG/HEIC/HEIF); derived HEIF previews must be JPEG, while JPEG/PNG preview types remain unchanged; legacy BLOB decoding rules remain unchanged. A migration may preserve both the BLOB and the asset reference; the retained BLOB must match the verified asset original. The normal six-photo cap applies only to active associations; retained removed associations are still backed up.
 
 The encrypted envelope remains `JZENC001` with its existing authentication and encryption settings. The new version is inside the authenticated envelope. Verification checks the entire archive but is not a restore drill or proof of an off-site copy. Preserve the passphrase separately; do not put it in arguments, environment variables, or deployment configuration.
+
+HEIC/HEIF assets require the native decoder on the maintenance machine for authenticated content verification and restore; the original bytes are never converted or overwritten. A pre-HEIF application cannot restore a format-4 snapshot containing HEIF assets; keep the upgraded decoder and application when restoring such a backup.
 
 ## Restore and failure recovery
 

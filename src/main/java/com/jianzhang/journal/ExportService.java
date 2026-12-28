@@ -76,8 +76,8 @@ public class ExportService {
         String join=assets?" LEFT JOIN photo_assets a ON a.id=p.asset_id":"";
         rows("SELECT p.id,p."+parent+",p.content_type,p.image_data"+fields+" FROM "+table+" p JOIN "+parents+" e ON e.id=p."+parent+join+" WHERE e.owner=? ORDER BY p.id",owner,r->{
             String contentType=r.getString("content_type");
-            if(!Set.of("image/png","image/jpeg").contains(contentType))throw new IOException("Invalid photo content type");
-            String path=table+"/"+r.getString(parent)+"/"+r.getString("id"),original=path+(contentType.equals("image/png")?".png":".jpg");
+            if(!PhotoTypes.supported(contentType))throw new IOException("Invalid photo content type");
+            String path=table+"/"+r.getString(parent)+"/"+r.getString("id"),original=path+PhotoTypes.extension(contentType);
             byte[] image=r.getBytes("image_data");String assetId=assets?r.getString("asset_id"):null;
             if(image==null&&assetId==null)throw new IOException("Photo has no byte source");
             if(assetId!=null) {

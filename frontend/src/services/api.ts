@@ -36,7 +36,7 @@ export interface Entry {
 }
 export interface Reflection { id: string; body: string; createdAt: string }
 export interface ReflectionPreview { body: string; createdAt: string; targetTitle: string; targetPath: string }
-export interface Photo { id: string }
+export interface Photo { id: string; contentType?: string }
 export interface Count { label: string; count: number }
 export interface EntryDetail { entry: Entry; photos: Photo[]; removedPhotos: Photo[]; reflections: Reflection[] }
 export interface Fragment {

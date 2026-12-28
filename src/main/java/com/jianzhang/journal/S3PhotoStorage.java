@@ -31,8 +31,8 @@ final class S3PhotoStorage implements PhotoStorage {
         try(InputStream input=upload.openStream()){
             byte[] original=input.readNBytes(MAX_BYTES+1);
             if(original.length>MAX_BYTES)throw new ArchiveProblem(400,"单张照片不能超过 8 MiB。");
-            var thumbnail=sanitizer.thumbnail(original);
-            Asset asset=new Asset(UUID.randomUUID().toString(),thumbnail.contentType(),original.length,hash(original),thumbnail.bytes().length,hash(thumbnail.bytes()));
+            var prepared=sanitizer.prepareThumbnail(original);var thumbnail=prepared.preview();
+            Asset asset=new Asset(UUID.randomUUID().toString(),prepared.originalContentType(),original.length,hash(original),thumbnail.bytes().length,hash(thumbnail.bytes()));
             publish(asset,original,thumbnail.bytes());
             return asset;
         }catch(IOException|SdkException e){throw unavailable();}
@@ -58,7 +58,7 @@ final class S3PhotoStorage implements PhotoStorage {
         // at the storage provider; do not use a provider which ignores If-None-Match.
         if(exists(first)||exists(second))throw unavailable();
         capacity((long)original.length+thumbnail.length);
-        put(first,original,asset.contentType());put(second,thumbnail,asset.contentType());
+        put(first,original,asset.contentType());put(second,thumbnail,PhotoTypes.thumbnail(asset.contentType()));
     }
     private boolean exists(String key){
         try{client.headObject(r->r.bucket(bucket).key(key));return true;}
@@ -102,7 +102,7 @@ final class S3PhotoStorage implements PhotoStorage {
         return prefix+kind+"/"+id;
     }
     private void validate(Asset a){
-        if(a==null||a.contentType()==null||!Set.of("image/png","image/jpeg").contains(a.contentType())||
+        if(a==null||a.contentType()==null||!PhotoTypes.supported(a.contentType())||
             a.byteLength()<1||a.byteLength()>MAX_BYTES||a.thumbnailLength()<1||a.thumbnailLength()>MAX_BYTES||
             a.sha256()==null||!a.sha256().matches("[0-9a-f]{64}")||
             a.thumbnailSha256()==null||!a.thumbnailSha256().matches("[0-9a-f]{64}"))throw unavailable();

@@ -10,10 +10,14 @@ test('annual story has a real year heading, selection, metrics and authorized me
  assert.deepEqual(errors,[]);
  const script=compileScript(descriptor,{id:'annual-review-test'});
  assert.deepEqual(compileTemplate({id:'annual-review-test',filename:path.pathname,source:descriptor.template!.content,compilerOptions:{bindingMetadata:script.bindings}}).errors,[]);
- for(const name of ['annual-review','annual-year-digits','annual-year-hero','annual-metric','annual-memory-card','annual-chapter'])assert.ok(source.includes(name),name);
+ for(const name of ['annual-review','annual-year-digits','annual-year-hero','annual-cover-colophon','annual-memory-card','annual-chapter'])assert.ok(source.includes(name),name);
  assert.match(source,/<figure v-if="active&&[^"]*photos/);
  assert.match(source,/review\.entries/);
  assert.match(source,/review\.categoryCounts/);
+ assert.match(source,/data-reading-card/);
+ assert.match(source,/item\.entry\.feelings/);
+ assert.match(source,/latestReflection/);
+ assert.doesNotMatch(source,/annual-category-track|我走到了这里|有些日子平凡/,'no dashboard chart or invented life conclusion');
  assert.match(source,/emit\('year'/);
  assert.match(source,/emit\('favorite'/);
  assert.match(source,/\/media\/\$\{encodeURIComponent\(id\)\}\?thumbnail=true/);

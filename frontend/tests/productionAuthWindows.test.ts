@@ -28,11 +28,11 @@ function channelHub(){
  }
  return {Channel,instances,messages};
 }
-function makeApp(api:any,Channel?:any,windowOverrides:Record<string,unknown>={}){
+function makeApp(api:any,Channel?:any,windowOverrides:Record<string,unknown>={},navigation?:{location:any;history:any}){
  const mounted:Function[]=[],unmounted:Function[]=[];
  const window={...events(),scrollTo(){},confirm:()=>true,...(Channel?{BroadcastChannel:Channel}:{}),...windowOverrides};
  const document={...events(),visibilityState:'visible',title:'',getElementById:()=>null};
- const app=factory({...vue,...stateFns,...recoveryFns,...safetyFns,...navFns,ApiError,api:withRecoveryApi(api),window,document,onMounted:(fn:Function)=>mounted.push(fn),onUnmounted:(fn:Function)=>unmounted.push(fn),location:{hash:'#/settings',pathname:'/app/',search:''},history:{state:null,replaceState(){},pushState(){}}});
+ const app=factory({...vue,...stateFns,...recoveryFns,...safetyFns,...navFns,ApiError,api:withRecoveryApi(api),window,document,onMounted:(fn:Function)=>mounted.push(fn),onUnmounted:(fn:Function)=>unmounted.push(fn),location:navigation?.location||{hash:'#/settings',pathname:'/app/',search:''},history:navigation?.history||{state:null,replaceState(){},pushState(){}}});
  return {...app,window,document,async mount(){for(const fn of mounted)await fn();},unmount(){for(const fn of unmounted)fn();}};
 }
 const emptyHome=()=>({stages:[],recentEntries:[],latestReflection:null});
@@ -277,10 +277,15 @@ test('timeline detail return preserves exact filtered route and settled leaf onl
  stateFns.clearPrivateState(app.state,false);assert.equal(app.timelineInitialId.value,'');assert.equal(app.entryOrigin.value,null);app.unmount();
 });
 
-test('actual book and app templates route nested-anchor clicks in capture then bubble order',async()=>{
- const leaf=(id:string)=>({entry:{id,title:id,deleted:false,dateLabel:'2026',categoryLabel:'日常',body:id},photos:[],removedPhotos:[],reflections:[]});
+test('actual timeline and annual templates route nested-anchor clicks and restore their reading positions',async()=>{
+ const leaf=(id:string)=>({entry:{id,title:id,deleted:false,dateLabel:'2025 年 5 月',occurredOn:'2025-05-01',precision:'DAY',highlight:id==='one',categoryLabel:'日常',body:id,feelings:'真实感受'},photos:[],removedPhotos:[],reflections:[]});
  const items=[leaf('one'),leaf('two'),leaf('three')],hash='#/timeline?stageId=stage&q=keep&page=2';
- const app=makeApp({session:async()=>({username:'alice'}),entries:async()=>({items,page:2,hasNext:false}),stages:async()=>[],entry:async(id:string)=>leaf(id)},undefined,{matchMedia:()=>({matches:true})});
+ let hold=false,missing=false,release!:(value:any)=>void;
+ const page=()=>({items:missing?items.slice(0,2):items,page:2,hasNext:false});
+ const location={hash:'#/settings',pathname:'/app/',search:''};
+ const marks:{state:any;hash:string}[]=[];let cursor=0;
+ const history={state:null as any,replaceState(state:any,_:string,url:string){location.hash=url.slice(url.indexOf('#'));this.state=state;marks[cursor]={state,hash:location.hash};},pushState(state:any,_:string,url:string){marks.splice(++cursor);this.replaceState(state,'',url);},go(offset:number){cursor+=offset;const mark=marks[cursor];this.state=mark.state;location.hash=mark.hash;}};
+ const app=makeApp({session:async()=>({username:'alice'}),entries:async(filters:any)=>hold&&filters?.year?await new Promise(resolve=>release=resolve):page(),review:async(year:number)=>({year:year||2025,years:[2026,2025],total:3,highlights:1,stageCount:1,categoryCounts:[],entries:[items[0].entry]}),stages:async()=>[],entry:async(id:string)=>leaf(id)},undefined,{matchMedia:()=>({matches:true})},{location,history});
  await app.mount();app.navigate(hash);await flush();
  class TestElement{
   tagName:string;props:Record<string,any>={};children:TestElement[]=[];parent:TestElement|null=null;options:any[]=[];
@@ -289,7 +294,10 @@ test('actual book and app templates route nested-anchor clicks in capture then b
   get target(){return this.props.target;}
   getAttribute(name:string){return this.props[name]??null;}
   hasAttribute(name:string){return Object.hasOwn(this.props,name);}
-  addEventListener(){}removeEventListener(){}focus(){}
+  focused=false;scrolled=false;
+  addEventListener(){}removeEventListener(){}focus(){this.focused=true;}scrollIntoView(){this.scrolled=true;}
+  getClientRects(){return [];}querySelector(){return null;}
+  querySelectorAll(selector:string):TestElement[]{const matches=selector==='a[data-reading-card]'?this.tag==='a'&&this.hasAttribute('data-reading-card'):false;return [...(matches?[this]:[]),...this.children.flatMap(child=>child.querySelectorAll(selector))];}
   setAttribute(name:string,value:string){this.props[name]=value;}
   classList={add:(value:string)=>{this.props.class=(this.props.class||'')+' '+value;}};
  }
@@ -297,15 +305,21 @@ test('actual book and app templates route nested-anchor clicks in capture then b
  const node=(tag:string)=>new TestElement(tag);
  function insert(child:TestElement,parent:TestElement,anchor?:TestElement|null){if(child.parent)child.parent.children.splice(child.parent.children.indexOf(child),1);child.parent=parent;const index=anchor?parent.children.indexOf(anchor):-1;if(index<0)parent.children.push(child);else parent.children.splice(index,0,child);}
  const renderer=vue.createRenderer<TestElement,TestElement>({createElement:tag=>node(tag),createText:()=>node('text'),createComment:()=>node('comment'),setText(){},setElementText(){},parentNode:child=>child.parent,nextSibling:child=>child.parent?.children[child.parent.children.indexOf(child)+1]||null,insert,remove(child){if(child.parent)child.parent.children.splice(child.parent.children.indexOf(child),1);child.parent=null;},patchProp(element,key,_old,value){element.props[key]=value;},insertStaticContent(_content,parent,anchor){const child=node('static');insert(child,parent,anchor);return [child,child];}});
- const renderOf=(s:string)=>new Function('Vue',compile(s.match(/<template>([\s\S]*)<\/template>/)![1],{mode:'function',prefixIdentifiers:true}).code)(vue);
+ const renderOf=(s:string)=>new Function('Vue',ts.transpile(compile(s.match(/<template>([\s\S]*)<\/template>/)![1],{mode:'function',prefixIdentifiers:true,expressionPlugins:['typescript']}).code,{target:ts.ScriptTarget.ES2022}))(vue);
  const bookFile=readFileSync(new URL('../src/album/TimelineBook.vue',import.meta.url),'utf8');
  const bookSource=bookFile.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'').replaceAll('import.meta.env.BASE_URL',JSON.stringify('/app/'));
  const bookBindings=ts.createSourceFile('TimelineBook.ts',bookSource,ts.ScriptTarget.ES2022,true).statements.flatMap(statement=>ts.isFunctionDeclaration(statement)&&statement.name?[statement.name.text]:ts.isVariableStatement(statement)?statement.declarationList.declarations.flatMap(declaration=>ts.isIdentifier(declaration.name)?[declaration.name.text]:[]):[]);
  const bookScript=ts.transpile(bookSource,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext});
- const bookSetup=new Function('vue','inputProps','inputEmit','window',`const {computed,ref,watch,onBeforeUnmount}=vue;const defineProps=()=>inputProps;const defineEmits=()=>inputEmit;\n${bookScript}\nreturn {${bookBindings.join(',')}};`);
+ const bookSetup=new Function('vue','inputProps','inputEmit','window',`const {computed,ref,watch,onBeforeUnmount,onMounted}=vue;const defineProps=()=>inputProps;const defineEmits=()=>inputEmit;\n${bookScript}\nreturn {${bookBindings.join(',')}};`);
  const Book=vue.defineComponent({props:['items','chapter','busy','active','initialId'],emits:['favorite','read'],setup:(props,{emit})=>bookSetup(vue,props,emit,app.window),render:renderOf(bookFile)});
  const view=renderer.createApp({setup:()=>({...app,categories:stateFns.categories}),render:renderOf(readFileSync(new URL('../src/ProductionApp.vue',import.meta.url),'utf8'))});
- view.component('TimelineBook',Book);for(const name of ['AlbumIcon','AlbumHome','AnnualReview','ReflectionSection','EntryCollection','PhotoGallery','FragmentInbox','TopicEditor','ReflectionComparison','SafetySettings','DraftRecovery','EditorForm','AlbumCollection'])view.component(name,{render:()=>null});
+ const annualFile=readFileSync(new URL('../src/album/AnnualReview.vue',import.meta.url),'utf8');
+ const annualSource=annualFile.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'');
+ const annualBindings=ts.createSourceFile('AnnualReview.ts',annualSource,ts.ScriptTarget.ES2022,true).statements.flatMap(statement=>ts.isFunctionDeclaration(statement)&&statement.name?[statement.name.text]:ts.isVariableStatement(statement)?statement.declarationList.declarations.flatMap(declaration=>ts.isIdentifier(declaration.name)?[declaration.name.text]:[]):[]);
+ const annualScript=ts.transpile(annualSource,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext});
+ const annualSetup=new Function('vue','inputProps','inputEmit',`const {computed,ref,watch,nextTick,onMounted,onBeforeUnmount}=vue;const defineProps=()=>inputProps;const defineEmits=()=>inputEmit;\n${annualScript}\nreturn {${annualBindings.join(',')}};`);
+ const Annual=vue.defineComponent({props:['review','entries','busy','active','hydrating','restoreId','restorationReady'],emits:['favorite','year','unavailable','restored'],setup:(props,{emit})=>annualSetup(vue,props,emit),render:renderOf(annualFile)});
+ view.component('TimelineBook',Book);view.component('AnnualReview',Annual);for(const name of ['AlbumIcon','AlbumHome','ReflectionSection','EntryCollection','PhotoGallery','FragmentInbox','TopicEditor','ReflectionComparison','SafetySettings','DraftRecovery','EditorForm','AlbumCollection'])view.component(name,{render:()=>null});
  const root=node('root');
  const find=(target:TestElement,predicate:(element:TestElement)=>boolean):TestElement|undefined=>predicate(target)?target:target.children.map(child=>find(child,predicate)).find(Boolean);
  function dispatchClick(target:TestElement){
@@ -325,5 +339,22 @@ test('actual book and app templates route nested-anchor clicks in capture then b
   const back=find(root,x=>x.tag==='a'&&x.props.href===hash&&x.props.class==='j-back-link');assert.ok(back);dispatchClick(back);await flush();await vue.nextTick();
   assert.equal(app.route.value.kind,'timeline');assert.equal(app.timelineInitialId.value,'three');assert.equal(app.sectionMotion.value,'');
   assert.ok(find(root,x=>x.tag==='button'&&String(x.props['aria-label']).includes('three')&&x.props['aria-current']==='true'));
+  app.navigate('#/review');await flush();await flush();await vue.nextTick();
+  const annualCard=()=>find(root,x=>x.tag==='a'&&x.props.href==='#/entries/three');
+  assert.ok(annualCard());dispatchClick(annualCard()!.children[0]||annualCard()!);await flush();await vue.nextTick();
+  assert.equal(app.route.value.kind,'entry');assert.equal(app.entryOrigin.value?.reviewYear,2025);assert.equal(app.entryOrigin.value?.hash,'#/review?year=2025');
+  const annualReturn=()=>find(root,x=>x.tag==='a'&&x.props.href==='#/review?year=2025'&&x.props.class==='j-back-link');
+  assert.ok(annualReturn());hold=true;dispatchClick(annualReturn()!);await flush();await vue.nextTick();
+  assert.equal(app.state.review.year,2025);assert.equal(app.reviewRestoreId.value,'three');assert.equal(annualCard(),undefined);
+  release(page());await flush();await vue.nextTick();await vue.nextTick();
+  assert.ok(annualCard()?.focused&&annualCard()?.scrolled,'return restores the real card after deferred details');
+  assert.equal(app.reviewRestoreId.value,'');
+  hold=false;dispatchClick(annualCard()!);await flush();await vue.nextTick();
+  hold=true;history.go(-1);app.historyNavigation();await flush();await vue.nextTick();
+  assert.equal(app.state.review.year,2025);assert.equal(app.reviewRestoreId.value,'three');
+  missing=true;release(page());await flush();await vue.nextTick();await vue.nextTick();
+  assert.ok(find(root,x=>x.tag==='h1'&&x.props['aria-label']==='2025')?.focused,'deleted or unavailable card falls back to the year heading');
+  hold=false;app.navigate('#/entries/three');await flush();assert.equal(app.entryOrigin.value,null,'direct entry has no review origin');
+  stateFns.clearPrivateState(app.state,false);assert.equal(app.reviewRestoreId.value,'');assert.equal(app.entryOrigin.value,null);
  }finally{view.unmount();app.unmount();Object.defineProperty(globalThis,'Element',{configurable:true,value:previousElement});}
 });

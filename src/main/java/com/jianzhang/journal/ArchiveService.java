@@ -51,10 +51,10 @@ public class ArchiveService {
         }
         String placeholders=String.join(",",Collections.nCopies(entries.size(),"?"));
         // Only the displayed page's metadata is read; photo bytes stay out of list queries.
-        db.query("SELECT p.entry_id,p.id,p.deleted_at FROM photos p JOIN entries e ON e.id=p.entry_id "
+        db.query("SELECT p.entry_id,p.id,p.deleted_at,p.content_type FROM photos p JOIN entries e ON e.id=p.entry_id "
             +"WHERE e.owner=? AND p.entry_id IN ("+placeholders+") ORDER BY p.created_at,p.id",r->{
                 EntryAssociations associations=result.get(r.getString("entry_id"));
-                (r.getObject("deleted_at")==null?associations.photos():associations.removedPhotos()).add(new Photo(r.getString("id")));
+                (r.getObject("deleted_at")==null?associations.photos():associations.removedPhotos()).add(new Photo(r.getString("id"),r.getString("content_type")));
             },params.toArray());
         db.query("SELECT r.entry_id,r.id,r.body,r.created_at FROM reflections r JOIN entries e ON e.id=r.entry_id AND e.owner=r.owner "
             +"WHERE r.owner=? AND r.entry_id IN ("+placeholders+") ORDER BY r.created_at,r.id",r->{
@@ -67,7 +67,7 @@ public class ArchiveService {
     public Optional<ReflectionPreview> latestReflection(String owner){return overview.latestReflection(owner);}
     public List<Photo> photos(String owner,String entryId){return photos(owner,entryId,false);}
     public List<Photo> removedPhotos(String owner,String entryId){return photos(owner,entryId,true);}
-    private List<Photo> photos(String owner,String entryId,boolean removed){entry(owner,entryId,true);return db.query("SELECT id FROM photos WHERE entry_id=? AND deleted_at IS "+(removed?"NOT ":"")+"NULL ORDER BY created_at,id",(r,n)->new Photo(r.getString(1)),entryId);}
+    private List<Photo> photos(String owner,String entryId,boolean removed){entry(owner,entryId,true);return db.query("SELECT id,content_type FROM photos WHERE entry_id=? AND deleted_at IS "+(removed?"NOT ":"")+"NULL ORDER BY created_at,id",(r,n)->new Photo(r.getString(1),r.getString(2)),entryId);}
     public long count(String owner,String what){return overview.count(owner,what);}
     @Transactional
     public String saveStage(String owner,String id,StageForm f){

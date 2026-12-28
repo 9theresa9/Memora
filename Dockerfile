@@ -13,7 +13,14 @@ COPY src ./src
 COPY --from=frontend /frontend/dist ./frontend/dist
 RUN mvn -B -ntp verify
 
-FROM eclipse-temurin:21-jre-jammy
+FROM eclipse-temurin:21-jre-noble AS heif-build
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev libheif-dev pkg-config && rm -rf /var/lib/apt/lists/*
+COPY scripts/heif-decode.c /tmp/heif-decode.c
+RUN cc -std=c11 -O2 -Wall -Wextra /tmp/heif-decode.c $(pkg-config --cflags --libs libheif) -o /tmp/jianzhang-heif-decode
+
+FROM eclipse-temurin:21-jre-noble
+RUN apt-get update && apt-get install -y --no-install-recommends libheif1 libheif-plugin-libde265 && rm -rf /var/lib/apt/lists/*
+COPY --from=heif-build /tmp/jianzhang-heif-decode /usr/local/bin/jianzhang-heif-decode
 RUN groupadd --gid 10001 journal && useradd --uid 10001 --gid journal --no-create-home journal && mkdir /data /app && chown journal:journal /data /app
 WORKDIR /app
 COPY --from=build /build/target/personal-journal-2.0.0.jar /app/app.jar

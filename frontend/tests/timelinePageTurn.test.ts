@@ -12,9 +12,9 @@ const javascript=ts.transpile(source,{target:ts.ScriptTarget.ES2022,module:ts.Mo
 function mount(reduced=false,initialId=''){
  const props=vue.reactive({initialId,items:[...['September','August','July'].map((id)=>({entry:{id,title:id},reflections:[]}))],active:true,busy:false});
  const disposals:Function[]=[],emissions:any[]=[];
- const factory=new Function('vue','inputProps','window','disposals','emissions',`const {computed,ref,watch}=vue;const onBeforeUnmount=fn=>disposals.push(fn);const defineProps=()=>inputProps;const defineEmits=()=> (...args)=>emissions.push(args);\n${javascript}\nreturn {index,turn,selected,motion,sheets,finishTurn,requestedIndex,read};`);
+ const factory=new Function('vue','inputProps','window','disposals','emissions',`const {computed,ref,watch}=vue;const onMounted=()=>{};const onBeforeUnmount=fn=>disposals.push(fn);const defineProps=()=>inputProps;const defineEmits=()=> (...args)=>emissions.push(args);\n${javascript}\nreturn {index,turn,selected,motion,sheets,finishTurn,requestedIndex,read};`);
  const scope=vue.effectScope();
- const app=scope.run(()=>factory(vue,props,{matchMedia:()=>({matches:reduced})},disposals,emissions))!;
+ const app=scope.run(()=>factory(vue,props,{matchMedia:()=>({matches:reduced}),removeEventListener(){}},disposals,emissions))!;
  return {...app, props, emissions, dispose(){for(const fn of disposals)fn();scope.stop();}};
 }
 test('earlier dates flip the old front out; later dates swing the target front back in',()=>{

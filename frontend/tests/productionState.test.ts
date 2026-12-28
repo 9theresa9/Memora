@@ -105,3 +105,10 @@ test('favorite changes refresh review counts and pages filtered to highlights',a
  assert.equal(favoriteNeedsRefresh({kind:'timeline',filters:{highlight:true}},true),false);
  assert.equal(favoriteNeedsRefresh({kind:'home'},false),false);
 });
+
+
+test('accepts HEIC/HEIF including iPhone files without a browser MIME while rejecting unrelated formats',async()=>{
+ const {choosePhotoFiles}=await import('../src/production/state.ts');
+ for(const f of [new File(['x'],'IMG_001.HEIC',{type:'image/heic'}),new File(['x'],'IMG_002.heif',{type:'image/heif'}),new File(['x'],'IMG_003.HEIC'),new File(['x'],'IMG_004.heif',{type:'application/octet-stream'})])assert.deepEqual(choosePhotoFiles([],[f],0),{files:[f],error:''});
+ const bad=new File(['x'],'fake.heic',{type:'text/plain'});assert.match(choosePhotoFiles([],[bad],0).error,/JPEG/);
+});

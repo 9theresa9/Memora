@@ -78,7 +78,7 @@
       let error = '';
       if (files.length + existing > 6) error = `每段经历最多 6 张照片，目前已保存 ${existing} 张。`;
       else if (files.some((file) => file.size > 8 * 1024 * 1024)) error = '每张照片不能超过 8 MiB，请重新选择。';
-      else if (files.some((file) => file.type && !['image/jpeg', 'image/png'].includes(file.type))) error = '目前支持 JPEG 和 PNG 照片，请重新选择。';
+      else if (files.some((file) => file.type && !['image/jpeg', 'image/png', 'image/heic', 'image/heif'].includes(file.type) && !(file.type === 'application/octet-stream' && /\.(heic|heif)$/i.test(file.name)))) error = '目前支持 JPEG、PNG 和 HEIC/HEIF 照片，请重新选择。';
       upload.setCustomValidity(error);
       if (selection) selection.textContent = error || (files.length ? `已选择 ${files.length} 张，保存经历时一同上传。` : '');
       if (error) upload.reportValidity();

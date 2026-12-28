@@ -23,6 +23,15 @@ jobs:
       - run: npm ci && npm test && npm run build
         working-directory: frontend
       - run: node scripts/verify-production-build.mjs
+      - name: Install and verify isolated HEIF decoder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libheif-dev libheif-plugin-libde265 pkg-config
+          cc -std=c11 -O2 -Wall -Wextra scripts/heif-decode.c $(pkg-config --cflags --libs libheif) -o "$RUNNER_TEMP/jianzhang-heif-decode"
+          sample="$RUNNER_TEMP/iphone12-pro.heic"
+          curl --fail --silent --show-error --location --max-time 60 https://raw.githubusercontent.com/AcademySoftwareFoundation/OpenImageIO-images/d13e98f92b4e75ae7cd949cc5aa1df219560fb93/heif/greyhounds-looking-for-a-table.heic -o "$sample"
+          echo "65960bf2782cd8ebd29a958e75b6adb7dff2bbff841389e869d917438c729010  $sample" | sha256sum -c
+          printf 'JOURNAL_HEIF_DECODER=%s\nJOURNAL_HEIF_TEST_FILE=%s\n' "$RUNNER_TEMP/jianzhang-heif-decode" "$sample" >> "$GITHUB_ENV"
       - name: Install HTTP acceptance dependency
         run: python3 -m pip install --user pexpect==4.9.0
       - name: Install isolated real-browser acceptance tools

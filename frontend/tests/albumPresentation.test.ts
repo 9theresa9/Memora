@@ -15,7 +15,7 @@ function component(name:string,props:Record<string,unknown>){
  const script=source.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'').replaceAll('import.meta.env.BASE_URL',JSON.stringify('/app/'));
  const names=ts.createSourceFile('component.ts',script,ts.ScriptTarget.ES2022,true).statements.flatMap(s=>ts.isFunctionDeclaration(s)&&s.name?[s.name.text]:ts.isVariableStatement(s)?s.declarationList.declarations.flatMap(d=>ts.isIdentifier(d.name)?[d.name.text]:[]):[]);
  const events:unknown[][]=[];
- const bindings=new Function('deps',`const {computed,ref,localPhotoUrl,stageYears,reflectionTargetHash,routeHash,categories,precisions,changeDatePrecision,choosePhotoFiles,defineProps,defineEmits,withDefaults}=deps;${ts.transpile(script,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext})};return {${names.join(',')}};`)({...vue,localPhotoUrl,stageYears,reflectionTargetHash,routeHash,categories,precisions,changeDatePrecision,choosePhotoFiles,withDefaults:(value:any,defaults:any)=>({...defaults,...value}),defineProps:()=>props,defineEmits:()=>(...args:unknown[])=>events.push(args)});
+ const bindings=new Function('deps',`const {computed,ref,watch,nextTick,onBeforeUnmount,localPhotoUrl,stageYears,reflectionTargetHash,routeHash,categories,precisions,changeDatePrecision,choosePhotoFiles,defineProps,defineEmits,withDefaults}=deps;${ts.transpile(script,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext})};return {${names.join(',')}};`)({...vue,onBeforeUnmount:()=>{},localPhotoUrl,stageYears,reflectionTargetHash,routeHash,categories,precisions,changeDatePrecision,choosePhotoFiles,withDefaults:(value:any,defaults:any)=>({...defaults,...value}),defineProps:()=>props,defineEmits:()=>(...args:unknown[])=>events.push(args)});
  const render=new Function('Vue',ts.transpile(compile(source.match(/<template>([\s\S]*)<\/template>/)![1],{mode:'function',prefixIdentifiers:true,expressionPlugins:['typescript']}).code,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}))(vue);
  const view=vue.defineComponent({props:Object.keys(props),setup:()=>({...bindings,stageYears,reflectionTargetHash,routeHash,categories,precisions}),render});
  return {bindings,events,async html(){const app=vue.createSSRApp(view,props);app.component('AlbumIcon',{render:()=>vue.h('svg',{'aria-hidden':true})});return await renderToString(app);}};
@@ -61,9 +61,11 @@ test('the album removes private media while its parent privacy gate is locked an
 });
 
 
-test('entry photo grid uses thumbnails and original links with recoverable photo controls',async()=>{
- const html=await component('../production/PhotoGallery',{photos:[{id:'p/1'}],removedPhotos:[{id:'removed'}],busy:false,readonly:false}).html();
- assert.match(html,/src="\/media\/p%2F1\?thumbnail=true"/);assert.match(html,/href="\/media\/p%2F1"/);assert.match(html,/恢复照片/);assert.doesNotMatch(html,/\/media\/removed/);
+test('entry photo grid loads thumbnails and reveals original links only for the selected photo',async()=>{
+ const view=component('../production/PhotoGallery',{photos:[{id:'p/1'}],removedPhotos:[{id:'removed'}],busy:false,readonly:false});
+ const html=await view.html();
+ assert.match(html,/src="\/media\/p%2F1\?thumbnail=true"/);assert.match(html,/aria-haspopup="dialog"/);assert.doesNotMatch(html,/href="\/media\/p%2F1"/);assert.match(html,/恢复照片/);assert.doesNotMatch(html,/\/media\/removed/);
+ view.bindings.choosePreview('p/1');const selected=await view.html();assert.match(selected,/href="\/media\/p%2F1"/);assert.doesNotMatch(selected,/\/media\/removed/);
  const full=await component('../production/PhotoGallery',{photos:Array.from({length:6},(_,i)=>({id:String(i)})),removedPhotos:[{id:'removed'}],busy:false,readonly:false}).html();assert.match(full,/<button[^>]*disabled[^>]*>恢复照片/);assert.match(full,/6/);
  const trash=await component('../production/PhotoGallery',{photos:[],removedPhotos:[{id:'removed'}],busy:false,readonly:true}).html();assert.doesNotMatch(trash,/<img|<button/);
 });

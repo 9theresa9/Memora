@@ -34,7 +34,7 @@ public final class PhotoAssets {
     PhotoSanitizer.CleanPhoto read(String owner,String id,boolean fragment,boolean thumbnail){
         String table=fragment?"fragment_photos":"photos",parent=fragment?"fragments":"entries",relation=fragment?"fragment_id":"entry_id";
         var photo=db.query("SELECT p.content_type,p.image_data,p.asset_id,a.byte_length,a.sha256,a.thumbnail_length,a.thumbnail_sha256 FROM "+table+" p JOIN "+parent+" e ON e.id=p."+relation+" LEFT JOIN photo_assets a ON a.id=p.asset_id WHERE p.id=? AND e.owner=? AND e.deleted_at IS NULL AND p.deleted_at IS NULL",(r,n)->new Stored(r.getString("content_type"),r.getBytes("image_data"),r.getString("asset_id")==null?null:asset(r)),id,owner).stream().findFirst().orElseThrow(ArchiveProblem::missing);
-        if(photo.asset()!=null)return new PhotoSanitizer.CleanPhoto(measured(thumbnail?"thumbnail":"original",()->storage.read(photo.asset(),thumbnail)),photo.contentType());
+        if(photo.asset()!=null)return new PhotoSanitizer.CleanPhoto(measured(thumbnail?"thumbnail":"original",()->storage.read(photo.asset(),thumbnail)),thumbnail?PhotoTypes.thumbnail(photo.contentType()):photo.contentType());
         return thumbnail?sanitizer.thumbnail(photo.bytes()):new PhotoSanitizer.CleanPhoto(photo.bytes(),photo.contentType());
     }
     private static PhotoStorage.Asset asset(ResultSet r)throws SQLException{return new PhotoStorage.Asset(r.getString("asset_id"),r.getString("content_type"),r.getLong("byte_length"),r.getString("sha256"),r.getLong("thumbnail_length"),r.getString("thumbnail_sha256"));}

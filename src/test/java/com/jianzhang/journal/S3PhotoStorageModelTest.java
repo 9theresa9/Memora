@@ -25,6 +25,7 @@ class S3PhotoStorageModelTest {
     };}
     static class Model{
         final Map<String,byte[]> objects=new TreeMap<>();
+        final Map<String,String> contentTypes=new TreeMap<>();
         boolean failThumbnail;
         @SuppressWarnings("unchecked")
         final S3Client client=mock(S3Client.class, call->{
@@ -42,6 +43,7 @@ class S3PhotoStorageModelTest {
                     if(failThumbnail&&request.key().contains("/thumbnails/"))throw S3Exception.builder().statusCode(503).build();
                     try(InputStream in=((RequestBody)a[1]).contentStreamProvider().newStream()){
                         if(objects.putIfAbsent(request.key(),in.readAllBytes())!=null)throw S3Exception.builder().statusCode(412).build();
+                        contentTypes.put(request.key(),request.contentType());
                     }
                     return PutObjectResponse.builder().build();
                 }

@@ -40,4 +40,4 @@
 
 ## 仍需部署前决定
 
-服务器实际容量、配额和专用目录权限；独立备份目的地、频率及保留策略。未设置自动/异地备份。HEIC/RAW 明确不支持；过去经过重新编码的旧 BLOB 不能恢复相机原片。操作说明见 [私有照片运维](private-photo-operations.md) 和 [备份格式 v4](photo-backup-format.md)。
+服务器实际容量、配额和专用目录权限；独立备份目的地、频率及保留策略。未设置自动/异地备份。当前新版本支持静态 HEIC/HEIF（原始字节保存、JPEG 浏览预览，需本地解码器；实际 CI 结果见最新任务），RAW 仍不支持；过去经过重新编码的旧 BLOB 不能恢复相机原片。操作说明见 [私有照片运维](private-photo-operations.md) 和 [备份格式 v4](photo-backup-format.md)。

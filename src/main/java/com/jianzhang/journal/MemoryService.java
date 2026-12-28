@@ -57,8 +57,8 @@ public class MemoryService {
     private List<ArchiveModels.Photo> photos(String owner,String id) {return photos(owner,id,false);}
     private List<ArchiveModels.Photo> removedPhotos(String owner,String id) {return photos(owner,id,true);}
     private List<ArchiveModels.Photo> photos(String owner,String id,boolean removed) {
-        return db.query("SELECT p.id FROM fragment_photos p JOIN fragments f ON p.fragment_id=f.id WHERE f.owner=? AND f.id=? AND p.deleted_at IS "+(removed?"NOT ":"")+"NULL ORDER BY p.created_at,p.id",
-            (r,n)->new ArchiveModels.Photo(r.getString(1)),owner,id);
+        return db.query("SELECT p.id,p.content_type FROM fragment_photos p JOIN fragments f ON p.fragment_id=f.id WHERE f.owner=? AND f.id=? AND p.deleted_at IS "+(removed?"NOT ":"")+"NULL ORDER BY p.created_at,p.id",
+            (r,n)->new ArchiveModels.Photo(r.getString(1),r.getString(2)),owner,id);
     }
     @Transactional
     public String saveFragment(String owner,String id,FragmentRequest form,List<MultipartFile> files) {

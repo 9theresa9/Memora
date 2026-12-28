@@ -311,11 +311,11 @@ final class DatabaseSnapshot {
                 case "reflections"->{Object stage=row.get("stage_id"),entry=row.get("entry_id");if((stage==null)==(entry==null)||!Objects.equals((stage!=null?stages:entries).get(stage!=null?stage:entry),row.get("owner")))throw new IOException("Invalid reflection target");}
                 case "photo_assets"->{
                     uuid(row.get("id"));PhotoStorage.Asset asset=asset(row);
-                    if(!Set.of("image/png","image/jpeg").contains(asset.contentType()))throw new IOException("Invalid asset content type");
+                    if(!PhotoTypes.supported(asset.contentType()))throw new IOException("Invalid asset content type");
                     validateAssetBytes((byte[])row.get("original_data"),asset.byteLength(),asset.sha256());
                     validateAssetBytes((byte[])row.get("thumbnail_data"),asset.thumbnailLength(),asset.thumbnailSha256());
                     validateImage((byte[])row.get("original_data"),asset.contentType());
-                    validateImage((byte[])row.get("thumbnail_data"),asset.contentType());
+                    validateImage((byte[])row.get("thumbnail_data"),PhotoTypes.thumbnail(asset.contentType()));
                     assets.put(asset.id(),asset);
                 }
                 case "photos"->photo(row,"entry_id",entries,photos);
@@ -351,9 +351,10 @@ final class DatabaseSnapshot {
             }
         }
         private void photo(Map<String,Object> row,String parent,Map<Object,Object> parents,Map<Object,Integer> counts)throws IOException {
-            if(!parents.containsKey(row.get(parent))||!Set.of("image/png","image/jpeg").contains(row.get("content_type")))throw new IOException("Invalid photo relation");
+            if(!parents.containsKey(row.get(parent))||!PhotoTypes.supported((String)row.get("content_type")))throw new IOException("Invalid photo relation");
             if(row.get("deleted_at")==null&&counts.merge(row.get(parent),1,Integer::sum)>6)throw new IOException("Too many active photos");
             Object reference=row.get("asset_id");byte[] blob=(byte[])row.get("image_data");
+            if(PhotoTypes.heif((String)row.get("content_type"))&&(version<4||reference==null||blob!=null))throw new IOException("HEIF photos require immutable assets");
             if(version>=4) {
                 if(reference==null&&blob==null)throw new IOException("Photo has no byte source");
                 if(reference!=null) {
@@ -368,7 +369,7 @@ final class DatabaseSnapshot {
             if(blob!=null&&blob.length==0&&(version>=4||parent.equals("fragment_id")))throw new IOException("Empty photo bytes");
         }
         private static void validateImage(byte[] bytes,String contentType)throws IOException {
-            try {if(!contentType.equals(IMAGES.thumbnail(bytes).contentType()))throw new IOException("Photo image type disagrees with asset metadata");}
+            try {if(!contentType.equals(IMAGES.prepareThumbnail(bytes).originalContentType()))throw new IOException("Photo image type disagrees with asset metadata");}
             catch(ArchiveProblem invalid){throw new IOException("Invalid photo asset image",invalid);}
         }
         private static void validateAssetBytes(byte[] bytes,long length,String expected)throws IOException {

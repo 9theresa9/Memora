@@ -15,7 +15,7 @@ public final class ArchiveModels {
                         String categoryLabel) {}
     public record Reflection(String id, String body, String createdAt) {}
     public record ReflectionPreview(String body, String createdAt, String targetTitle, String targetPath) {}
-    public record Photo(String id) {}
+    public record Photo(String id,String contentType) {public Photo(String id){this(id,null);}}
     public static final List<Option> CATEGORIES = List.of(new Option("WORK","工作与事业"),new Option("GROWTH","学习与成长"),
         new Option("TRAVEL","旅行与远方"),new Option("RELATIONSHIPS","人与关系"),new Option("DAILY","日常生活"),new Option("MILESTONE","重要转折"));
     public static final List<Option> PRECISIONS = List.of(new Option("DAY","记得这一天"),new Option("MONTH","只记得月份"),new Option("YEAR","只记得年份"),new Option("UNKNOWN","时间记不清了"));

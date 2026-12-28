@@ -107,7 +107,7 @@ export function choosePhotoFiles(current:readonly File[],candidate:readonly File
  let error='';
  if(candidate.length+existing>6)error=`每段经历最多放 6 张照片，目前已有 ${existing} 张。`;
  else if(candidate.some(file=>file.size>8*1024*1024))error='单张照片不能超过 8 MiB。';
- else if(candidate.some(file=>!['image/jpeg','image/png'].includes(file.type)))error='请选择 JPEG 或 PNG 照片。';
+ else if(candidate.some(file=>!['image/jpeg','image/png','image/heic','image/heif'].includes(file.type.toLowerCase())&&!((!file.type||file.type==='application/octet-stream')&&/\.hei[cf]$/i.test(file.name))))error='请选择 JPEG、PNG 或 HEIC/HEIF 照片。';
  return {files:[...(error?current:candidate)],error:error?`${error} 这次选择未加入，之前选好的照片仍会保留。`:''};
 }
 export interface PrivacyGate {status:'verified'|'locked'|'checking'|'blocked';generation:number}

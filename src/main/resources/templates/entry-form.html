@@ -133,11 +133,11 @@
 <svg th:replace="~{fragments :: icon('photo')}">
 </svg>
 <p>让画面，也成为记忆的一部分。</p>
-<input id="files" name="files" type="file" accept="image/jpeg,image/png" multiple aria-describedby="photo-help photo-selection" th:attr="data-existing-count=${#lists.size(photos)}">
+<input id="files" name="files" type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" multiple aria-describedby="photo-help photo-selection" th:attr="data-existing-count=${#lists.size(photos)}">
 <span id="photo-selection" class="field-hint" aria-live="polite">
 </span>
 </div>
-<p class="field-hint" id="photo-help">JPEG / PNG，每张不超过 8 MiB，每段经历最多 6 张。原片按原始字节私密保存，保留 EXIF（可能含定位）；列表使用小缩略图。最多 2000 万像素，不支持 HEIC / RAW。若提交失败，需重新选择照片。</p>
+<p class="field-hint" id="photo-help">JPEG / PNG / HEIC / HEIF，每张不超过 8 MiB，每段经历最多 6 张。原片按原始字节私密保存，保留 EXIF（可能含定位）；列表使用小缩略图。最多 2000 万像素，不支持 RAW 或视频。若提交失败，需重新选择照片。</p>
 <div th:if="${!#lists.isEmpty(photos)}" class="existing-photos">
 <p class="field-hint" th:text="${'已保存 ' + #lists.size(photos) + ' 张照片，可在经历详情页移除。'}">
 </p>

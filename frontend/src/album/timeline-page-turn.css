@@ -4,7 +4,8 @@
 .timeline-book .timeline-leaf-window {
  display:grid;
  grid-template-columns:minmax(0,1fr);
- grid-template-rows:minmax(min-content,1fr);
+ grid-template-rows:minmax(0,1fr);
+ min-block-size:0;
  overflow:clip;
  overflow-anchor:none;
  perspective:1500px;
@@ -97,4 +98,109 @@
 }
 @media(prefers-reduced-motion:reduce) {
  .timeline-page-sheet.is-turning,.timeline-cast-shadow {display:none;animation:none!important;}
+}
+
+/* Fit the actual bound spread to the usable viewport. The scrollable surfaces
+   are the independent catalog and paper front; the hinge and controls are not
+   scrollers. The minimum keeps controls usable on very short / landscape
+   viewports, where a small amount of outer document scrolling is unavoidable. */
+.timeline-book.timeline-book {
+ --timeline-book-top:160px;
+ --timeline-book-reserve:18px;
+ box-sizing:border-box;
+ block-size:min(960px,calc(100vh - var(--timeline-book-top) - var(--timeline-book-reserve)));
+ block-size:min(960px,calc(100dvh - var(--timeline-book-top) - var(--timeline-book-reserve)));
+ min-block-size:340px;
+ min-height:340px;
+ grid-template-rows:minmax(0,1fr);
+}
+.timeline-book .timeline-book-index,
+.timeline-book .timeline-book-leaves {min-block-size:0;}
+.timeline-book .timeline-index-head,
+.timeline-book .timeline-index-foot,
+.timeline-book .timeline-book-controls {flex:0 0 auto;}
+.timeline-book .timeline-leaf-list {
+ flex:1 1 auto;
+ min-block-size:0;
+ overflow-y:auto;
+ overflow-x:hidden;
+ overscroll-behavior:contain;
+ scrollbar-width:thin;
+ padding-inline-end:5px;
+}
+.timeline-book .timeline-book-leaves {min-height:0;}
+.timeline-book .timeline-leaf-window {flex:1 1 0%;min-height:0;}
+.timeline-book .timeline-page-sheet {
+ min-block-size:0;
+ grid-template-rows:minmax(0,1fr);
+}
+.timeline-book .timeline-readable-leaf.timeline-page-front {
+ box-sizing:border-box;
+ min-height:0;
+ min-block-size:0;
+ overflow-y:auto;
+ overflow-x:hidden;
+ overscroll-behavior:contain;
+ scrollbar-width:thin;
+ scrollbar-gutter:stable;
+}
+.timeline-book .timeline-page-front:focus-visible {outline:2px solid var(--editorial-blue);outline-offset:-3px;}
+/* Long entries and reflections may be read by scrolling the paper, rather
+   than truncating text or stretching the entire book below the viewport. */
+.timeline-book :is(.timeline-leaf-body,.timeline-leaf-feeling p,.timeline-leaf-reflection p) {
+ display:block;
+ -webkit-line-clamp:unset;
+ overflow:visible;
+}
+.timeline-book .timeline-book-controls {
+ position:relative;
+ z-index:5;
+ margin-top:0;
+ min-block-size:58px;
+ padding-block:7px 9px;
+}
+@media(min-width:761px) and (max-height:860px) {
+ .timeline-book.timeline-book {margin-top:14px;}
+ .timeline-book .timeline-book-index {padding:14px clamp(14px,2vw,26px);}
+ .timeline-book .timeline-index-head .timeline-bookmark {margin-bottom:8px;}
+ .timeline-book .timeline-index-head h2 {font-size:23px;margin:6px 0 3px;}
+ .timeline-book .timeline-index-head p {margin-bottom:10px;}
+ .timeline-book .timeline-leaf-list button {min-height:49px;padding-block:6px;gap:8px;}
+ .timeline-book .timeline-index-foot {padding-top:8px;gap:4px;}
+ .timeline-book .timeline-page-sheet .timeline-readable-leaf {padding:clamp(18px,2.6vw,32px) clamp(24px,3.6vw,46px) 20px;}
+ .timeline-book .timeline-readable-leaf h2 {font-size:clamp(25px,3vw,37px);margin:13px 0 6px;}
+ .timeline-book .timeline-leaf-heading {padding-bottom:9px;}
+ .timeline-book .timeline-leaf-stage {margin-bottom:10px;}
+ .timeline-book .timeline-leaf-body {margin:13px 0;}
+ .timeline-book :is(.timeline-leaf-feeling,.timeline-leaf-reflection) {margin-top:13px;padding-top:9px;}
+ .timeline-book .timeline-leaf-links {margin-top:16px;}
+}
+@media(max-width:760px) {
+ .timeline-book.timeline-book {
+  --timeline-book-top:175px;
+  --timeline-book-reserve:12px;
+  min-height:430px;
+  min-block-size:430px;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto minmax(0,1fr);
+  margin-top:10px;
+ }
+ .timeline-book .timeline-book-index {padding:10px 12px 8px;}
+ .timeline-book .timeline-index-head {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center;}
+ .timeline-book .timeline-index-head .timeline-bookmark {grid-column:1/-1;margin-bottom:2px;}
+ .timeline-book .timeline-index-head h2 {margin:0 0 4px;font-size:19px;}
+ .timeline-book .timeline-index-head p {margin:0 0 4px;font-size:11px;text-align:end;}
+ .timeline-book .timeline-leaf-list {flex:0 0 auto;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;overscroll-behavior-y:auto;gap:6px;padding:0 4px 4px;margin:0 -3px;}
+ .timeline-book .timeline-leaf-list li {flex:0 0 126px;}
+ .timeline-book .timeline-leaf-list button {min-height:58px;padding:6px 8px;}
+ .timeline-book .timeline-index-foot {display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;padding-top:5px;font-size:11px;}
+ .timeline-book .timeline-index-foot .j-text-link {min-height:32px;display:inline-flex;align-items:center;}
+ .timeline-book .timeline-page-sheet .timeline-readable-leaf {padding:16px 17px 18px;}
+ .timeline-book .timeline-readable-leaf h2 {font-size:clamp(23px,6vw,31px);margin:12px 0 5px;}
+ .timeline-book .timeline-leaf-heading {padding-bottom:8px;}
+ .timeline-book .timeline-leaf-stage {margin-bottom:8px;}
+ .timeline-book .timeline-leaf-body {margin:12px 0;}
+ .timeline-book :is(.timeline-leaf-feeling,.timeline-leaf-reflection) {margin-top:12px;padding-top:8px;}
+ .timeline-book .timeline-book-controls {padding:6px 8px 8px;gap:6px;}
+ .timeline-book .timeline-turn {padding-inline:8px;}
 }

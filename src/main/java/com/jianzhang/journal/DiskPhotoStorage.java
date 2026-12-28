@@ -38,10 +38,10 @@ public final class DiskPhotoStorage implements PhotoStorage {
             try(InputStream input=file.openStream();OutputStream output=Files.newOutputStream(staged,LinkOption.NOFOLLOW_LINKS)){
                 byte[] buffer=new byte[65536];int n;while((n=input.read(buffer))!=-1){count+=n;if(count>MAX_BYTES)throw new ArchiveProblem(400,"单张照片不能超过 8 MiB。");digest.update(buffer,0,n);output.write(buffer,0,n);}
             }
-            PhotoSanitizer.CleanPhoto preview=sanitizer.thumbnail(staged);thumbnail=temporary();Files.write(thumbnail,preview.bytes(),LinkOption.NOFOLLOW_LINKS);
+            var prepared=sanitizer.prepareThumbnail(staged);var preview=prepared.preview();thumbnail=temporary();Files.write(thumbnail,preview.bytes(),LinkOption.NOFOLLOW_LINKS);
             // Staging already counts toward the finite quota; reserve must still remain after publication.
             capacity(0);String id=UUID.randomUUID().toString();
-            Asset asset=new Asset(id,preview.contentType(),count,HexFormat.of().formatHex(digest.digest()),preview.bytes().length,hash(preview.bytes()));
+            Asset asset=new Asset(id,prepared.originalContentType(),count,HexFormat.of().formatHex(digest.digest()),preview.bytes().length,hash(preview.bytes()));
             publish(staged,path("originals",id));publish(thumbnail,path("thumbnails",id));return asset;
         }catch(ArchiveProblem e){throw e;}catch(IOException e){throw unavailable();}finally{removeTemporary(staged);removeTemporary(thumbnail);}
     }
@@ -131,7 +131,7 @@ public final class DiskPhotoStorage implements PhotoStorage {
     private static void forceDirectory(Path path)throws IOException{if(path!=null)try(FileChannel directory=FileChannel.open(path,StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS)){directory.force(true);}}
     private static void removeTemporary(Path path){if(path!=null)try{Files.deleteIfExists(path);}catch(IOException ignored){/* Orphan staging bytes remain counted against quota. */}}
     private static void validate(Asset asset){
-        if(asset==null||!Set.of("image/png","image/jpeg").contains(asset.contentType())||asset.byteLength()<1||asset.byteLength()>MAX_BYTES||asset.thumbnailLength()<1||asset.thumbnailLength()>MAX_BYTES||asset.sha256()==null||!asset.sha256().matches("[0-9a-f]{64}")||asset.thumbnailSha256()==null||!asset.thumbnailSha256().matches("[0-9a-f]{64}"))throw unavailable();
+        if(asset==null||!PhotoTypes.supported(asset.contentType())||asset.byteLength()<1||asset.byteLength()>MAX_BYTES||asset.thumbnailLength()<1||asset.thumbnailLength()>MAX_BYTES||asset.sha256()==null||!asset.sha256().matches("[0-9a-f]{64}")||asset.thumbnailSha256()==null||!asset.thumbnailSha256().matches("[0-9a-f]{64}"))throw unavailable();
     }
     private static void verify(byte[] bytes,long length,String hash){if(bytes.length!=length||!hash(bytes).equals(hash))throw unavailable();}
     private static MessageDigest digest(){try{return MessageDigest.getInstance("SHA-256");}catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}}

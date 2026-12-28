@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onBeforeUnmount,ref,watch} from 'vue';
+import {computed,onMounted,onBeforeUnmount,ref,watch} from 'vue';
 import type {EntryDetail,Stage} from '../services/api';
 import AlbumIcon from './AlbumIcon.vue';
 import './timeline-page-turn.css';
@@ -13,9 +13,46 @@ const selected=computed(()=>props.items[index.value]);
 type Turn={key:number;direction:'forward'|'backward';from:string;to:string};
 // Only IDs are retained during the turn. Both paper faces read the live input records.
 const motion=ref<Turn|null>(null);
-const pageWindow=ref<HTMLElement|null>(null);
-const pageMinHeight=ref(0);
-let measuredWidth=0;
+const bookRoot=ref<HTMLElement|null>(null);
+const directory=ref<HTMLOListElement|null>(null);
+const bookTop=ref<number|null>(null);
+let sizingObserver:ResizeObserver|undefined;
+
+// Sum untransformed offsets so the physical book entrance never changes the
+// available reading height. This only runs after layout/viewport changes.
+function documentTop(element:HTMLElement){
+ let top=0,node:HTMLElement|null=element;
+ while(node){top+=node.offsetTop;node=node.offsetParent as HTMLElement|null;}
+ return Math.max(0,Math.round(top));
+}
+function updateBookTop(){
+ const element=bookRoot.value;
+ if(!element||!element.getClientRects().length)return;
+ const top=documentTop(element);
+ if(bookTop.value!==top)bookTop.value=top;
+}
+function keepSelectedDateVisible(){
+ const list=directory.value,button=list?.querySelector<HTMLElement>('button[aria-current="true"]');
+ if(!list||!button)return;
+ const rail=list.getBoundingClientRect(),active=button.getBoundingClientRect();
+ // Scroll only the local date rail, never the document or reading pane.
+ if(active.top<rail.top)list.scrollTop-=rail.top-active.top;
+ else if(active.bottom>rail.bottom)list.scrollTop+=active.bottom-rail.bottom;
+ if(active.left<rail.left)list.scrollLeft-=rail.left-active.left;
+ else if(active.right>rail.right)list.scrollLeft+=active.right-rail.right;
+}
+onMounted(()=>{
+ updateBookTop();
+ keepSelectedDateVisible();
+ window.addEventListener('resize',updateBookTop,{passive:true});
+ if(typeof ResizeObserver!=='undefined'&&bookRoot.value){
+  sizingObserver=new ResizeObserver(updateBookTop);
+  const parent=bookRoot.value.parentElement;
+  if(parent)sizingObserver.observe(parent);
+  for(let el=bookRoot.value.previousElementSibling;el;el=el.previousElementSibling)sizingObserver.observe(el);
+ }
+});
+watch(index,keepSelectedDateVisible,{flush:'post'});
 const pendingId=ref('');
 let turnSerial=0;
 let fallBack:ReturnType<typeof setTimeout>|undefined;
@@ -35,16 +72,9 @@ const sheets=computed(()=>{
   {item:moving,moving:true,key:current.key,renderKey:'page-'+moving.entry.id}
  ];
 });
-function reservePageHeight(){
- const element=pageWindow.value;
- if(!element)return;
- if(measuredWidth!==element.clientWidth){measuredWidth=element.clientWidth;pageMinHeight.value=0;}
- pageMinHeight.value=Math.max(pageMinHeight.value,element.offsetHeight);
-}
 function finishTurn(key?:number,continueQueue=true){
  if(key!==undefined&&motion.value?.key!==key)return;
  if(fallBack!==undefined){clearTimeout(fallBack);fallBack=undefined;}
- if(motion.value)reservePageHeight();
  motion.value=null;
  const pending=pendingId.value;pendingId.value='';
  if(continueQueue&&pending&&props.active!==false){
@@ -53,11 +83,11 @@ function finishTurn(key?:number,continueQueue=true){
  }
 }
 watch(()=>props.items.map(item=>item.entry.id),()=>{
- pendingId.value='';finishTurn(undefined,false);pageMinHeight.value=0;
+ pendingId.value='';finishTurn(undefined,false);
  if(!props.items.some(item=>item.entry.id===selectedId.value))selectedId.value=props.items[0]?.entry.id||'';
 },{flush:'sync'});
-watch(()=>props.active,active=>{if(active===false){pendingId.value='';finishTurn(undefined,false);pageMinHeight.value=0;}},{flush:'sync'});
-onBeforeUnmount(()=>{pendingId.value='';finishTurn(undefined,false);});
+watch(()=>props.active,active=>{if(active===false){pendingId.value='';finishTurn(undefined,false);}},{flush:'sync'});
+onBeforeUnmount(()=>{pendingId.value='';finishTurn(undefined,false);sizingObserver?.disconnect();window.removeEventListener('resize',updateBookTop);});
 
 const requestedIndex=computed(()=>pendingId.value?Math.max(0,props.items.findIndex(item=>item.entry.id===pendingId.value)):index.value);
 function turn(next:number){
@@ -71,7 +101,6 @@ function turn(next:number){
  const from=selected.value.entry.id;
  const key=++turnSerial;
  const reduced=typeof window!=='undefined'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
- if(!reduced)reservePageHeight();
  selectedId.value=to;
  if(reduced)return;
  motion.value={key,direction:next>previous?'forward':'backward',from,to};
@@ -88,11 +117,11 @@ function favorite(item:EntryDetail){
 }
 </script>
 <template>
- <section v-if="selected" class="timeline-book" aria-label="时间轴书册" :class="{'is-inactive':active===false}">
+ <section v-if="selected" ref="bookRoot" :style="bookTop===null?undefined:{'--timeline-book-top':bookTop+'px'}" class="timeline-book" aria-label="时间轴书册" :class="{'is-inactive':active===false}">
    <div class="timeline-opening-hinge" aria-hidden="true"><div class="timeline-opening-cover" :style="{backgroundImage: `linear-gradient(145deg,#274d61dc,#16344cef),url(${coverImage})`}"><span>简章</span><i></i><strong>{{chapter?.title||'时间之书'}}</strong><small>每一页，都是走过的日子</small></div><div class="timeline-opening-inside"></div></div>
   <aside class="timeline-book-index">
    <div class="timeline-index-head"><a href="#/" class="archive-page-bookmark timeline-bookmark"><AlbumIcon name="book"/><span>合上书册 · 返回目录</span></a><span>{{chapter?.title||'这一册'}}</span><h2>时间目录</h2><p>选择日期，翻开那一页。</p></div>
-   <ol class="timeline-leaf-list" aria-label="本页时间目录">
+   <ol ref="directory" class="timeline-leaf-list" aria-label="本页时间目录">
     <li v-for="(item,i) in items" :key="item.entry.id"><button type="button" :aria-current="i===index?'true':undefined" :aria-label="`翻到 ${item.entry.dateLabel}，${item.entry.title}`" :disabled="active===false" @click="turn(i)"><span class="timeline-leaf-node" aria-hidden="true"></span><span class="timeline-leaf-caption"><time>{{item.entry.dateLabel}}</time><strong>{{item.entry.title}}</strong></span><span class="timeline-leaf-number" aria-hidden="true">{{String(i+1).padStart(2,'0')}}</span></button></li>
    </ol>
    <div class="timeline-index-foot"><span>{{items.length}} 页记忆</span><a v-if="chapter" :href="`#/chapters/${chapter.id}`" class="j-text-link">本章简介与感悟</a></div>
@@ -100,14 +129,14 @@ function favorite(item:EntryDetail){
   <div class="timeline-book-leaves">
 
    <div class="timeline-book-backing" aria-hidden="true"></div>
-   <div ref="pageWindow" class="timeline-leaf-window" :style="pageMinHeight?{minHeight:pageMinHeight+'px'}:undefined" :class="{'is-flipping':motion}" :aria-busy="!!motion" aria-live="polite">
+   <div class="timeline-leaf-window" :class="{'is-flipping':motion}" :aria-busy="!!motion" aria-live="polite">
     <div v-for="leaf in sheets" :key="leaf.renderKey"
       class="timeline-page-sheet"
       :class="leaf.moving&&motion?['is-turning','turn-'+motion.direction]:[]"
       :inert="!!motion||active===false" :aria-hidden="motion?'true':undefined"
       @animationend.self="leaf.moving&&finishTurn(leaf.key)"
       @animationcancel.self="leaf.moving&&finishTurn(leaf.key)">
-      <article class="timeline-readable-leaf timeline-page-front">
+      <article class="timeline-readable-leaf timeline-page-front" :tabindex="!motion&&active!==false?0:-1" :aria-label="leaf.item.entry.title">
         <div class="timeline-leaf-heading"><span>{{leaf.item.entry.dateLabel}}</span><span>{{leaf.item.entry.categoryLabel}}</span></div>
         <h2>{{leaf.item.entry.title}}</h2>
         <p v-if="leaf.item.entry.stageTitle" class="timeline-leaf-stage">{{leaf.item.entry.stageTitle}}</p>
