@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Match Docker's Noble libheif/glibc runtime.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7.0.1
@@ -31,6 +31,20 @@ jobs:
           sample="$RUNNER_TEMP/iphone12-pro.heic"
           curl --fail --silent --show-error --location --max-time 60 https://raw.githubusercontent.com/AcademySoftwareFoundation/OpenImageIO-images/d13e98f92b4e75ae7cd949cc5aa1df219560fb93/heif/greyhounds-looking-for-a-table.heic -o "$sample"
           echo "65960bf2782cd8ebd29a958e75b6adb7dff2bbff841389e869d917438c729010  $sample" | sha256sum -c
+          pkg-config --modversion libheif
+          dpkg-query -W libheif-dev libheif-plugin-libde265 libde265-0
+          preview="$RUNNER_TEMP/iphone12-preview.raw"
+          timeout 30 "$RUNNER_TEMP/jianzhang-heif-decode" < "$sample" > "$preview" || { status=$?; echo "Isolated native HEIF preflight failed (status=$status)"; exit "$status"; }
+          python3 - "$preview" <<'PY'
+          import pathlib, struct, sys
+          data = pathlib.Path(sys.argv[1]).read_bytes()
+          assert data[:4] == b"JZHF"
+          mime, width, height = struct.unpack(">III", data[4:16])
+          assert (mime, width, height) == (1, 1200, 1600)
+          assert len(data) == 16 + 3 * width * height
+          print("Native HEIF preflight passed: 1200x1600 RGB")
+          PY
+          rm -f "$preview"
           printf 'JOURNAL_HEIF_DECODER=%s\nJOURNAL_HEIF_TEST_FILE=%s\n' "$RUNNER_TEMP/jianzhang-heif-decode" "$sample" >> "$GITHUB_ENV"
       - name: Install HTTP acceptance dependency
         run: python3 -m pip install --user pexpect==4.9.0

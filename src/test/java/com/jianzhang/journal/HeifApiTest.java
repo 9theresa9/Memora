@@ -27,7 +27,7 @@ class HeifApiTest {
         byte[] original=Files.readAllBytes(Path.of(System.getenv("JOURNAL_HEIF_TEST_FILE")));
         for(String type:new String[]{"application/octet-stream",null}){
             var response=mvc.perform(multipart("/api/entries").file(new MockMultipartFile("files","phone.heic",type,original))
-                .param("body","Synthetic HEIF test").param("submissionKey",UUID.randomUUID().toString()).param("category","DAILY")
+                .param("body","Synthetic HEIF test").param("submissionKey",UUID.randomUUID().toString()).param("category","DAILY").param("precision","UNKNOWN")
                 .with(user(owner)).header("X-Archive-Account",owner).with(csrf()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.photos[0].contentType").value("image/heic")).andReturn();
             var node=json.readTree(response.getResponse().getContentAsByteArray());
@@ -46,7 +46,7 @@ class HeifApiTest {
             mvc.perform(get("/media/"+pid).param("download","true").with(user("foreign-"+owner))).andExpect(status().isNotFound());
         }
         mvc.perform(multipart("/api/entries").file(new MockMultipartFile("files","fake.heic","image/heic",new byte[]{1,2,3}))
-                .param("body","Synthetic invalid").param("submissionKey",UUID.randomUUID().toString()).param("category","DAILY")
+                .param("body","Synthetic invalid").param("submissionKey",UUID.randomUUID().toString()).param("category","DAILY").param("precision","UNKNOWN")
                 .with(user(owner)).header("X-Archive-Account",owner).with(csrf())).andExpect(status().isBadRequest());
     }
 }

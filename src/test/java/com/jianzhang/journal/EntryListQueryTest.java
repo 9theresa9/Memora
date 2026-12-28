@@ -68,13 +68,19 @@ class EntryListQueryTest {
             .hasSize(count == 0 ? 1 : 3);
         for (QueryLog.Execution execution : queries.executions) {
             assertThat(execution.parameters()).as("every read must bind the authenticated owner").containsValue(owner);
-            assertThat(execution.columns()).doesNotContain("image_data", "thumbnail_data", "asset_id", "content_type");
+            assertThat(execution.columns()).doesNotContain("image_data", "thumbnail_data", "asset_id");
+            // The viewer needs MIME metadata to choose a browser-safe preview for HEIF.
+            // Do not permit any image bytes or storage identifiers in this projection.
+            if (execution.columns().contains("content_type"))
+                assertThat(execution.columns()).containsExactly("entry_id", "id", "deleted_at", "content_type");
             assertThat(execution.parameters()).doesNotContainValue(foreign);
             if (count > 20) assertThat(execution.parameters()).as("the lookahead row must not load associations").doesNotContainValue(ids.getFirst());
         }
+        assertThat(queries.executions.stream().filter(execution -> execution.columns().contains("content_type")).count())
+            .isEqualTo(count == 0 ? 0L : 1L);
         for (ApiController.EntryDetail item : page.items()) {
-            assertThat(item.photos()).hasSize(1);
-            assertThat(item.removedPhotos()).hasSize(1);
+            assertThat(item.photos()).hasSize(1).extracting(ArchiveModels.Photo::contentType).containsExactly("image/png");
+            assertThat(item.removedPhotos()).hasSize(1).extracting(ArchiveModels.Photo::contentType).containsExactly("image/png");
             assertThat(item.reflections()).hasSize(1);
         }
         JsonNode response = list(get("/api/entries"));
