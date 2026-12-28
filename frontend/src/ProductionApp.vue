@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {watch,computed,nextTick,onMounted,onUnmounted,reactive,ref} from 'vue';
 import {api,ApiError} from './services/api';
-import type {EntryDetail,EntryPage,StageDetail,FragmentDetail,TopicDetail} from './services/api';
+import type {EntryDetail,EntryPage,StageDetail,FragmentDetail,TopicDetail,Review} from './services/api';
 import {applyArchiveDetail,asEntryCards,ambiguousOutcome,captureMemoryAttempt,captureConversionAttempt,choosePhotoFiles,createFragmentDraft,createTopicDraft,createConversionDraft,failMemoryAttempt,isMemoryDirty,memoryChangedSinceAttempt,retainMemoryChanges,selectComparisonReflection,beginSessionCheck,canLeave,categories,chooseCover,clearPrivateState,createPrivacyGate,finishSessionCheck,lockPrivateScreen,createEntryDraft,createPrivateState,createReadFence,createStageDraft,captureDraftAttempt,captureReflectionAttempt,confirmReflectionChanges,draftChangedSinceAttempt,failDraftAttempt,failReflectionAttempt,hasReflectionDraft,reflectionChangedSinceAttempt,retainLaterDraftChanges,entryPayload,favoriteNeedsRefresh,isDraftDirty,isSessionExpired,parseRoute,reflectionTargetHash,resumeForUser,routeHash,stagePayload,stageYears} from './production/state';
 import type {Draft,DraftAttempt,Filters,ListKind,Route,MemoryAttempt} from './production/state';
 import EditorForm from './production/EditorForm.vue';
@@ -108,6 +108,14 @@ function waitForBookOpening(){
 const filter=reactive({q:'',year:'',category:'',stageId:'',highlight:false});
 const candidateQuery=ref('');
 const reviewDetails=ref<EntryDetail[]>([]);
+const reviewHydrating=ref(false);
+type ReadingOrigin={hash:string;leafId:string};
+// The history index scopes a settled leaf to this document and exact filters.
+// No URL, storage, or cross-window message carries the private reading position.
+const readingPositions=new Map<number,ReadingOrigin>();
+const readingOrigins=new Map<number,ReadingOrigin>();
+const timelineInitialId=ref('');
+const entryOrigin=ref<ReadingOrigin|null>(null);
 const coverUrl=base+'album-ocean.jpg';
 const collectionMode=ref<'album'|'list'>('album');
 const focusedReading=ref(false);
@@ -155,7 +163,7 @@ const safetyCenter=createSafetyCenter(api,safetyState,reason=>failure(reason),()
  fence.invalidate();clearPrivateState(state,false);clearLoaded();password.value='';username.value='';announceAuthChange();
  authNote.value='当前会话已退出，本页的私人内容已清除。成功暂存的文字草稿可在原账号重新登录后恢复。';
 });
-const stopAccountWatch=watch(()=>state.username,owner=>{if(!owner){loginOpen.value=false;openingBook.value=false;}sectionMotion.value='';pendingPrimary.value=null;reviewDetails.value=[];photoChangePending.value=null;focusedReading.value=false;collectionMode.value='album';privateGeneration++;recoveryBusy.value=false;entryConflict.value=null;chapterConflict.value=null;chapterReviewDraft=null;recoveryManager.setAccount(owner);},{flush:'sync'});
+const stopAccountWatch=watch(()=>state.username,owner=>{if(!owner){loginOpen.value=false;openingBook.value=false;}sectionMotion.value='';pendingPrimary.value=null;reviewDetails.value=[];reviewHydrating.value=false;readingPositions.clear();readingOrigins.clear();timelineInitialId.value='';entryOrigin.value=null;photoChangePending.value=null;focusedReading.value=false;collectionMode.value='album';privateGeneration++;recoveryBusy.value=false;entryConflict.value=null;chapterConflict.value=null;chapterReviewDraft=null;recoveryManager.setAccount(owner);},{flush:'sync'});
 const stopDraftWatch=watch(()=>[state.username,privacyLocked.value,busy.value,activeRecoveryDraft.value,activeRecoveryDraft.value?JSON.stringify(serializeServerDraft(activeRecoveryDraft.value,0)):''],()=>{
  const draft=activeRecoveryDraft.value;recoveryManager.observe(draft,!privacyLocked.value&&!busy.value,!!draft&&(draft.kind==='entry'?isDraftDirty(draft):isMemoryDirty(draft)));
 },{flush:'sync'});
@@ -237,7 +245,7 @@ function applyChapterVersion(keepLocal:boolean){
 function rebaseChapterDraft(){applyChapterVersion(true);}
 function useServerChapterVersion(){applyChapterVersion(false);}
 
-function clearLoaded(){reviewDetails.value=[];focusedReading.value=false;entryConflict.value=null;chapterConflict.value=null;chapterReviewDraft=null;state.home=null;state.entry=null;state.chapter=null;state.page=null;state.review=null;state.stages=[];state.fragments=[];state.topics=[];state.topic=null;state.candidates=null;}
+function clearLoaded(){reviewDetails.value=[];reviewHydrating.value=false;focusedReading.value=false;entryConflict.value=null;chapterConflict.value=null;chapterReviewDraft=null;state.home=null;state.entry=null;state.chapter=null;state.page=null;state.review=null;state.stages=[];state.fragments=[];state.topics=[];state.topic=null;state.candidates=null;}
 function resetFeedback(){error.value='';fields.value={};conflict.value=false;}
 function isAccountChanged(reason:unknown){return reason instanceof ApiError&&'code' in reason&&reason.code==='SESSION_CHANGED';}
 function failure(reason:unknown,mutation=false,context:'archive'|'login'='archive',announce=true){
@@ -256,23 +264,27 @@ function failure(reason:unknown,mutation=false,context:'archive'|'login'='archiv
  if(mutation&&reason instanceof ApiError&&reason.status===0)error.value+=' 保存结果尚未确认，请保留本页后重试；本次提交标识不会改变。';
 }
 function setFilters(filters:Filters){filter.q=filters.q||'';filter.year=filters.year?.toString()||'';filter.category=filters.category||'';filter.stageId=filters.stageId||'';filter.highlight=!!filters.highlight;}
-async function readReviewSurface(year:number|undefined,current:()=>boolean){
- const data=await api.review(year);
+async function hydrateReview(data:Review,current:()=>boolean){
+ if(!current()||data.total<=0||typeof api.entries!=='function')return;
+ reviewHydrating.value=true;
  let details:EntryDetail[]=[];
- if(current()&&data.total>0&&typeof api.entries==='function'){
-  try{
-   const page=await api.entries({year:data.year,page:0});details=page.items.filter(item=>!item.entry.deleted).slice(0,6);
-   if(current()&&typeof api.entry==='function'){
-    const missing=data.entries.filter(item=>!item.deleted&&!details.some(detail=>detail.entry.id===item.id)).slice(0,3);
-    const outcomes=await Promise.allSettled(missing.map(item=>api.entry(item.id)));
-    for(const [index,result] of outcomes.entries()){
-     if(result.status==='fulfilled'&&result.value.entry.id===missing[index].id&&!result.value.entry.deleted)details.push(result.value);
-     else if(result.status==='rejected'&&result.reason instanceof ApiError&&(result.reason.status===401||result.reason.status===403||isAccountChanged(result.reason)))throw result.reason;
-    }
+ try{
+  const page=await api.entries({year:data.year,page:0});
+  if(!current())return;
+  details=page.items.filter(item=>!item.entry.deleted).slice(0,6);
+  reviewDetails.value=details.slice();
+  if(typeof api.entry==='function'){
+   const missing=data.entries.filter(item=>!item.deleted&&!details.some(detail=>detail.entry.id===item.id)).slice(0,3);
+   const outcomes=await Promise.allSettled(missing.map(item=>api.entry(item.id)));
+   if(!current())return;
+   for(const [index,result] of outcomes.entries()){
+    if(result.status==='fulfilled'&&result.value.entry.id===missing[index].id&&!result.value.entry.deleted)details.push(result.value);
+    else if(result.status==='rejected'&&result.reason instanceof ApiError&&(result.reason.status===401||result.reason.status===403||isAccountChanged(result.reason)))throw result.reason;
    }
-  }catch(reason){if(reason instanceof ApiError&&(reason.status===401||reason.status===403||isAccountChanged(reason)))throw reason;}
- }
- return {data,details};
+   reviewDetails.value=details.slice();
+  }
+ }catch(reason){if(current()&&reason instanceof ApiError&&(reason.status===401||reason.status===403||isAccountChanged(reason)))failure(reason);}
+ finally{if(current())reviewHydrating.value=false;}
 }
 async function loadRoute(){
  pendingPrimary.value=null;
@@ -296,7 +308,10 @@ async function loadRoute(){
   else if(r.kind==='entries'||r.kind==='timeline'||r.kind==='trash'){
    setFilters(r.filters);const [page,stages]=await Promise.all([api.entries(r.filters),api.stages()]);
    if(fence.current(stamp)){state.page=page;state.stages=stages;}
-  }else if(r.kind==='review'){const {data,details}=await readReviewSurface(r.year,()=>fence.current(stamp)&&state.username===owner);if(fence.current(stamp)){state.review=data;reviewDetails.value=details;}}
+  }else if(r.kind==='review'){
+   const data=await api.review(r.year),current=()=>fence.current(stamp)&&state.username===owner;
+   if(current()){state.review=data;void hydrateReview(data,current);}
+  }
   else if(r.kind==='entryEditor'){
    const existing=state.draft?.kind==='entry'&&state.draft.id===r.id?state.draft:null;
    const [stages,data]=await Promise.all([api.stages(),r.id&&!existing?api.entry(r.id):Promise.resolve(null)]);
@@ -330,7 +345,7 @@ async function switchPrimary(next:Route,hash:string){
   let install:()=>void;
   if(next.kind==='home'){const data=await api.home();install=()=>{state.home=data;state.stages=data.stages;};}
   else if(next.kind==='timeline'||next.kind==='entries'){const [page,stages]=await Promise.all([api.entries(next.filters),api.stages()]);install=()=>{setFilters(next.filters);state.page=page;state.stages=stages;};}
-  else if(next.kind==='review'){const {data,details}=await readReviewSurface(next.year,current);install=()=>{state.review=data;reviewDetails.value=details;};}
+  else if(next.kind==='review'){const data=await api.review(next.year);install=()=>{state.review=data;void hydrateReview(data,current);};}
   else return;
   if(!current())return;
   sectionMotion.value=privateViewLocked.value?'':route.value.kind==='review'&&next.kind==='review'?(Number(next.year||new Date().getFullYear())<(state.review?.year||0)?'backward':'forward'):primarySectionMotion(route.value.kind,next.kind);
@@ -344,18 +359,46 @@ function applyRoute(hash:string,discardDraft=true){
  
  if(discardDraft){state.draft=null;state.reflection=null;state.memoryDraft=null;state.conversion=null;state.memoryConflict=null;}
  const next=parseRoute(hash);acceptedHash.value=hash;notice.value='';
+ const reading=readingPositions.get(historyIndex),origin=readingOrigins.get(historyIndex);
+ timelineInitialId.value=next.kind==='timeline'&&reading?.hash===hash?reading.leafId:'';
+ entryOrigin.value=next.kind==='entry'&&!next.trash&&origin?.leafId===next.id?origin:null;
  if(pendingPrimary.value&&JSON.stringify(next)===JSON.stringify(route.value)){
-  fence.invalidate();pendingPrimary.value=null;sectionMotion.value='';resetFeedback();return;
+  fence.invalidate();pendingPrimary.value=null;sectionMotion.value='';resetFeedback();
+  if(next.kind==='review'&&state.review&&reviewHydrating.value){
+   const stamp=fence.next(),owner=state.username;
+   void hydrateReview(state.review,()=>fence.current(stamp)&&state.username===owner&&acceptedHash.value===hash);
+  }
+  return;
  }
- if(state.username&&!privateViewLocked.value&&!loading.value&&hasPrimaryContent()&&primaryRouteTheme(next.kind)!=='none'&&(primaryRouteTheme(next.kind)!==routeTheme.value||(next.kind==='review'&&route.value.kind==='review'&&next.year!==state.review?.year))){
+ if(!timelineInitialId.value&&state.username&&!privateViewLocked.value&&!loading.value&&hasPrimaryContent()&&primaryRouteTheme(next.kind)!=='none'&&(primaryRouteTheme(next.kind)!==routeTheme.value||(next.kind==='review'&&route.value.kind==='review'&&next.year!==state.review?.year))){
   void switchPrimary(next,hash);return;
  }
  sectionMotion.value='';pendingPrimary.value=null;route.value=next;void loadRoute();void focusPage();
 }
-function navigate(hash:string,confirmed=false){
+function navigate(hash:string,confirmed=false,origin?:ReadingOrigin,returning?:ReadingOrigin){
  if(hash===acceptedHash.value)return;
  if(!confirmed&&!permitNavigation())return;
- historyIndex++;history.pushState(historyState(historyIndex),'',base+hash);applyRoute(hash);
+ if(origin)readingPositions.set(historyIndex,origin);
+ historyIndex++;
+ // A new navigation discards the browser's forward history and its bookmarks.
+ for(const collection of [readingPositions,readingOrigins])for(const index of collection.keys())if(index>=historyIndex)collection.delete(index);
+ if(origin)readingOrigins.set(historyIndex,origin);
+ if(returning)readingPositions.set(historyIndex,returning);
+ history.pushState(historyState(historyIndex),'',base+hash);applyRoute(hash);
+}
+function sameTabClick(event:MouseEvent){return event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey;}
+function openTimelineEntry(id:string,event:MouseEvent){
+ if(!sameTabClick(event))return;
+ event.preventDefault();
+ if(!state.username||privacyLocked.value||pendingPrimary.value||route.value.kind!=='timeline'||!state.page?.items.some(item=>item.entry.id===id&&!item.entry.deleted))return;
+ navigate(`#/entries/${id}`,false,{hash:acceptedHash.value,leafId:id});
+}
+function returnToTimeline(event:MouseEvent){
+ if(event.defaultPrevented||!sameTabClick(event)||!entryOrigin.value)return;
+ event.preventDefault();
+ if(!state.username||privacyLocked.value)return;
+ const origin=entryOrigin.value;
+ navigate(origin.hash,false,undefined,origin);
 }
 function historyNavigation(){
  const targetHash=location.hash||'#/';const mark=history.state?.journal;
@@ -375,6 +418,17 @@ function linkClick(event:MouseEvent){
  if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
  const target=event.target instanceof Element?event.target.closest('a'):null;if(!target||target.target==='_blank'||target.hasAttribute('download'))return;
  const href=target.getAttribute('href')||'';
+ // Capture runs before the leaf's click listener. Preserve its context here,
+ // rather than allowing the generic hash handler to open a bare entry.
+ const readingLeaf=target.getAttribute('data-reading-leaf');
+ if(readingLeaf!==null){
+  if(!readingLeaf||target.getAttribute('aria-disabled')==='true'||href!==`#/entries/${readingLeaf}`){event.preventDefault();return;}
+  openTimelineEntry(readingLeaf,event);return;
+ }
+ if(target.hasAttribute('data-reading-return')){
+  if(!entryOrigin.value||href!==entryOrigin.value.hash){event.preventDefault();return;}
+  returnToTimeline(event);return;
+ }
  if(href.startsWith('#/')){event.preventDefault();navigate(href);}
  else if(href&&!href.startsWith('#')&&!permitNavigation())event.preventDefault();
 }
@@ -774,6 +828,7 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafe
      <div v-if="checking" class="archive-arrival-loader" role="status"><span class="archive-loading-book" aria-hidden="true"><i></i><i></i><i></i></span><span>正在开启档案…</span></div>
      <footer class="archive-entrance-foot"><span>一页一页，成为自己。</span><span>天空与海 · AI 生成的装饰封面</span></footer>
    </section>
+   <div v-if="pendingPrimary?.kind==='review'&&state.username&&!privateViewLocked" class="annual-navigation-status" role="status"><span class="archive-button-spinner" aria-hidden="true"></span>正在翻阅{{pendingPrimary.year?pendingPrimary.year+' 年':'年度回望'}}…</div>
    <div v-if="!checking&&state.username" class="j-private-region" :hidden="privateViewLocked||openingBook" :inert="privacyLocked||openingBook||!!pendingPrimary">
 
     <DraftRecovery v-if="recoveryKind" :state="recoveryState" :kind="recoveryKind" :editing="!!activeRecoveryDraft" :busy="busy||recoveryBusy" :blocked="!!activeRecoveryDraft&&!recoveryManager.canSubmit(activeRecoveryDraft)" @refresh="recoveryManager.refresh" @retry="recoveryManager.flush" @recover="recoverPrivateDraft" @discard="discardPrivateDraft"/>
@@ -810,19 +865,19 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafe
     </template>
     <template v-else-if="(route.kind==='entryEditor'||route.kind==='chapterEditor')&&state.draft"><a :href="state.draft.kind==='entry'?'#/entries':'#/'" class="j-back-link">返回{{state.draft.kind==='entry'?'经历与感悟':'人生章节'}}</a><EditorForm :draft="state.draft" :stages="state.stages" :busy="busy||recoveryBusy" :fields="fields" @save="saveDraft"/></template>
     <article v-else-if="route.kind==='chapter'&&chapter&&state.chapter" class="j-reading-page album-chapter-page"><div class="j-page-topline"><a href="#/" class="j-back-link">返回人生章节</a><a :href="`#/chapters/${chapter.id}/edit`" class="j-text-link">整理这一章</a></div><header class="album-chapter-cover"><img :src="base+'album-ocean.jpg'" alt="AI 生成的海面，章节装饰封面"><div><p>{{stageYears(chapter)}}<span v-if="chapter.ongoing">正在经历</span></p><h1>{{chapter.title}}</h1><p v-if="chapter.summary" class="j-lead">{{chapter.summary}}</p><p class="j-meta"><span>{{chapter.experienceCount}} 段经历</span><span>{{chapter.reflectionCount}} 则感悟</span></p></div><small>AI 生成装饰封面</small></header><section class="j-section"><div class="j-section-heading"><h2>收录在这一章</h2><a :href="`#/write?chapter=${chapter.id}`" class="j-button j-button-light">＋ 写一段经历</a></div><EntryCollection v-if="stageEntries.length" :items="stageEntries" :busy="busy||recoveryBusy" :reflection="null" @favorite="favorite"/><p v-else class="j-empty-inline">这一章还没有经历，先留个位置给未来的故事。</p><a v-if="chapter.experienceCount>state.chapter.entries.length" :href="`#/entries?stageId=${chapter.id}`" class="j-text-link">当前展示最早的 {{state.chapter.entries.length}} 段，分批查看全部经历</a></section><ReflectionSection :reflections="state.chapter.reflections" :target-id="chapter.id" target-kind="chapter" :title="chapter.title" :draft="state.reflection" :busy="busy||recoveryBusy" @open="openReflection" @save="saveReflection" @cancel="cancelReflection"/></article>
-    <article v-else-if="route.kind==='entry'&&entry&&state.entry" class="j-reading-page album-entry-page"><div class="j-page-topline"><a :href="entry.deleted?'#/trash':'#/entries'" class="j-back-link">返回{{entry.deleted?'回收站':'经历与感悟'}}</a><div class="album-reading-tools"><button type="button" class="j-text-button" :aria-pressed="focusedReading" @click="focusedReading=!focusedReading"><AlbumIcon :name="focusedReading?'close':'focus'"/>{{focusedReading?'退出专注':'专注阅读'}}</button><a v-if="!entry.deleted" :href="`#/write?id=${entry.id}`" class="j-text-link">编辑这一段</a></div></div><p v-if="entry.deleted" class="j-notice">这段经历在回收站中。恢复后可以继续编辑、查看照片和追加感悟。</p><header class="j-detail-header"><p class="j-muted">{{entry.dateLabel}}</p><h1>{{entry.title}}</h1><p class="j-meta"><span>{{entry.categoryLabel}}</span><span v-if="entry.place">{{entry.place}}</span><span v-if="entry.mood">{{entry.mood}}</span><span v-if="entry.highlight">✧ 珍藏时刻</span></p><a v-if="entry.stageId" :href="`#/chapters/${entry.stageId}`" class="j-text-link">收录于：{{entry.stageTitle}}</a></header><div class="album-entry-spread"><div class="j-reading-sheet"><h2 class="j-reading-label">发生的事</h2><p class="j-prose">{{entry.body}}</p><section v-if="entry.feelings" class="j-feelings"><h2>当时的感受</h2><p class="j-prose">{{entry.feelings}}</p></section><p v-if="entry.tags" class="j-tags">标签：{{entry.tags}}</p></div><PhotoGallery :key="entry.id" :photos="state.entry.photos" :removed-photos="state.entry.removedPhotos" :busy="busy||recoveryBusy" :readonly="entry.deleted" @remove="removePhoto" @restore="restorePhoto" @unavailable="checkSession"/></div><a v-if="!entry.deleted" :href="`#/compare?entry=${entry.id}`" class="j-text-link memory-compare-link">对照当时与后来的感悟</a><ReflectionSection :reflections="state.entry.reflections" :target-id="entry.id" target-kind="entry" :title="entry.title" :draft="state.reflection" :busy="busy||recoveryBusy" :readonly="entry.deleted" @open="openReflection" @save="saveReflection" @cancel="cancelReflection"/><div class="j-record-actions"><button v-if="entry.deleted" type="button" class="j-button j-button-ink" :disabled="busy||recoveryBusy" @click="restore(state.entry)">恢复经历</button><template v-else><button type="button" class="j-button j-button-light" :disabled="busy||recoveryBusy" :aria-pressed="entry.highlight" @click="favorite(state.entry)">{{entry.highlight?'取消珍藏':'珍藏这个时刻'}}</button><button type="button" class="j-text-button j-danger" :disabled="busy||recoveryBusy" @click="moveToTrash">移入回收站</button></template></div></article>
+    <article v-else-if="route.kind==='entry'&&entry&&state.entry" class="j-reading-page album-entry-page"><div class="j-page-topline"><a v-if="entryOrigin&&!entry.deleted" :href="entryOrigin.hash" class="j-back-link" data-reading-return @click="returnToTimeline">返回本章</a><a v-else :href="entry.deleted?'#/trash':'#/entries'" class="j-back-link">返回{{entry.deleted?'回收站':'经历与感悟'}}</a><div class="album-reading-tools"><button type="button" class="j-text-button" :aria-pressed="focusedReading" @click="focusedReading=!focusedReading"><AlbumIcon :name="focusedReading?'close':'focus'"/>{{focusedReading?'退出专注':'专注阅读'}}</button><a v-if="!entry.deleted" :href="`#/write?id=${entry.id}`" class="j-text-link">编辑这一段</a></div></div><p v-if="entry.deleted" class="j-notice">这段经历在回收站中。恢复后可以继续编辑、查看照片和追加感悟。</p><header class="j-detail-header"><p class="j-muted">{{entry.dateLabel}}</p><h1>{{entry.title}}</h1><p class="j-meta"><span>{{entry.categoryLabel}}</span><span v-if="entry.place">{{entry.place}}</span><span v-if="entry.mood">{{entry.mood}}</span><span v-if="entry.highlight">✧ 珍藏时刻</span></p><a v-if="entry.stageId" :href="`#/chapters/${entry.stageId}`" class="j-text-link">收录于：{{entry.stageTitle}}</a></header><div class="album-entry-spread"><div class="j-reading-sheet"><h2 class="j-reading-label">发生的事</h2><p class="j-prose">{{entry.body}}</p><section v-if="entry.feelings" class="j-feelings"><h2>当时的感受</h2><p class="j-prose">{{entry.feelings}}</p></section><p v-if="entry.tags" class="j-tags">标签：{{entry.tags}}</p></div><PhotoGallery :key="entry.id" :photos="state.entry.photos" :removed-photos="state.entry.removedPhotos" :busy="busy||recoveryBusy" :readonly="entry.deleted" @remove="removePhoto" @restore="restorePhoto" @unavailable="checkSession"/></div><a v-if="!entry.deleted" :href="`#/compare?entry=${entry.id}`" class="j-text-link memory-compare-link">对照当时与后来的感悟</a><ReflectionSection :reflections="state.entry.reflections" :target-id="entry.id" target-kind="entry" :title="entry.title" :draft="state.reflection" :busy="busy||recoveryBusy" :readonly="entry.deleted" @open="openReflection" @save="saveReflection" @cancel="cancelReflection"/><div class="j-record-actions"><button v-if="entry.deleted" type="button" class="j-button j-button-ink" :disabled="busy||recoveryBusy" @click="restore(state.entry)">恢复经历</button><template v-else><button type="button" class="j-button j-button-light" :disabled="busy||recoveryBusy" :aria-pressed="entry.highlight" @click="favorite(state.entry)">{{entry.highlight?'取消珍藏':'珍藏这个时刻'}}</button><button type="button" class="j-text-button j-danger" :disabled="busy||recoveryBusy" @click="moveToTrash">移入回收站</button></template></div></article>
     <template v-else-if="listRoute&&state.page">
      <header v-if="listRoute.kind==='trash'" class="j-page-heading j-heading-with-action"><div><h1>回收站</h1><p>移走的经历仍在这里，文字、照片与感悟可以一起恢复。</p></div><a href="#/settings" class="j-text-link">返回整理与备份</a></header>
      <h1 v-else class="archive-sr-title">{{listRoute.kind==='timeline'?'时间之书':'经历与感悟'}}</h1>
      <details class="album-filter-drawer" :open="!!(filter.q||filter.year||filter.category||(!timelineChapter&&filter.stageId)||filter.highlight)"><summary><AlbumIcon name="search"/>找一段记忆<span>关键词、时间、章节与珍藏</span></summary><form class="j-filters" @submit.prevent="applyFilters"><div class="j-field j-filter-search"><label for="filter-search">找一段记忆</label><input id="filter-search" v-model="filter.q" type="search" maxlength="200" placeholder="标题、正文、感受、标签或地点"></div><div class="j-field"><label for="filter-year">年份</label><input id="filter-year" v-model="filter.year" type="number" min="1" max="9999" placeholder="全部年份"></div><div class="j-field"><label for="filter-category">类别</label><select id="filter-category" v-model="filter.category"><option value="">全部类别</option><option v-for="item in categories" :key="item.value" :value="item.value">{{item.label}}</option></select></div><div v-if="!timelineChapter" class="j-field"><label for="filter-stage">章节</label><select id="filter-stage" v-model="filter.stageId"><option value="">全部章节</option><option v-for="item in state.stages" :key="item.id" :value="item.id">{{item.title}}</option></select></div><label class="j-check"><input v-model="filter.highlight" type="checkbox">只看珍藏</label><div class="j-actions"><button type="submit" class="j-button j-button-ink" :disabled="busy||recoveryBusy">查找</button><a :href="clearListHash" class="j-text-link">清除筛选</a></div></form></details>
      <div class="album-collection-bar"><p class="j-results-caption">第 {{state.page.page+1}} 页 / 本页 {{state.page.items.length}} 段经历<span v-if="listRoute.kind==='timeline'">按发生时间从近到远排列，时间不详的记忆排在最后。模糊日期保留原有精度。</span><span v-else-if="listRoute.kind==='entries'">相册与列表都只展示当前页</span></p><div v-if="listRoute.kind==='entries'" class="album-segment" role="group" aria-label="当前页浏览方式"><button type="button" :aria-pressed="collectionMode==='album'" @click="collectionMode='album'"><AlbumIcon name="photo"/>相册</button><button type="button" :aria-pressed="collectionMode==='list'" @click="collectionMode='list'"><AlbumIcon name="list"/>列表</button></div></div>
      <AlbumCollection v-if="listRoute.kind==='entries'&&collectionMode==='album'&&state.page.items.length" :items="state.page.items" :busy="busy||recoveryBusy||privacyLocked" :active="!privateViewLocked" @favorite="favorite" @unavailable="checkSession"/>
-     <TimelineBook v-else-if="listRoute.kind==='timeline'&&state.page.items.length" :items="state.page.items" :chapter="timelineChapter" :busy="busy||recoveryBusy||privacyLocked" :active="!privateViewLocked" @favorite="favorite"/>
+     <TimelineBook v-else-if="listRoute.kind==='timeline'&&state.page.items.length" :initial-id="timelineInitialId" :items="state.page.items" :chapter="timelineChapter" :busy="busy||recoveryBusy||privacyLocked" :active="!privateViewLocked" @favorite="favorite" @read="openTimelineEntry"/>
      <EntryCollection v-else-if="state.page.items.length" :items="state.page.items" :timeline="listRoute.kind==='timeline'" :trash="listRoute.kind==='trash'" :busy="busy||recoveryBusy" :reflection="state.reflection" @reflect="openReflection" @save-reflection="saveReflection" @cancel-reflection="cancelReflection" @favorite="favorite" @restore="restore"/>
      <div v-else class="j-empty"><h2>{{listRoute.kind==='trash'?'回收站里没有符合条件的经历。':'还没有找到这一段。'}}</h2><p>可以换一个关键词，或清除筛选再看看。</p><div v-if="timelineChapter" class="j-actions"><a :href="`#/write?chapter=${timelineChapter.id}`" class="j-button j-button-light">写一段经历</a><a :href="`#/chapters/${timelineChapter.id}`" class="j-text-link">本章简介与感悟</a></div><a :href="clearListHash" class="j-text-link">查看全部</a></div>
      <nav v-if="state.page.page>0||state.page.hasNext" class="j-pagination" aria-label="经历分页"><a v-if="state.page.page>0" :href="pageLink(state.page.page-1)" class="j-button j-button-light">{{listRoute.kind==='timeline'?'上一册':'上一页'}}</a><span v-else></span><span>第 {{state.page.page+1}} {{listRoute.kind==='timeline'?'册':'页'}}</span><a v-if="state.page.hasNext" :href="pageLink(state.page.page+1)" class="j-button j-button-light">{{listRoute.kind==='timeline'?'下一册':'下一页'}}</a><span v-else></span></nav>
     </template>
-    <AnnualReview v-else-if="route.kind==='review'&&state.review" :review="state.review" :entries="reviewEntries" :busy="busy||recoveryBusy||privacyLocked" :active="!privateViewLocked" @favorite="favorite" @year="selectReviewYear" @unavailable="checkSession"/>
+    <AnnualReview v-else-if="route.kind==='review'&&state.review" :review="state.review" :entries="reviewEntries" :hydrating="reviewHydrating" :busy="busy||recoveryBusy||privacyLocked" :active="!privateViewLocked" @favorite="favorite" @year="selectReviewYear" @unavailable="checkSession"/>
     <template v-else-if="route.kind==='settings'"><header class="j-page-heading"><h1>整理与备份</h1><p>让记忆有序，也给它们留一份妥善保管的副本。</p></header><SafetySettings :state="safetyState" :busy="busy||safetyState.busy" @refresh="safetyCenter.load()" @revoke="revokeSecuritySession" @events="page=>safetyCenter.load(page)" @history="page=>safetyCenter.load(undefined,page)" @export="downloadArchive"/><div class="j-settings"><section><div><h2>回收站</h2><p>查看移走的经历，将文字、照片和感悟一起恢复。</p></div><a href="#/trash" class="j-button j-button-light">打开回收站</a></section><section><div><h2>登录与退出</h2><p>当前账号：{{state.username}}。退出会清除本页的私人内容和未保存草稿。</p></div><button type="button" class="j-button j-button-light" :disabled="busy||privacyLocked" @click="signOut()">退出登录</button></section></div></template>
     <div v-else-if="!error" class="j-empty"><h1>这一页不在这里。</h1><p>链接可能已改变，或这段内容已不再可用。</p><a href="#/" class="j-button j-button-light">回到人生章节</a></div>
     </div>

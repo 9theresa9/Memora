@@ -9,13 +9,13 @@ const component=readFileSync(new URL('../src/album/TimelineBook.vue',import.meta
 const stylesheet = new URL('../src/album/timeline-page-turn.css',import.meta.url);
 const source=component.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'').replaceAll('import.meta.env.BASE_URL',JSON.stringify('/app/'));
 const javascript=ts.transpile(source,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext});
-function mount(reduced=false){
- const props=vue.reactive({items:[...['September','August','July'].map((id)=>({entry:{id,title:id},reflections:[]}))],active:true,busy:false});
- const disposals:Function[]=[];
- const factory=new Function('vue','inputProps','window','disposals',`const {computed,ref,watch}=vue;const onBeforeUnmount=fn=>disposals.push(fn);const defineProps=()=>inputProps;const defineEmits=()=>()=>{};\n${javascript}\nreturn {index,turn,selected,motion,sheets,finishTurn,requestedIndex};`);
+function mount(reduced=false,initialId=''){
+ const props=vue.reactive({initialId,items:[...['September','August','July'].map((id)=>({entry:{id,title:id},reflections:[]}))],active:true,busy:false});
+ const disposals:Function[]=[],emissions:any[]=[];
+ const factory=new Function('vue','inputProps','window','disposals','emissions',`const {computed,ref,watch}=vue;const onBeforeUnmount=fn=>disposals.push(fn);const defineProps=()=>inputProps;const defineEmits=()=> (...args)=>emissions.push(args);\n${javascript}\nreturn {index,turn,selected,motion,sheets,finishTurn,requestedIndex,read};`);
  const scope=vue.effectScope();
- const app=scope.run(()=>factory(vue,props,{matchMedia:()=>({matches:reduced})},disposals))!;
- return {...app, props, dispose(){for(const fn of disposals)fn();scope.stop();}};
+ const app=scope.run(()=>factory(vue,props,{matchMedia:()=>({matches:reduced})},disposals,emissions))!;
+ return {...app, props, emissions, dispose(){for(const fn of disposals)fn();scope.stop();}};
 }
 test('earlier dates flip the old front out; later dates swing the target front back in',()=>{
  const app=mount();
@@ -63,4 +63,18 @@ test('turn motion is a hinged, double-sided paper rotation and honors reduced mo
  assert.match(css,/prefers-reduced-motion:\s*reduce/);
  assert.match(component,/timeline-page-back/);
  assert.match(component,/:inert="[^"]*motion/);
+});
+
+test('known leaf mounts without a turn; a missing leaf starts at the first authorized item',()=>{
+ const app=mount(false,'July');try{assert.equal(app.selected.value.entry.id,'July');assert.equal(app.motion.value,null);}finally{app.dispose();}
+ const missing=mount(false,'removed');try{assert.equal(missing.selected.value.entry.id,'September');assert.equal(missing.motion.value,null);}finally{missing.dispose();}
+});
+test('only a settled leaf can open a detail in the same tab',()=>{
+ const app=mount();try{
+  const event={button:0,preventDefault(){}};
+  app.turn(2);app.read('July',event);assert.equal(app.emissions.length,0);
+  app.finishTurn(app.motion.value.key);app.read('July',event);assert.deepEqual(app.emissions,[['read','July',event]]);
+  app.read('September',event);assert.equal(app.emissions.length,1);
+  app.read('July',{...event,ctrlKey:true});assert.equal(app.emissions.length,1);
+ }finally{app.dispose();}
 });

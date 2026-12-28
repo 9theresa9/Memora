@@ -128,3 +128,37 @@
  .annual-review .annual-memory-card.has-photo:only-child .annual-memory-image {aspect-ratio:auto;min-height:300px;height:100%;}
  .annual-review .annual-memory-card.has-photo:only-child .annual-memory-copy {align-self:center;}
 }
+
+/* The overview's paper slots keep their dimensions when authorized photos arrive. */
+.annual-review .annual-memory-card:first-child.is-overview {grid-column:span 7;}
+.annual-review .annual-memory-card:nth-child(2).is-overview {grid-column:span 5;}
+.annual-review .annual-memory-card.is-overview:only-child {grid-column:1/-1;}
+.annual-memory-plate {
+ background:radial-gradient(ellipse at top right,#e4efee,transparent 74%),linear-gradient(140deg,#e5e9e4,#f4ead8);
+ color:#536d79;display:flex;gap:5px;flex-direction:column;justify-content:center;align-items:center;
+}
+.annual-memory-plate span,.annual-memory-plate small {font-size:12px;letter-spacing:.13em;}
+.annual-memory-plate strong {font:400 clamp(42px,7vw,86px)/1 Georgia,serif;color:#547a89;}
+.annual-review .annual-memory-card.is-overview article {background:var(--annual-paper);}
+@media(min-width:681px) {
+ .annual-review .annual-memory-card.is-overview:only-child .annual-memory-reading {
+  display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);align-items:stretch;
+ }
+ .annual-review .annual-memory-card.is-overview:only-child .annual-memory-image {aspect-ratio:auto;min-height:300px;height:100%;}
+ .annual-review .annual-memory-card.is-overview:only-child .annual-memory-copy {align-self:center;}
+}
+@media(max-width:680px) {
+ .annual-review .annual-memory-grid .annual-memory-card.is-overview {grid-column:1;}
+}
+.annual-review .annual-details-loading {min-height:54px;padding:18px 8px 4px;display:flex;align-items:center;gap:10px;color:var(--annual-muted);font-size:13px;}
+.annual-navigation-status {
+ position:fixed;z-index:30;bottom:clamp(18px,4vw,36px);left:50%;transform:translateX(-50%);
+ display:flex;gap:9px;align-items:center;padding:10px 18px;max-width:calc(100vw - 32px);
+ border:1px solid #b9cbd0;border-radius:999px;background:#fcfaf4;color:#253c4a;
+ box-shadow:0 10px 26px #27475b1d;font-size:14px;
+}
+.annual-navigation-status .archive-button-spinner {border-color:#b9cbd0;border-top-color:#225d79;}
+.archive-review-enter-active .annual-review .annual-memory-card.is-late-memory {animation:none;}
+@media(prefers-reduced-motion:reduce) {
+ .annual-navigation-status .archive-button-spinner,.annual-details-loading .archive-button-spinner {animation:none!important;}
+}

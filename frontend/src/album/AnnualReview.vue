@@ -4,7 +4,7 @@ import type {Review,EntryDetail} from '../services/api';
 import AlbumIcon from './AlbumIcon.vue';
 import './annualReview.css';
 
-const props=defineProps<{review:Review;entries:EntryDetail[];busy:boolean;active:boolean}>();
+const props=defineProps<{review:Review;entries:EntryDetail[];busy:boolean;active:boolean;hydrating?:boolean}>();
 const emit=defineEmits<{favorite:[item:EntryDetail];year:[year:number];unavailable:[]}>();
 const years=computed(()=>[...new Set([props.review.year,...props.review.years])].filter(year=>Number.isInteger(year)&&year>=1&&year<=9999).sort((a,b)=>b-a));
 const yearIndex=computed(()=>years.value.indexOf(props.review.year));
@@ -24,6 +24,7 @@ const highlights=computed<EntryDetail[]>(()=>{
  const ids=new Set(listed.map(item=>item.entry.id));
  return [...listed,...props.entries.filter(item=>item.entry.highlight&&!item.entry.deleted&&!ids.has(item.entry.id)&&belongsToYear(item))];
 });
+const overviewIds=computed(()=>new Set(props.review.entries.map(item=>item.id)));
 const otherMemories=computed(()=>{
  const highlighted=new Set(highlights.value.map(item=>item.entry.id));
  return props.entries.filter(item=>!item.entry.deleted&&!highlighted.has(item.entry.id)&&belongsToYear(item));
@@ -74,7 +75,7 @@ const countWidth=(count:number)=>`${countTotal.value?Math.min(100,Math.max(0,cou
    <div v-for="group in memoryGroups" :key="group.key" class="annual-memory-group">
    <header class="annual-memory-group-heading"><h3>{{group.title}}</h3><p>{{group.caption}}</p></header>
    <ol v-if="group.items.length" class="annual-memory-grid">
-    <li v-for="(item,i) in group.items" :key="item.entry.id" class="annual-memory-card" :class="{'has-photo':active&&item.photos.length>0}">
+    <li v-for="(item,i) in group.items" :key="item.entry.id" class="annual-memory-card" :class="{'has-photo':active&&item.photos.length>0,'is-overview':overviewIds.has(item.entry.id),'is-late-memory':!overviewIds.has(item.entry.id)}">
      <article>
       <a :href="`#/entries/${item.entry.id}`" class="annual-memory-reading">
        <figure v-if="active&&item.photos.length" class="annual-memory-image">
@@ -82,6 +83,7 @@ const countWidth=(count:number)=>`${countTotal.value?Math.min(100,Math.max(0,cou
         <p v-else class="annual-photo-unavailable">照片暂时无法读取，请打开这一页查看。</p>
         <figcaption>{{item.photos.length}} 张照片</figcaption>
        </figure>
+       <figure v-else-if="active&&overviewIds.has(item.entry.id)" class="annual-memory-image annual-memory-plate" aria-hidden="true"><span>记忆手札</span><strong>{{String(i+1).padStart(2,'0')}}</strong><small>{{item.entry.dateLabel}}</small></figure>
        <div class="annual-memory-copy">
         <div class="annual-memory-meta"><time>{{item.entry.dateLabel}}</time><span class="annual-memory-number">{{String(i+1).padStart(2,'0')}}</span></div>
         <h4>{{item.entry.title}}</h4><p>{{item.entry.body}}</p>
@@ -92,8 +94,9 @@ const countWidth=(count:number)=>`${countTotal.value?Math.min(100,Math.max(0,cou
      </article>
     </li>
    </ol>
-   <div v-else class="annual-empty"><AlbumIcon name="star"/><h3>留给未来的空白页</h3><p>这一年还没有珍藏时刻。你可以在经历中选择想留住的记忆。</p><a :href="`#/entries?year=${review.year}`">翻阅这一年的经历 <span aria-hidden="true">↗</span></a></div>
+   <div v-else class="annual-empty"><AlbumIcon name="star"/><h3>留给未来的空白页</h3><p>{{review.total?'这一年还没有珍藏时刻。你可以在经历中选择想留住的记忆。':'这一年还没有写下经历。第一段故事，从这里开始。'}}</p><a v-if="!review.total" href="#/write">写下第一段经历 <span aria-hidden="true">↗</span></a><a v-else :href="`#/entries?year=${review.year}`">翻阅这一年的经历 <span aria-hidden="true">↗</span></a></div>
    </div>
+   <div v-if="hydrating" class="annual-details-loading" role="status"><span class="archive-button-spinner" aria-hidden="true"></span>正在整理更多经历与照片…</div>
   </section>
 
   <section class="annual-chapter annual-categories" aria-labelledby="annual-categories-title">

@@ -4,10 +4,10 @@ import type {EntryDetail,Stage} from '../services/api';
 import AlbumIcon from './AlbumIcon.vue';
 import './timeline-page-turn.css';
 
-const props=defineProps<{items:EntryDetail[];chapter?:Stage;busy?:boolean;active?:boolean}>();
-const emit=defineEmits<{favorite:[EntryDetail]}>();
+const props=defineProps<{items:EntryDetail[];chapter?:Stage;busy?:boolean;active?:boolean;initialId?:string}>();
+const emit=defineEmits<{favorite:[EntryDetail];read:[string,MouseEvent]}>();
 const coverImage=import.meta.env.BASE_URL+'album-ocean.jpg';
-const selectedId=ref(props.items[0]?.entry.id||'');
+const selectedId=ref(props.items.find(item=>item.entry.id===props.initialId)?.entry.id||props.items[0]?.entry.id||'');
 const index=computed(()=>Math.max(0,props.items.findIndex(item=>item.entry.id===selectedId.value)));
 const selected=computed(()=>props.items[index.value]);
 type Turn={key:number;direction:'forward'|'backward';from:string;to:string};
@@ -78,6 +78,11 @@ function turn(next:number){
  // Animationend removes only the moving paper; this guard handles CSS cancellation.
  fallBack=setTimeout(()=>finishTurn(key),740);
 }
+function read(id:string,event:MouseEvent){
+ if(event.defaultPrevented)return;
+ if(motion.value||props.active===false||selected.value?.entry.id!==id){event.preventDefault();return;}
+ if(event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey)emit('read',id,event);
+}
 function favorite(item:EntryDetail){
  if(!motion.value&&props.active!==false&&!props.busy&&selected.value?.entry.id===item.entry.id)emit('favorite',item);
 }
@@ -110,7 +115,7 @@ function favorite(item:EntryDetail){
         <blockquote v-if="leaf.item.entry.feelings" class="timeline-leaf-feeling"><span>那时的感受</span><p>{{leaf.item.entry.feelings}}</p></blockquote>
         <section v-if="leaf.item.reflections.at(-1)" class="timeline-leaf-reflection"><span>后来，重新读懂</span><p>{{leaf.item.reflections.at(-1)?.body}}</p></section>
         <div class="timeline-leaf-links">
-         <a class="j-text-link" :href="`#/entries/${leaf.item.entry.id}`" @click="motion&&$event.preventDefault()">读完整这一页 <span aria-hidden="true">↗</span></a>
+         <a class="j-text-link" :href="`#/entries/${leaf.item.entry.id}`" :data-reading-leaf="leaf.item.entry.id" :aria-disabled="!!motion||active===false" @click="read(leaf.item.entry.id,$event)">读完整这一页 <span aria-hidden="true">↗</span></a>
          <button type="button" class="timeline-leaf-star" :aria-pressed="leaf.item.entry.highlight" :disabled="busy||active===false||!!motion" :aria-label="leaf.item.entry.highlight?'取消珍藏':'珍藏这一页'" @click="favorite(leaf.item)"><AlbumIcon name="star"/></button>
         </div>
       </article>

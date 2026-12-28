@@ -21,6 +21,12 @@ The encrypted envelope remains `JZENC001` with its existing authentication and e
 
 Filesystem publication and database commit do not share a transaction. If a disk write or later database operation fails, the command fails rather than reporting completion. Published immutable files are deliberately retained, and the failure reports that files may remain and the commit is unconfirmed. Keep those files, inspect database state, preserve the failed target for investigation, and use a fresh empty database/root for another restore. Do not delete files automatically or retry into a nonempty target.
 
+## Repeatable acceptance drill
+
+The genuine MySQL 8.4 CI harness provisions two additional disposable loopback-only schemas, `journal_backup_source` and `journal_backup_target`. It invokes `scripts/encrypted-photo-restore-smoke.py` with the built application JAR. The drill signs in with a randomly generated synthetic owner, creates a chapter, an entry and a synthetic JPEG through the HTTP API, and checks exact original and thumbnail bytes across a source JVM restart. It stops the source before creating and authenticating the complete encrypted archive. It verifies dry-run emptiness, applies into the separate previously empty target database and media root, signs in using the restored owner, and checks the entry and both files again across a target restart. When the existing Playwright acceptance is enabled, the drill additionally logs into the restarted restored site with a fresh browser session, reads the actual production entry, verifies the photo decodes and compares authenticated original/thumbnail bytes. It saves no browser screenshots or credentials. It finally reopens the source and compares the unchanged archive and media checksums.
+
+For a local isolated compatibility check without MySQL, run the same script with `--database legacy-h2`. That is intentionally labeled H2 and is not evidence of a genuine MySQL restore. The MySQL path refuses non-loopback or other schema names and requires explicit fixture credentials and TLS. Never substitute production database credentials or actual archive content. The drill does not establish off-host backup storage or prove a restore onto the intended production disk; those must be checked separately before relying on the deployment.
+
 ## Owner content export
 
 Content export version 4 remains owner-scoped and excludes credentials. Both active and removed associations are included under `photos/` and `fragment_photos/`. Each image has a sibling JSON file with `removed`, `deleted_at`, `asset_id`, `source`, and `original_file`. The linked image contains exact uploaded original bytes for disk assets, or unchanged available BLOB bytes for legacy records. Converted associations may each link their own copy in the readable export. Original uploads can contain private EXIF location/device data; keep exports private.
@@ -28,3 +34,4 @@ Content export version 4 remains owner-scoped and excludes credentials. Both act
 A failed asset read, checksum check, output write, or output close does not create successful export generation history. A download interrupted after bytes have left the server can still leave a partial client file; discard that file and request a new export. Content export is readable archival material, not an automatic database restore format.
 
 No scheduled backup, production migration, deletion, deployment, or off-host protection is established by these code changes.
+

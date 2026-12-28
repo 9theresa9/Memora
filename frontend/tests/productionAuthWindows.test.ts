@@ -255,3 +255,75 @@ test('annual story reads actual records for the selected year and merges only th
  assert.equal(app.state.review.year,2025);assert.deepEqual(calls,[{year:2025,page:0}]);assert.equal(app.reviewEntries.value[0].photos[0].id,'actual-photo');
  stateFns.clearPrivateState(app.state,false);assert.equal(app.reviewDetails.value.length,0);assert.equal(app.reviewEntries.value.length,0);app.unmount();
 });
+
+test('annual overview becomes visible before optional details and stale hydration cannot replace a newer year',async()=>{
+ const pending=new Map<number,(value:any)=>void>();
+ const overview=(year:number)=>({year,years:[2026,2025],total:1,highlights:1,stageCount:1,categoryCounts:[],entries:[{id:'entry-'+year,title:'Year '+year,deleted:false}]});
+ const app=makeApp({session:async()=>({username:'alice'}),home:async()=>emptyHome(),review:async(year:number)=>overview(year),entries:async({year}:any)=>await new Promise(resolve=>pending.set(year,resolve))});
+ await app.mount();app.applyRoute('#/');await flush();app.applyRoute('#/review?year=2025');await flush();await flush();
+ assert.equal(app.state.review.year,2025);assert.equal(app.pendingPrimary.value,null);assert.equal(app.reviewEntries.value[0].entry.title,'Year 2025');assert.equal(app.reviewHydrating.value,true);
+ app.applyRoute('#/review?year=2026');await flush();await flush();assert.equal(app.state.review.year,2026);
+ pending.get(2025)!({items:[{entry:{id:'old',title:'Old private detail',deleted:false}}],page:0,hasNext:false});await flush();await flush();assert.equal(app.reviewDetails.value.length,0);
+ stateFns.clearPrivateState(app.state,false);pending.get(2026)!({items:[{entry:{id:'new',title:'Private detail',deleted:false}}],page:0,hasNext:false});await flush();await flush();assert.equal(app.reviewDetails.value.length,0);assert.equal(app.reviewHydrating.value,false);app.unmount();
+});
+test('timeline detail return preserves exact filtered route and settled leaf only within the account',async()=>{
+ const leaf=(id:string)=>({entry:{id,title:id,deleted:false},photos:[],removedPhotos:[],reflections:[]});
+ const items=[leaf('one'),leaf('two'),leaf('three')];const hash='#/timeline?stageId=stage&q=keep&page=2';
+ const app=makeApp({session:async()=>({username:'alice'}),entries:async()=>({items,page:2,hasNext:false}),stages:async()=>[],entry:async(id:string)=>leaf(id)});
+ await app.mount();app.navigate(hash);await flush();app.openTimelineEntry('three',{button:0,preventDefault(){}});await flush();
+ assert.equal(app.route.value.kind,'entry');assert.equal(app.entryOrigin.value?.hash,hash);assert.equal(app.entryOrigin.value?.leafId,'three');
+ app.returnToTimeline({button:0,preventDefault(){}});await flush();assert.equal(app.acceptedHash.value,hash);assert.equal(app.timelineInitialId.value,'three');assert.equal(app.sectionMotion.value,'');
+ app.navigate('#/entries/three');await flush();assert.equal(app.entryOrigin.value,null);
+ stateFns.clearPrivateState(app.state,false);assert.equal(app.timelineInitialId.value,'');assert.equal(app.entryOrigin.value,null);app.unmount();
+});
+
+test('actual book and app templates route nested-anchor clicks in capture then bubble order',async()=>{
+ const leaf=(id:string)=>({entry:{id,title:id,deleted:false,dateLabel:'2026',categoryLabel:'日常',body:id},photos:[],removedPhotos:[],reflections:[]});
+ const items=[leaf('one'),leaf('two'),leaf('three')],hash='#/timeline?stageId=stage&q=keep&page=2';
+ const app=makeApp({session:async()=>({username:'alice'}),entries:async()=>({items,page:2,hasNext:false}),stages:async()=>[],entry:async(id:string)=>leaf(id)},undefined,{matchMedia:()=>({matches:true})});
+ await app.mount();app.navigate(hash);await flush();
+ class TestElement{
+  tagName:string;props:Record<string,any>={};children:TestElement[]=[];parent:TestElement|null=null;options:any[]=[];
+  tag:string;constructor(tag:string){this.tag=tag;this.tagName=tag.toUpperCase();}
+  closest(tag:string):TestElement|null{return this.tag===tag?this:this.parent?.closest(tag)||null;}
+  get target(){return this.props.target;}
+  getAttribute(name:string){return this.props[name]??null;}
+  hasAttribute(name:string){return Object.hasOwn(this.props,name);}
+  addEventListener(){}removeEventListener(){}focus(){}
+  setAttribute(name:string,value:string){this.props[name]=value;}
+  classList={add:(value:string)=>{this.props.class=(this.props.class||'')+' '+value;}};
+ }
+ const previousElement=globalThis.Element;Object.defineProperty(globalThis,'Element',{configurable:true,value:TestElement});
+ const node=(tag:string)=>new TestElement(tag);
+ function insert(child:TestElement,parent:TestElement,anchor?:TestElement|null){if(child.parent)child.parent.children.splice(child.parent.children.indexOf(child),1);child.parent=parent;const index=anchor?parent.children.indexOf(anchor):-1;if(index<0)parent.children.push(child);else parent.children.splice(index,0,child);}
+ const renderer=vue.createRenderer<TestElement,TestElement>({createElement:tag=>node(tag),createText:()=>node('text'),createComment:()=>node('comment'),setText(){},setElementText(){},parentNode:child=>child.parent,nextSibling:child=>child.parent?.children[child.parent.children.indexOf(child)+1]||null,insert,remove(child){if(child.parent)child.parent.children.splice(child.parent.children.indexOf(child),1);child.parent=null;},patchProp(element,key,_old,value){element.props[key]=value;},insertStaticContent(_content,parent,anchor){const child=node('static');insert(child,parent,anchor);return [child,child];}});
+ const renderOf=(s:string)=>new Function('Vue',compile(s.match(/<template>([\s\S]*)<\/template>/)![1],{mode:'function',prefixIdentifiers:true}).code)(vue);
+ const bookFile=readFileSync(new URL('../src/album/TimelineBook.vue',import.meta.url),'utf8');
+ const bookSource=bookFile.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'').replaceAll('import.meta.env.BASE_URL',JSON.stringify('/app/'));
+ const bookBindings=ts.createSourceFile('TimelineBook.ts',bookSource,ts.ScriptTarget.ES2022,true).statements.flatMap(statement=>ts.isFunctionDeclaration(statement)&&statement.name?[statement.name.text]:ts.isVariableStatement(statement)?statement.declarationList.declarations.flatMap(declaration=>ts.isIdentifier(declaration.name)?[declaration.name.text]:[]):[]);
+ const bookScript=ts.transpile(bookSource,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext});
+ const bookSetup=new Function('vue','inputProps','inputEmit','window',`const {computed,ref,watch,onBeforeUnmount}=vue;const defineProps=()=>inputProps;const defineEmits=()=>inputEmit;\n${bookScript}\nreturn {${bookBindings.join(',')}};`);
+ const Book=vue.defineComponent({props:['items','chapter','busy','active','initialId'],emits:['favorite','read'],setup:(props,{emit})=>bookSetup(vue,props,emit,app.window),render:renderOf(bookFile)});
+ const view=renderer.createApp({setup:()=>({...app,categories:stateFns.categories}),render:renderOf(readFileSync(new URL('../src/ProductionApp.vue',import.meta.url),'utf8'))});
+ view.component('TimelineBook',Book);for(const name of ['AlbumIcon','AlbumHome','AnnualReview','ReflectionSection','EntryCollection','PhotoGallery','FragmentInbox','TopicEditor','ReflectionComparison','SafetySettings','DraftRecovery','EditorForm','AlbumCollection'])view.component(name,{render:()=>null});
+ const root=node('root');
+ const find=(target:TestElement,predicate:(element:TestElement)=>boolean):TestElement|undefined=>predicate(target)?target:target.children.map(child=>find(child,predicate)).find(Boolean);
+ function dispatchClick(target:TestElement){
+  const event={target,button:0,defaultPrevented:false,preventDefault(){this.defaultPrevented=true;}};
+  const path:TestElement[]=[];for(let element:TestElement|null=target;element;element=element.parent)path.push(element);
+  for(const element of [...path].reverse())element.props.onClickCapture?.(event);
+  for(const element of path)element.props.onClick?.(event);
+  return event;
+ }
+ try{
+  view.mount(root);await vue.nextTick();
+  const third=find(root,x=>x.tag==='button'&&String(x.props['aria-label']).includes('three'));assert.ok(third);dispatchClick(third);await vue.nextTick();
+  const full=find(root,x=>x.tag==='a'&&x.props.href==='#/entries/three');assert.ok(full);
+  const textChild=full.children.find(x=>x.tag==='span')||full;
+  assert.equal(dispatchClick(textChild).defaultPrevented,true);await flush();await vue.nextTick();
+  assert.equal(app.route.value.kind,'entry');assert.equal(app.entryOrigin.value?.hash,hash);assert.equal(app.entryOrigin.value?.leafId,'three');
+  const back=find(root,x=>x.tag==='a'&&x.props.href===hash&&x.props.class==='j-back-link');assert.ok(back);dispatchClick(back);await flush();await vue.nextTick();
+  assert.equal(app.route.value.kind,'timeline');assert.equal(app.timelineInitialId.value,'three');assert.equal(app.sectionMotion.value,'');
+  assert.ok(find(root,x=>x.tag==='button'&&String(x.props['aria-label']).includes('three')&&x.props['aria-current']==='true'));
+ }finally{view.unmount();app.unmount();Object.defineProperty(globalThis,'Element',{configurable:true,value:previousElement});}
+});
