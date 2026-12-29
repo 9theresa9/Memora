@@ -1,0 +1,411 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		A10000000000000000000001 = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = A1000000000000000000000A;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = ("zh-Hans", Base, );
+			mainGroup = A10000000000000000000002;
+			productRefGroup = A10000000000000000000004;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (A10000000000000000000006, A10000000000000000000064, );
+		};
+		A10000000000000000000002 = {
+			isa = PBXGroup;
+			children = (A10000000000000000000003, A10000000000000000000004, A10000000000000000000065, );
+			sourceTree = "<group>";
+		};
+		A10000000000000000000003 = {
+			isa = PBXGroup;
+			children = (A10000000000000000000014, A10000000000000000000015, A10000000000000000000016, A10000000000000000000017, A10000000000000000000018, A10000000000000000000019, A1000000000000000000001A, A1000000000000000000001B, A1000000000000000000001C, A1000000000000000000001D, A1000000000000000000001E, A1000000000000000000001F, A10000000000000000000020, A10000000000000000000021, A10000000000000000000022, );
+			path = Jianzhang;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000004 = {
+			isa = PBXGroup;
+			children = (A10000000000000000000005, A10000000000000000000066, );
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000005 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.application";
+			includeInIndex = 0;
+			path = "Jianzhang.app";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+		};
+		A10000000000000000000006 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1000000000000000000000B;
+			buildPhases = (A10000000000000000000007, A10000000000000000000008, A10000000000000000000009, );
+			buildRules = ();
+			dependencies = ();
+			name = Jianzhang;
+			productName = Jianzhang;
+			productReference = A10000000000000000000005;
+			productType = "com.apple.product-type.application";
+		};
+		A10000000000000000000007 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (A1000000000000000000003C, A1000000000000000000003D, A1000000000000000000003E, A1000000000000000000003F, A10000000000000000000040, A10000000000000000000041, A10000000000000000000042, A10000000000000000000043, A10000000000000000000044, A10000000000000000000045, A10000000000000000000046, A10000000000000000000047, A10000000000000000000048, A10000000000000000000049, A1000000000000000000004A, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000008 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000009 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000000A = {
+			isa = XCConfigurationList;
+			buildConfigurations = (A1000000000000000000000C, A1000000000000000000000D, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000000000000000000000B = {
+			isa = XCConfigurationList;
+			buildConfigurations = (A1000000000000000000000E, A1000000000000000000000F, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000000000000000000000C = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = "16.0";
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = "5.0";
+			};
+			name = Debug;
+		};
+		A1000000000000000000000E = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "简章";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				MARKETING_VERSION = "1.0";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.example.JianzhangJournal";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A1000000000000000000000D = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = "16.0";
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = "5.0";
+			};
+			name = Release;
+		};
+		A1000000000000000000000F = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "简章";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				MARKETING_VERSION = "1.0";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.example.JianzhangJournal";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		A10000000000000000000014 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "API.swift";
+			sourceTree = "<group>";
+		};
+		A1000000000000000000003C = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000014;
+		};
+		A10000000000000000000015 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "Actions.swift";
+			sourceTree = "<group>";
+		};
+		A1000000000000000000003D = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000015;
+		};
+		A10000000000000000000016 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "Binding.swift";
+			sourceTree = "<group>";
+		};
+		A1000000000000000000003E = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000016;
+		};
+		A10000000000000000000017 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "Compose.swift";
+			sourceTree = "<group>";
+		};
+		A1000000000000000000003F = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000017;
+		};
+		A10000000000000000000018 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "Connected.swift";
+			sourceTree = "<group>";
+		};
+		A10000000000000000000040 = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000018;
+		};
+		A10000000000000000000019 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "JianzhangApp.swift";
+			sourceTree = "<group>";
+		};
+		A10000000000000000000041 = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000019;
+		};
+		A1000000000000000000001A = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "Mapping.swift";
+			sourceTree = "<group>";
+		};
+		A10000000000000000000042 = {
+			isa = PBXBuildFile;
+			fileRef = A1000000000000000000001A;
+		};
+		A1000000000000000000001B = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "Media.swift";
+			sourceTree = "<group>";
+		};
+		A10000000000000000000043 = {
+			isa = PBXBuildFile;
+			fileRef = A1000000000000000000001B;
+		};
+		A1000000000000000000001C = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "NativeMedia.swift";
+			sourceTree = "<group>";
+		};
+		A10000000000000000000044 = {
+			isa = PBXBuildFile;
+			fileRef = A1000000000000000000001C;
+		};
+		A1000000000000000000001D = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "Organize.swift";
+			sourceTree = "<group>";
+		};
+		A10000000000000000000045 = {
+			isa = PBXBuildFile;
+			fileRef = A1000000000000000000001D;
+		};
+		A1000000000000000000001E = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "Pages.swift";
+			sourceTree = "<group>";
+		};
+		A10000000000000000000046 = {
+			isa = PBXBuildFile;
+			fileRef = A1000000000000000000001E;
+		};
+		A1000000000000000000001F = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "Print.swift";
+			sourceTree = "<group>";
+		};
+		A10000000000000000000047 = {
+			isa = PBXBuildFile;
+			fileRef = A1000000000000000000001F;
+		};
+		A10000000000000000000020 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "Reading.swift";
+			sourceTree = "<group>";
+		};
+		A10000000000000000000048 = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000020;
+		};
+		A10000000000000000000021 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "Seascape.swift";
+			sourceTree = "<group>";
+		};
+		A10000000000000000000049 = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000021;
+		};
+		A10000000000000000000022 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "Wire.swift";
+			sourceTree = "<group>";
+		};
+		A1000000000000000000004A = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000022;
+		};
+		A10000000000000000000064 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000067;
+			buildPhases = (A1000000000000000000006A, A1000000000000000000006B, A1000000000000000000006C, );
+			buildRules = ();
+			dependencies = (A1000000000000000000006D, );
+			name = JianzhangUITests;
+			productName = JianzhangUITests;
+			productReference = A10000000000000000000066;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		A10000000000000000000065 = {
+			isa = PBXGroup;
+			children = (A10000000000000000000078, );
+			path = JianzhangUITests;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000066 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.cfbundle";
+			includeInIndex = 0;
+			path = "JianzhangUITests.xctest";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+		};
+		A10000000000000000000067 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (A10000000000000000000068, A10000000000000000000069, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000068 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.example.JianzhangJournal.UITests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Jianzhang;
+				SWIFT_VERSION = "5.0";
+			};
+			name = Debug;
+		};
+		A10000000000000000000069 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.example.JianzhangJournal.UITests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Jianzhang;
+				SWIFT_VERSION = "5.0";
+			};
+			name = Release;
+		};
+		A10000000000000000000078 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "BookTests.swift";
+			sourceTree = "<group>";
+		};
+		A100000000000000000000A0 = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000078;
+		};
+		A100000000000000000000A1 = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000014;
+		};
+		A100000000000000000000A2 = {
+			isa = PBXBuildFile;
+			fileRef = A1000000000000000000001A;
+		};
+		A100000000000000000000A3 = {
+			isa = PBXBuildFile;
+			fileRef = A1000000000000000000001E;
+		};
+		A100000000000000000000A4 = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000022;
+		};
+		A1000000000000000000006A = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (A100000000000000000000A0, A100000000000000000000A1, A100000000000000000000A2, A100000000000000000000A3, A100000000000000000000A4, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000006B = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000006C = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000006D = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000006;
+			targetProxy = A1000000000000000000006E;
+		};
+		A1000000000000000000006E = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000006;
+			remoteInfo = Jianzhang;
+		};
+	};
+	rootObject = A10000000000000000000001;
+}

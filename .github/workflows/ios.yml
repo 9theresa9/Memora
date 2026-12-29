@@ -1,0 +1,28 @@
+name: iOS Simulator
+on:
+  push:
+    branches: [ios]
+    paths: ['ios/**', '.github/workflows/ios.yml', 'src/main/**', 'pom.xml']
+permissions:
+  contents: read
+concurrency:
+  group: ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Choose an installed iPhone and build without signing
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          phone=$(xcrun simctl list devices available -j | python3 ios/ci/phone.py)
+          echo "PHONE=$phone" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$phone" -b
+          bash ios/ci/xcode.sh "$phone" build-for-testing
+      - name: Exercise the book through the app UI
+        run: bash ios/ci/xcode.sh "$PHONE" test-without-building -only-testing:JianzhangUITests/BookTests

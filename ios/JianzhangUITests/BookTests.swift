@@ -1,0 +1,91 @@
+import XCTest
+
+final class BookTests: XCTestCase {
+    let app = XCUIApplication()
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app.launch()
+        press("翻开简章")
+        press("以「海风」登录体验")
+        see("我的人生书册")
+    }
+
+    private func see(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        let match = app.staticTexts.matching(NSPredicate(format:"label CONTAINS %@", label)).firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: 8), "Missing \(label)", file: file, line: line)
+    }
+
+    private func press(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        let item = app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@", label)).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 8), "Missing button \(label)", file: file, line: line)
+        // Scroll explicitly for content below the fold. Keep horizontal page gestures separate.
+        for _ in 0..<9 where !item.isHittable {
+            if item.frame.midY < app.frame.midY { app.swipeDown() } else { app.swipeUp() }
+        }
+        XCTAssertTrue(item.isHittable, "Covered button \(label)", file:file, line:line)
+        item.tap()
+    }
+
+    func testBookReturnsToPage() {
+        press("沿海的日子")
+        press("下一页")
+        see("2  /  6")
+        press("读完整这一页")
+        see("晚风里的旧唱片")
+        press("‹  返回")
+        see("2  /  6")
+        press("‹ 上一页")
+        see("1  /  6")
+        press("‹  返回")
+        see("我的人生书册")
+    }
+
+    func testWriteAndCompare() {
+        press("＋ 写一页")
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.tap()
+        editor.typeText("JournalBody")
+        press("保存")
+        see("JournalBody")
+        press("＋ 补写一则感悟")
+        editor.tap()
+        editor.typeText("JournalNote")
+        press("保存")
+        see("JournalNote")
+        press("当时与现在")
+        see("JournalNote")
+        press("翻开原经历")
+        see("JournalBody")
+    }
+
+    func testFragmentAndTopic() {
+        press("片段箱")
+        press("在旧书里捡到")
+        press("整理为经历")
+        press("沿海的日子")
+        press("确认整理")
+        press("已整理 · ")
+        see("在旧书里捡到")
+        press("查看照片")
+        see("1  /  1")
+        press("‹  返回")
+        press("‹  返回")
+        press("‹  返回")
+        press("‹  返回")
+        press("人生专题")
+        press("写给夏天")
+        press("✧  等一艘白帆")
+        see("爸爸说")
+    }
+
+    func testLogoutAndSwitch() {
+        press("整理")
+        press("退出登录")
+        press("确认")
+        press("用空白账号")
+        see("还没有章节")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format:"label CONTAINS %@", "沿海的日子")).firstMatch.exists)
+    }
+}
