@@ -1,23 +1,14 @@
 # 简章 API、HTML 表单与管理员 CLI 契约
 
-2026-10-19 backend overview separation: seven read queries now use archive.port.ArchiveOverviewQueries and JDBC adapter; existing44API contracts/behavior unchanged. H2 bounded38/38, post-fixture H2/date4/4, actual MySQL overview/list/expected-account17/17 pass. Broader MySQL92run remains67pass6fail10error9skip before correcting two test-only FK fixtures; Windows photo/POSIX failures remain explicit. The earlier9restore skips were subsequently executed with fresh isolated restore schemas:9total3fail6error0skip, all blocked by existing POSIX requirements; restore-schema setup is now resolved. Independent review0openfindings. See docs/migration/2026-10-19-archive-overview-verification.md.
+[分支流程](docs/branches.md) · [Spring 路由清单](contracts/api-routes.json) · [跨端合成样例](contracts/photo-roundtrip.json)
 
-版本基线：`9theresa9/personal-journal` / `62c1b800cc337848cf93fe9ac136a749ca9c7ebf`。核对日期：2026-10-17 UTC。本文从当前 Java 21 / Spring Boot 实现与测试提取；不是新后端的已完成声明。
+## A. 适用范围
 
-## A. 实施与 review 状态
+本文件是 common 维护的唯一接口说明。实现基线为 develop 的 `7ce2185` 和 iOS 的 `09d7e4e`。本次只校准现有行为与测试数据，未改变线上协议。原始重构与测试记录见 [迁移目录](docs/migration/) 和 [历史版本](https://github.com/9theresa9/personal-journal/blob/7ce2185ffa4a41df5cb1099d2c1786fe1ce468f7/API.md)。
 
-- 当前后端已经是 Java；整体设计和实施计划已于 2026-10-19 获批。以下接口均为**基线已实现、模块化迁移分批进行**。
-- Vue 生产界面位于 `/app/`；Thymeleaf 旧界面位于 `/`，仍是有效回退入口；演示构建独立且不访问私有 API。
-- 前端和后端使用英文分支 `frontend` 与 `backend` 独立 review，接口源码基线为 `62c1b80`。首批将原 `Models` 原样迁入 `archive.domain.ArchiveModels`；44 个显式 API method/path 的实际 Spring 注册表、HTTP JSON/日期投影、owner/CSRF/账号头围栏已有契约测试。领域依赖由 JDK `jdeps` 检查；本批不改变下述 HTTP/HTML/CLI 契约，archive SQL、媒体、草稿和恢复拆分尚未完成。
-- 前端首批已将无状态请求选项构造提取为 `httpTransport.requestResponse`，保留 ApiClient 的 CSRF/账号代次、错误映射和未知结果处理；同源、no-store、redirect:error 及 multipart 契约不变。新增真实 loopback HTTP 重定向拒绝测试；216 项前端测试及 prod/demo 构建通过，真实浏览器组合联调尚未完成。
-- 后端结构性提交必须原样兼容以下 path/method、字段、认证围栏和错误状态；前端提取状态机也不能更改未知结果恢复语义。若必须改契约，先增量兼容，再独立前端提交，最后组合验证；不把前后端未配对状态叫可上线。
-- 本文没有承诺新增注册、阶段删除、感悟编辑、永久清理、云同步或自动备份接口。
-
-2026-10-19 media boundary: PhotoStorage and PhotoUpload now live in media.port; Spring multipart adaptation is confined to media.adapter.web. HTTP/HTML/CLI contracts and private disk publication rules are unchanged. Targeted Java tests: 19/19; full regression: 352 total, 147 pass, 16 failures, 103 errors, 86 MySQL skipped. POSIX disk, real MySQL and combined browser validation remain pending. See docs/migration/2026-10-19-media-port-verification.md.
-
-Architecture review follow-up: archive.domain now rejects java.sql and javax.sql, with permanent compiled JDBC regression fixtures; targeted contract/architecture tests 6/6 pass. No API behavior changes. See docs/migration/2026-10-19-architecture-review-fix.md.
-
-2026-10-19 archive read boundary: the original stage/entry SQL and row mapping now live in archive.adapter.jdbc.JdbcArchiveReadRepository behind archive.port.ArchiveReadRepository. ArchiveService retains validation, missing-item errors and all existing writes/transactions. Real H2/application/API/architecture/list-query regressions pass25/25, including the unchanged44 API operations and query bounds. This does not complete archive mutations, associations/reflections/review queries, memory, drafts or recovery modularization; real MySQL/POSIX/combined-browser gates remain pending. See docs/migration/2026-10-19-archive-read-verification.md.
+- Java 21 接口服务、Vue 生产应用及 SwiftUI HTTPS 客户端各自实现传输和本地模型。演示数据不连接私人 API。
+- 共享 JSON 是语言无关的测试输入与预期，不包含生产账号、照片或凭据。遇到不兼容变更时，先明确兼容窗口和字段迁移，再分别验证消费者。
+- 没有公开注册、阶段删除、感悟编辑或永久清理接口。管理员 CLI 不作为普通账户能力。
 
 ## B. 通用 HTTP 契约
 
@@ -29,7 +20,7 @@ Architecture review follow-up: archive.domain now rejects java.sql and javax.sql
 - 私有资源身份来自认证 Principal；请求中的 `owner` 不能选择账号。阶段/经历/感悟/片段/专题/草稿/图片/导出都按账号隔离；外账号 ID 通常返回 404。
 - 所有变更请求需 Spring CSRF。先 GET `/api/csrf` 取得 `token` 和 `headerName`，把返回头名与 token 加到 POST；登录成功、退出后应重新取 token。旧 HTML 表单使用 CSRF hidden input。
 - 所有 `/api/**` POST 和请求 JSON 的 `/logout` 另需 `X-Archive-Account: <已确认的username>`。这是账号切换前置条件，不替代认证/owner 校验。`/login` 不需要该头。
-- API 返回 `Content-Type: application/json`；图片是实际 JPEG/PNG；导出是 ZIP。`/login`、`/logout` 设置 `Accept: application/json` 才使用 JSON/204 语义，否则走 HTML 重定向。
+- API 返回 `Content-Type: application/json`；图片按 F4 返回实际媒体类型；导出是 ZIP。`/login`、`/logout` 设置 `Accept: application/json` 才使用 JSON/204 语义，否则走 HTML 重定向。
 - 私有响应和媒体有 `Cache-Control: no-store`；媒体另有 `X-Content-Type-Options: nosniff`。
 - 时间：业务 `occurredOn` 是 ISO `YYYY-MM-DD` 或 null。草稿/片段/专题/会话/安全事件时间为 UTC ISO instant；**Reflection.createdAt 与 ReflectionPreview.createdAt 当前仅为 UTC 日期字符串 `YYYY-MM-DD`**，不可擅改成完整 instant。
 - 字符串长度约束按 Java 字符串/Bean Validation 口径；密码另有 UTF-8 字节限制。文档中的“最大字符数”不保证按用户可见 grapheme 计算。
@@ -255,7 +246,7 @@ POST `/api/entries`、POST `/api/entries/{id}`；multipart/form-data。每个文
 | highlight | 默认false | boolean |
 | version | 更新必选 | long>=0 |
 | submissionKey | 创建必选 | 规范UUID<=36 |
-| files | 可选重复part | 每个<=8MiB；真实JPEG/PNG；<=20MP、边<=10000；加现有有效关联总数<=6 |
+| files | 可选重复part | 每个<=8MiB；真实 JPEG、PNG 或支持的静态 HEIC/HEIF（需服务端解码器）；<=20MP、边<=10000；加现有有效关联总数<=6 |
 
 上传新增照片，不替换现有；移除使用单独接口。请求最大50MB、part数上限30。服务端图片检验可能返回400；容器超过multipart限额返回413。任何失败不得默默丢弃本页文字/照片选择；文件已发布而DB失败可能留私有孤立文件，不意味着业务记录保存成功。
 
@@ -271,7 +262,8 @@ POST `/api/entries`、POST `/api/entries/{id}`；multipart/form-data。每个文
 - POST `/api/entries/{id}/photos/{photoId}/remove`：JSON `{version}` →204。
 - POST `/api/entries/{id}/photos/{photoId}/restore`：JSON `{version}` →204。
 - version是父Entry版本，非Photo版本。父需有效，关联需属于父；恢复后最多6张。成功父version+1。remove只隐藏关联，原片留存并继续占配额。
-- GET `/media/{photoId}?thumbnail=false` →200 JPEG/PNG bytes；thumbnail=true返回最大边480px预览，否则精确上传原片/旧BLOB。`Content-Disposition: inline; filename=photo.jpg|photo.png`。
+- GET `/media/{photoId}?thumbnail=false&download=false`。两个布尔参数均默认 false。原片按实际类型返回 JPEG、PNG、HEIC 或 HEIF 字节，旧 BLOB 返回历史存储字节。缩略图只供显示。JPEG/PNG 预览长边最多 480px，受支持 HEIC/HEIF 的预览为 JPEG，长边最多 1600px。无法使用配置的 HEIF 解码器时，相关上传可能返回 503。
+- `download=true` 或响应本身是 HEIC/HEIF 时采用 attachment，其余为 inline。文件名为 photo 加响应类型对应的 .jpg、.png、.heic 或 .heif 扩展名。下载参数不切换原片与缩略图。
 - GET按本人、有效父、有效关联校验；已移除Photo虽然出现在removedPhotos数组，仍不能直接下载；恢复后可读。数据缺失/长度或hash不符503。
 - 原片保留EXIF（可能含位置），缩略图去元数据。不得将磁盘目录暴露静态URL或新增裸assetId下载绕过关联权限。
 
@@ -314,7 +306,15 @@ POST `/api/fragments/{id}/convert`，application/json →200 **FragmentDetail**�
 
 - POST `/api/fragments/{id}/trash`、POST `/api/fragments/{id}/restore`：JSON `{version}` →204。
 - POST `/api/fragments/{id}/photos/{photoId}/remove`、POST `/api/fragments/{id}/photos/{photoId}/restore`：JSON `{version}` →204。父需未回收且未转换；版本/6张约束同上。
-- GET `/api/fragments/photos/{photoId}?thumbnail=false` →JPEG/PNG bytes。权限/哈希/no-store与经历媒体一致，但该接口未配置经历媒体的Content-Disposition固定文件名。
+- GET `/api/fragments/photos/{photoId}?thumbnail=false&download=false` 的参数、响应类型、Content-Disposition 文件名、归属校验和 no-store 规则同 F4。使用片段自己的照片关联 ID。
+
+#### 合成照片往返验收
+
+[共享样例](contracts/photo-roundtrip.json) 的 `originalsBase64` 是三张不含元数据的合成 PNG。客户端解码为二进制，按 `multipartField` 重复发文件部分，媒体类型取 `mime`，正文取 `fragmentBody`。这些样例键不属于 HTTP 表单。图片数量 `expectedCount` 仅对应此用例，业务上限仍为六张。
+
+1. 直接新增经历和新增片段时分别上传这组三张原件。读取原片后逐字节对照，按多重集比较，不以列表顺序或照片关联 ID 相同为前提。
+2. 片段整理为经历后，保留原片段与图片。回收来源期间，已生成经历的原文和三张原片仍可读。
+3. 恢复来源后，`convertedEntryId` 仍指向同一经历，两组关联分别读出的原片均须匹配样例。
 
 ### G4. 专题
 
@@ -506,7 +506,7 @@ HTML入口由`JournalController`提供；认证失败通常重定向 `/login`。
 
 ## M. 契约验证与迁移门禁
 
-以下均验证本页既有源码基线，并非结构重构后的验收：
+以下为 2026 年 10 月的历史验收资料。当前提交的结果以对应 SHA 的持续集成日志为准。
 
 - **2026-10-17独立本地验证**：离线Maven从全新target重新编译35个主源码、49个测试源码；Java共344项，其中258项实际执行通过、86项MySQL条件用例跳过，0失败/错误。通过的258项包含真实随机端口HTTP+H2测试1项、MockMvc/服务+H2测试120项、本地H2/文件测试107项、其他单元/源码断言30项；这些不能全部称为真实HTTP测试。
 - 前端211项、旧JS18项、Python辅助工具49项通过；前端类型检查、生产与演示构建及生产bundle隔离检查通过。另运行真实JAR+临时H2的HTTP/JVM重启smoke与真实交互加密CLI，后者12个检查通过。均使用合成账号/临时数据，没有访问生产或真实账号。

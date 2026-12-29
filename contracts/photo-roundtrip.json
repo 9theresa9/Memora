@@ -1,11 +1,12 @@
 {
-  "caseID": "png-pair-v1",
+  "caseID": "png-trio-v2",
   "multipartField": "files",
   "mime": "image/png",
   "originalsBase64": [
     "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOojtDAihiGlgQAmfA+wdu0CXgAAAAASUVORK5CYII=",
-    "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEElEQVR4nGNgUKzAjoaWBADUmiZBH0V78AAAAABJRU5ErkJggg=="
+    "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEElEQVR4nGNgUKzAjoaWBADUmiZBH0V78AAAAABJRU5ErkJggg==",
+    "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAGElEQVR4nGMQWXUVK2KgosSbLY5YERUlAELvboEnUC1yAAAAAElFTkSuQmCC"
   ],
-  "expectedCount": 2,
-  "fragmentBody": "Synthetic coastal fragment"
+  "expectedCount": 3,
+  "fragmentBody": "三张合成原片，整理为经历后仍可独立读取。"
 }
