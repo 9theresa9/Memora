@@ -4,6 +4,23 @@ import Foundation
 // These tests compile the very same API, Pages, Wire and Mapping files as the app.
 // Only the throwaway loopback service is eligible. No production configuration.
 final class ServiceTests: XCTestCase {
+    private struct PhotoSample: Decodable {
+        let caseID, multipartField, mime, fragmentBody: String
+        let originalsBase64: [String]
+        let expectedCount: Int
+    }
+
+    private func checkOriginals(_ api: JournalAPI, _ record: Record, _ sample: PhotoSample) async throws {
+        XCTAssertEqual(record.photos.count, sample.expectedCount)
+        var downloaded = [String]()
+        for id in record.photos {
+            let full = try await api.photo(record.kind,id,full:true,download:true)
+            XCTAssertEqual(full.mime,sample.mime)
+            downloaded.append(full.data.base64EncodedString())
+        }
+        XCTAssertEqual(downloaded.sorted(), sample.originalsBase64.sorted())
+    }
+
     private func login(_ name: String) async throws -> JournalAPI {
         let api = try JournalAPI("https://127.0.0.1:18443")
         let user = try await api.login(name, "synthetic-only-" + name)
@@ -18,11 +35,12 @@ final class ServiceTests: XCTestCase {
         let stageResponse = try await a.post(Packet.write("save", stage, "", uuid(), []))
         let stageID = stageResponse.record("stage").id
         XCTAssertFalse(stageID.isEmpty)
-        let png = [
-            "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOojtDAihiGlgQAmfA+wdu0CXgAAAAASUVORK5CYII=",
-            "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEElEQVR4nGNgUKzAjoaWBADUmiZBH0V78AAAAABJRU5ErkJggg=="
-        ]
-        let files = try png.map { Upload(data:try XCTUnwrap(Data(base64Encoded:$0)),mime:"image/png") }
+        let url = try XCTUnwrap(Bundle(for: ServiceTests.self).url(forResource:"photo-roundtrip",withExtension:"json"))
+        let sample = try JSONDecoder().decode(PhotoSample.self,from:Data(contentsOf:url))
+        print("Shared contract: \(sample.caseID)")
+        XCTAssertGreaterThanOrEqual(sample.expectedCount,2)
+        XCTAssertEqual(sample.multipartField,"files")
+        let files = try sample.originalsBase64.map { Upload(data:try XCTUnwrap(Data(base64Encoded:$0)),mime:sample.mime) }
         let original = Record(kind:"entry",title:"HTTPS",body:"Swift body",stage:stageID)
         var draft = Draft(record:original,hadFiles:true,uncertain:true)
         let receipt = try await a.post(Packet.draft(draft))
@@ -31,16 +49,12 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(draft.revision,1)
         let saved = try await a.post(Packet.write("save",original,"",draft.key,files))
         let entry = saved.record("entry")
-        XCTAssertEqual(entry.photos.count,2)
+        try await checkOriginals(a,entry,sample)
         _ = try await a.post(Packet.json("/api/drafts/"+draft.id+"/discard",["revision":.number(draft.revision)]))
-        var bytes = Set<Data>()
         for id in entry.photos {
-            let photo = try await a.photo("entry",id,full:true,download:true)
-            bytes.insert(photo.data)
             let small = try await a.photo("entry",id,full:false)
             XCTAssertFalse(small.data.isEmpty)
         }
-        XCTAssertEqual(bytes,Set(files.map { $0.data }))
         let photoID = try XCTUnwrap(entry.photos.first)
         do {
             _ = try await b.photo("entry",photoID,full:true)
@@ -57,17 +71,27 @@ final class ServiceTests: XCTestCase {
         let topic = Record(kind:"topic",title:"By reference",links:[entry.id])
         let topicValue = try await a.post(Packet.write("save",topic,"",uuid(),[]))
         XCTAssertEqual(topicValue.record("topic").links,[entry.id])
-        let source = Record(kind:"fragment",body:"Original fragment")
+        let source = Record(kind:"fragment",body:sample.fragmentBody)
         let res = try await a.post(Packet.write("save",source,"",uuid(),files))
         let fragment = res.record("fragment")
         let conversion = Record(kind:"convert",id:fragment.id,title:"Converted",stage:stageID,version:fragment.version)
         let result = try await a.post(Packet.write("save",conversion,"",uuid(),[]))
         let converted = result.record("fragment")
-        XCTAssertEqual(converted.photos.count,2)
+        try await checkOriginals(a,converted,sample)
         _ = try await a.post(Packet.write("trash",converted,"",uuid(),[]))
         let state = try await a.load()
-        XCTAssertTrue(state.find(fragment.id)?.deleted == true)
-        XCTAssertEqual(state.find(converted.converted)?.photos.count,2)
+        let trashed = try XCTUnwrap(state.find(fragment.id))
+        XCTAssertTrue(trashed.deleted)
+        let linked = try XCTUnwrap(state.find(converted.converted))
+        XCTAssertEqual(linked.body,sample.fragmentBody)
+        try await checkOriginals(a,linked,sample)
+        _ = try await a.post(Packet.write("restore",trashed,"",uuid(),[]))
+        let restored = try await a.load()
+        let retained = try XCTUnwrap(restored.find(fragment.id))
+        XCTAssertFalse(retained.deleted)
+        XCTAssertEqual(retained.converted,linked.id)
+        try await checkOriginals(a,retained,sample)
+        try await checkOriginals(a,try XCTUnwrap(restored.find(linked.id)),sample)
         XCTAssertEqual(state.find(entry.id)?.body,"Swift body")
         XCTAssertEqual(state.find(entry.id)?.notes.first?.text,"Later")
         let other = try await b.load()

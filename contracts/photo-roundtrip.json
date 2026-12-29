@@ -1,0 +1,11 @@
+{
+  "caseID": "png-pair-v1",
+  "multipartField": "files",
+  "mime": "image/png",
+  "originalsBase64": [
+    "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOojtDAihiGlgQAmfA+wdu0CXgAAAAASUVORK5CYII=",
+    "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEElEQVR4nGNgUKzAjoaWBADUmiZBH0V78AAAAABJRU5ErkJggg=="
+  ],
+  "expectedCount": 2,
+  "fragmentBody": "Synthetic coastal fragment"
+}

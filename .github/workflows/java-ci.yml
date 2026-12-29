@@ -58,6 +58,8 @@ jobs:
           JOURNAL_BROWSER_QA: "true"
           PHOTO_BROWSER_OUTPUT: ${{ runner.temp }}/photo-browser-evidence
         run: ./scripts/mysql-ci.sh
+      - name: Check shared originals over isolated HTTPS with Python
+        run: bash ios/ci/with-backend.sh python3 ios/ci/https_checks.py
       - name: Verify explicit legacy H2 HTTP compatibility
         run: python3 scripts/http-smoke.py target/personal-journal-2.0.0.jar --database legacy-h2
       - name: Verify interactive encrypted administrator CLI

@@ -3,7 +3,8 @@ from http.cookiejar import CookieJar
 from urllib.request import build_opener, ProxyHandler, HTTPSHandler, HTTPCookieProcessor, Request
 from urllib.error import HTTPError
 from urllib.parse import urlencode
-import io, json, os, ssl, struct, uuid, zipfile, zlib
+from pathlib import Path
+import base64, io, json, os, ssl, uuid, zipfile
 
 origin = 'https://127.0.0.1:18443'
 tls = ssl.create_default_context(cafile=os.environ["JIANZHANG_TEST_CA"])
@@ -12,14 +13,11 @@ count = 0
 def key():
     return str(uuid.uuid4())
 
-def png(pixel):
-    def chunk(tag, blob):
-        return struct.pack('!I',len(blob))+tag+blob+struct.pack('!I',zlib.crc32(tag+blob))
-    header=struct.pack('!2I5B',8,8,8,2,0,0,0)
-    rows=(b'\0'+bytes(pixel)*8)*8
-    return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',header)+chunk(b'IDAT',zlib.compress(rows))+chunk(b'IEND',b'')
-
-images = [png([123,88,40]),png([0,33,120])]
+sample = json.loads((Path(__file__).resolve().parents[2] / 'contracts/photo-roundtrip.json').read_text())
+print("Shared contract:", sample['caseID'])
+images = [base64.b64decode(s, validate=True) for s in sample['originalsBase64']]
+assert len(images) == sample['expectedCount'] >= 2
+assert sample['multipartField'] == 'files' and sample['mime'] == 'image/png'
 
 class Client:
     def __init__(self, suffix):
@@ -76,7 +74,7 @@ a=Client('a')
 a.request('/api/stages',{},status=401,account='ios-sample-b')
 stage=a.request('/api/stages',dict(title='Synthetic',ongoing=True,submissionKey=key()))['stage']['id']
 r=a.write('/api/entries',dict(stageId=stage,title='HTTPS',body='sample',category='DAILY',precision='UNKNOWN',submissionKey=key()))
-assert len(r['photos'])==2
+assert len(r['photos'])==len(images)
 entry='/api/entries/'+r['entry']['id']
 downloaded=[]
 for photo in r["photos"]:
@@ -86,16 +84,26 @@ for photo in r["photos"]:
 assert sorted(downloaded)==sorted(images),[len(b) for b in downloaded]
 a.request(entry+'/trash',dict(version=r['entry']['version']+1),status=409)
 assert a.request(entry)['entry']['body']=='sample'
-frag=a.write('/api/fragments',dict(body='source',precision='UNKNOWN',submissionKey=key()))
+frag=a.write('/api/fragments',dict(body=sample['fragmentBody'],precision='UNKNOWN',submissionKey=key()))
 src='/api/fragments/'+frag['fragment']['id']
 converted=a.request(src+'/convert',dict(version=frag['fragment']['version'],submissionKey=key(),stageId=stage,title='linked',feelings=''))
 linked='/api/entries/'+converted['fragment']['convertedEntryId']
-assert len(converted['photos'])==2
+def originals(record, prefix):
+    assert len(record['photos']) == sample['expectedCount']
+    received = [a.request(prefix+photo['id']+'?download=true') for photo in record['photos']]
+    assert sorted(received)==sorted(images)
+
+originals(converted, '/api/fragments/photos/')
 a.request(src+'/trash',dict(version=converted['fragment']['version']),status=204)
-assert len(a.request(linked)['photos'])==2
+generated=a.request(linked)
+assert generated['entry']['body']==sample['fragmentBody']
+originals(generated, '/media/')
 trash=a.request(src+'?trash=true')
 a.request(src+'/restore',dict(version=trash['fragment']['version']),status=204)
-assert len(a.request(src)['photos'])==2
+restored=a.request(src)
+assert restored['fragment']['convertedEntryId']==generated['entry']['id']
+originals(restored, '/api/fragments/photos/')
+originals(a.request(linked), '/media/')
 # Lost response recovery must keep the file marker and immutable attempt.
 draft='/api/drafts/'+key()
 payload=dict(submissionKey=key(),targetId=None,targetVersion=None,form=dict(stageId=stage,title='pending',body='sample',precision='UNKNOWN'))

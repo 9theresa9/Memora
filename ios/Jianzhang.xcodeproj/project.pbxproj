@@ -23,7 +23,7 @@
 		};
 		A10000000000000000000002 = {
 			isa = PBXGroup;
-			children = (A10000000000000000000003, A10000000000000000000004, A10000000000000000000065, );
+			children = (A10000000000000000000003, A10000000000000000000004, A10000000000000000000065, A100000000000000000000B0, );
 			sourceTree = "<group>";
 		};
 		A10000000000000000000003 = {
@@ -398,10 +398,21 @@
 			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A100000000000000000000B0 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			name = "photo-roundtrip.json";
+			path = "../contracts/photo-roundtrip.json";
+			sourceTree = SOURCE_ROOT;
+		};
+		A100000000000000000000B1 = {
+			isa = PBXBuildFile;
+			fileRef = A100000000000000000000B0;
+		};
 		A1000000000000000000006C = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = ();
+			files = (A100000000000000000000B1, );
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A1000000000000000000006D = {

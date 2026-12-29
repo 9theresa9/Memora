@@ -4,6 +4,8 @@
 
 本仓库包含 Java 21 / Spring Boot 私人档案服务，以及 Vue 3 + TypeScript + Vite 的浅蓝色相册式界面。生产 Vue 位于 `/app/`，真实登录、读取和修改均调用同源 Java 服务；原版 Thymeleaf 页面仍在 `/`，可以作为迁移期间的回退入口。源码和 JAR 不代表网站已经部署，仓库不预置账号、私人档案或密码。
 
+跨端协作请看[分支与契约流程](docs/branches.md)、[公共 API](API.md)、[共享测试资源](contracts/)和 [iOS 工程](ios/README.md)。Android 仅预留分支，尚未开发。
+
 ## 两种明确分开的前端构建
 
 - 生产：`frontend/` 中 `npm run build` 输出 `dist/`。构建结果随 JAR 放在 `/app/`，只使用服务器真实数据，出错不会切换到示例。

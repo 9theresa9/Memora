@@ -2,6 +2,7 @@ FROM node:24-bookworm-slim AS frontend
 WORKDIR /frontend
 COPY frontend/package*.json ./
 RUN npm ci
+COPY contracts/ /contracts/
 COPY frontend/ ./
 RUN npm test && npm run build && npm run build:demo
 
@@ -9,6 +10,7 @@ FROM maven:3.9.16-eclipse-temurin-21 AS build
 WORKDIR /build
 COPY pom.xml ./
 RUN mvn -B -ntp dependency:go-offline
+COPY contracts/ ./contracts/
 COPY src ./src
 COPY --from=frontend /frontend/dist ./frontend/dist
 RUN mvn -B -ntp verify

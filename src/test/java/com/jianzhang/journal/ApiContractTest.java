@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
@@ -37,6 +38,34 @@ class ApiContractTest {
             assertThat(resource).isNotNull();
             String[] expected = new JsonMapper().readValue(new String(resource.readAllBytes(), StandardCharsets.UTF_8), String[].class);
             assertThat(operations).hasSize(44).containsExactly(expected);
+        }
+    }
+
+    @Test void sharedPngOriginalsRoundTripWithoutAssumingOrder() throws Exception {
+        var json = new JsonMapper();
+        var owner = "contract-" + UUID.randomUUID();
+        var client = mvc();
+        try (var resource = getClass().getResourceAsStream("/contracts/photo-roundtrip.json")) {
+            var sample = json.readTree(Objects.requireNonNull(resource));
+            var upload = multipart("/api/entries");
+            var originals = new ArrayList<String>();
+            for (var encoded : sample.get("originalsBase64")) {
+                originals.add(encoded.asString());
+                upload.file(new MockMultipartFile(sample.get("multipartField").asString(), "test.png",
+                    sample.get("mime").asString(), Base64.getDecoder().decode(encoded.asString())));
+            }
+            assertThat(originals).hasSize(sample.get("expectedCount").asInt()).hasSizeGreaterThanOrEqualTo(2);
+            var response = client.perform(upload.param("precision", "UNKNOWN").param("body", sample.get("fragmentBody").asString())
+                .param("submissionKey", UUID.randomUUID().toString()).with(user(owner))
+                .header("X-Archive-Account", owner).with(csrf())).andExpect(status().isOk()).andReturn().getResponse();
+            var returned = new ArrayList<String>();
+            for (var photo : json.readTree(response.getContentAsByteArray()).get("photos")) {
+                var media = client.perform(get("/media/{id}", photo.get("id").asString())
+                    .param("download","true").with(user(owner))).andExpect(status().isOk())
+                    .andExpect(content().contentType(sample.get("mime").asString())).andReturn().getResponse();
+                returned.add(Base64.getEncoder().encodeToString(media.getContentAsByteArray()));
+            }
+            assertThat(returned).containsExactlyInAnyOrderElementsOf(originals);
         }
     }
 
