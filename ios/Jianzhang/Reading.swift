@@ -48,6 +48,20 @@ extension Journal {
                         movePage(n + (v.translation.width<0 ? 1 : -1))
                     }
                  })
+                #if os(iOS)
+                // Keep a single accessible footer above the animated sheets. On iOS,
+                // hidden neighbouring pages can intercept the translated control's hit test.
+                .overlay(alignment:.bottom) {
+                    if list.indices.contains(n) {
+                        let visible = list[n]
+                        HStack {
+                            starButton(visible)
+                            Spacer()
+                            action("读完整这一页  ›"){show(visible)}
+                        }.frame(width:w-50,height:42)
+                    }
+                }
+                #endif
                 HStack {
                     if n>0 {action("‹ 上一页"){movePage(n-1)}} else {action("‹ 目录"){pop()}}
                     Spacer()
@@ -71,7 +85,11 @@ extension Journal {
                 }.frame(width:w-42,alignment:.leading).padding(.vertical,17)
             }
             rule
+            #if os(iOS)
+            Color.clear.frame(height:42)
+            #else
             HStack {starButton(r);Spacer();action("读完整这一页  ›"){show(r)}}.padding(.horizontal,20)
+            #endif
         }.frame(width:w,height:h).background(paper)
             .overlay(Rectangle().stroke(brass.opacity(0.4),lineWidth:0.8).padding(6).allowsHitTesting(false))
             .cornerRadius(6).shadow(color:ink.opacity(0.15),radius:4,x:2,y:4)

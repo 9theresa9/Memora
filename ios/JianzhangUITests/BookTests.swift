@@ -23,6 +23,7 @@ final class BookTests: XCTestCase {
         for _ in 0..<9 where !item.isHittable {
             if item.frame.midY < app.frame.midY { app.swipeDown() } else { app.swipeUp() }
         }
+        if !item.isHittable { print(app.debugDescription) }
         XCTAssertTrue(item.isHittable, "Covered button \(label)", file:file, line:line)
         item.tap()
     }
@@ -50,8 +51,10 @@ final class BookTests: XCTestCase {
         press("保存")
         see("JournalBody")
         press("＋ 补写一则感悟")
-        editor.tap()
-        editor.typeText("JournalNote")
+        let note = app.textViews["后来写下的感悟"]
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        note.tap()
+        note.typeText("JournalNote")
         press("保存")
         see("JournalNote")
         press("当时与现在")
@@ -69,7 +72,8 @@ final class BookTests: XCTestCase {
         press("已整理 · ")
         see("在旧书里捡到")
         press("查看照片")
-        see("1  /  1")
+        see("1 / 1")
+        see("合成风景")
         press("‹  返回")
         press("‹  返回")
         press("‹  返回")
