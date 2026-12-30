@@ -24,6 +24,7 @@
   "POST /api/drafts/{id}/recover",
   "POST /api/entries",
   "POST /api/entries/{id}",
+  "POST /api/entries/{id}/highlight",
   "POST /api/entries/{id}/photos/{photoId}/remove",
   "POST /api/entries/{id}/photos/{photoId}/restore",
   "POST /api/entries/{id}/reflections",
