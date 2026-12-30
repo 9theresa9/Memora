@@ -33,7 +33,17 @@ jobs:
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           image="system-images;android-35;google_apis;x86_64"
           "$sdk/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "emulator" "$image"
-          echo no | "$sdk/avdmanager" create avd --name JournalPhone --package "$image" --device pixel_5
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avd="$ANDROID_AVD_HOME/JournalPhone.avd"
+          echo no | "$sdk/avdmanager" create avd --name JournalPhone --package "$image" --device pixel_5 --path "$avd"
+          test -s "$avd/config.ini"
+          # Some command-line tools write the index under XDG_CONFIG_HOME instead.
+          # Point the emulator at this job's single, explicitly created device.
+          if ! test -s "$ANDROID_AVD_HOME/JournalPhone.ini"; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avd" > "$ANDROID_AVD_HOME/JournalPhone.ini"
+          fi
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           adb start-server
           emulator="$ANDROID_HOME/emulator/emulator"
