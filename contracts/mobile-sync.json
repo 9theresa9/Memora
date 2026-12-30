@@ -64,8 +64,28 @@
         "stageCount": 0,
         "categoryCounts": [
           {
+            "label": "工作与事业",
+            "count": 0
+          },
+          {
+            "label": "学习与成长",
+            "count": 0
+          },
+          {
+            "label": "旅行与远方",
+            "count": 0
+          },
+          {
+            "label": "人与关系",
+            "count": 0
+          },
+          {
             "label": "日常生活",
             "count": 1
+          },
+          {
+            "label": "重要转折",
+            "count": 0
           }
         ],
         "entries": [],
