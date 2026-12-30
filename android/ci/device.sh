@@ -20,6 +20,11 @@ cat > "$fixture/res/xml/fixture_security.xml" <<'XML'
 XML
 cd android
 JIANZHANG_ANDROID_FIXTURE="$fixture" ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest
+# Release the compiler heap before the emulator begins software rendering.
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    ./gradlew --stop
+    bash ci/phone.sh
+fi
 timeout 180 adb wait-for-device
 for i in {1..180}; do
     if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
@@ -35,5 +40,11 @@ adb shell wm density
 adb reverse tcp:18443 tcp:18443
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb shell am instrument -w cn.jianzhang.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/results.txt"
+free -h
+adb shell am instrument -w cn.jianzhang.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/results.txt" || {
+    free -h
+    adb devices
+    if test -s "$RUNNER_TEMP/emulator.pid"; then ps -p "$(cat "$RUNNER_TEMP/emulator.pid")" || true; fi
+    exit 1
+}
 grep -E '^OK \(12 tests\)' "$RUNNER_TEMP/results.txt"
