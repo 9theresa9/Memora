@@ -16,19 +16,23 @@ extension Journal {
         guard i>=0 && i<rows.count else {return}
         withAnimation(.easeInOut(duration:0.48)) {screen.index=i}
     }
-    func timelinePage(_ w:CGFloat,_ h:CGFloat) -> some View {
+    func timelinePage(_ w:CGFloat,_ h:CGFloat,compact:Bool) -> some View {
         let list=rows
         let n=min(screen.index,max(0,list.count-1))
-        let height=max(90,h-150)
+        let height=max(90,h-(compact ? 104:150))
         let range=Array((max(0,n-1)..<min(n+2,list.count)).reversed())
         return VStack(spacing:4) {
             HStack {
+                if compact {action("‹  返回"){back()};Spacer()}
                 action("时间目录"){go(Place("dates"))}
                 Spacer()
-                if !screen.id.isEmpty {action("本章简介与感悟"){show(item)}}
+                if !screen.id.isEmpty {action(compact ? "本章简介":"本章简介与感悟"){show(item)}}
                 Spacer()
                 action("筛选"){beginFilter()}
             }.frame(height:44)
+            #if os(iOS)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            #endif
             if list.isEmpty {
                 ScrollView {
                     caption("这里还没有符合条件的经历。")
@@ -68,7 +72,7 @@ extension Journal {
                             starButton(visible)
                             Spacer()
                             action("读完整这一页  ›"){show(visible)}
-                        }.frame(width:w-50,height:44)
+                        }.frame(width:w-50,height:44).dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     }
                 }
                 #endif
@@ -79,8 +83,11 @@ extension Journal {
                     Spacer()
                     if n+1<list.count {action("下一页 ›"){movePage(n+1)}} else {action("写一页 ＋"){edit(Record(kind:"entry",stage:screen.id))}}
                 }.frame(height:48)
+                #if os(iOS)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                #endif
             }
-        }.frame(width:w,height:max(112,h-48))
+        }.frame(width:w,height:max(112,h-(compact ? 2:48)))
     }
     func leaf(_ r:Record,_ w:CGFloat,_ h:CGFloat) -> some View {
         VStack(spacing:0) {
@@ -100,14 +107,14 @@ extension Journal {
             .cornerRadius(6).shadow(color:ink.opacity(0.15),radius:4,x:2,y:4)
     }
     func leafContents(_ r:Record,_ w:CGFloat) -> some View {
-                VStack(alignment:.leading,spacing:13) {
-                    caption((db.find(r.stage)?.title ?? "未归章")+"   /   "+r.when)
-                    heading(r.label)
-                    if let key=r.photos.first {picture(key,r.kind,w-42,min(154,w*0.4),false)}
-                    prose(r.body)
-                    if !r.feelings.isEmpty {section("那时的感受");prose(r.feelings)}
-                    if let latest=r.notes.first {section("后来，重新读懂");prose(latest.text)}
-                }.frame(width:w-42,alignment:.leading).padding(.vertical,17)
+        VStack(alignment:.leading,spacing:13) {
+            caption((db.find(r.stage)?.title ?? "未归章")+"   /   "+r.when)
+            heading(r.label)
+            if let key=r.photos.first {picture(key,r.kind,w-42,min(154,w*0.4),false)}
+            prose(r.body)
+            if !r.feelings.isEmpty {section("那时的感受");prose(r.feelings)}
+            if let latest=r.notes.first {section("后来，重新读懂");prose(latest.text)}
+        }.frame(width:w-42,alignment:.leading).padding(.vertical,17)
     }
     var datePage:some View {
         let target=stack.last ?? Place("timeline")
@@ -296,9 +303,13 @@ extension Journal {
                 action("查看全部经历"){var p=Place("entries");p.filters.year=screen.year;go(p)}
                 rule
                 section("记忆手札")
-                ForEach(list,id:\.id){r in
-                    yearMemory(r,w)
+                #if os(iOS)
+                LazyVStack(alignment:.leading,spacing:16) {
+                    ForEach(list,id:\.id){r in yearMemory(r,w)}
                 }
+                #else
+                ForEach(list,id:\.id){r in yearMemory(r,w)}
+                #endif
                 section("收录索引")
                 ForEach(list,id:\.id){r in row(r)}
             }
@@ -306,9 +317,11 @@ extension Journal {
     }
     func changeYear(_ y:Int) {
         guard (1...9999).contains(y) else {return}
-        withAnimation(.easeInOut(duration:0.32)) {screen.year=String(format:"%04d",y)}
         #if os(iOS)
+        withAnimation(.easeInOut(duration:0.32)) {screen.year=String(format:"%04d",y)}
         if online {readReview()}
+        #else
+        screen.year=String(format:"%04d",y)
         #endif
     }
 }

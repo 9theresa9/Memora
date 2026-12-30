@@ -15,6 +15,14 @@ final class BookTests: XCTestCase {
         see("我的人生书册")
     }
 
+    // Only this offline suite records screenshots, never the service-login tests.
+    private func capture(_ label:String) {
+        let image=XCTAttachment(data:app.screenshot().pngRepresentation,uniformTypeIdentifier:"public.png")
+        image.name="Jianzhang-"+label+".png"
+        image.lifetime = .keepAlways
+        add(image)
+    }
+
     private func see(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let match = app.staticTexts.matching(NSPredicate(format:"label CONTAINS %@", label)).firstMatch
         XCTAssertTrue(match.waitForExistence(timeout: 8), "Missing \(label)", file: file, line: line)
@@ -33,7 +41,10 @@ final class BookTests: XCTestCase {
     }
 
     func testBookReturnsToPage() {
+        capture("contents")
         press("沿海的日子")
+        see("1  /  6")
+        capture("leaf")
         press("下一页")
         see("2  /  6")
         press("读完整这一页")
@@ -50,6 +61,7 @@ final class BookTests: XCTestCase {
         press("＋ 写一页")
         let editor = app.textViews.firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        capture("letter")
         editor.tap()
         editor.typeText("JournalBody")
         press("保存")
@@ -101,6 +113,7 @@ final class BookTests: XCTestCase {
         press("经历与相册")
         press("浏览照片 · 等一艘白帆")
         see("1 / 3")
+        capture("lightbox")
         app.swipeLeft()
         see("2 / 3")
         press("跳到第 3 张")
@@ -120,6 +133,7 @@ final class BookTests: XCTestCase {
     func testAnnualSelectionAndReturn() {
         press("年度回望")
         see("想让这一天再长一些。")
+        capture("year")
         press("‹ 上一年")
         see("2025")
         press("重读 · 搬家的那天")
@@ -129,6 +143,20 @@ final class BookTests: XCTestCase {
         press("下一年")
         press("下一年")
         see("这一年还没有写下经历")
+    }
+
+    func testBackRestoresScrolledIndex() {
+        app.swipeUp()
+        app.swipeUp()
+        let topics=app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@","人生专题")).firstMatch
+        XCTAssertTrue(topics.isHittable)
+        let before=topics.frame.midY
+        topics.tap()
+        see("把不同章节里的经历")
+        press("‹  返回")
+        see("我的人生书册")
+        XCTAssertTrue(topics.isHittable)
+        XCTAssertEqual(topics.frame.midY,before,accuracy:32)
     }
 
     func testLargeTextAndLandscape() {
@@ -141,6 +169,8 @@ final class BookTests: XCTestCase {
         see("听完这一面")
         press("‹  返回")
         see("2  /  6")
+        capture("landscape")
+        XCTAssertGreaterThan(app.frame.width,app.frame.height)
         print("Landscape viewport in points",app.frame.size)
     }
 }

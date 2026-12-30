@@ -87,8 +87,9 @@ struct Record: Equatable {
         return ""
     }
     func matches(_ q:String) -> Bool {
+        if trim(q).isEmpty {return true}
         let haystack = [title,body,feelings,tags,place,mood].joined(separator:" ").lowercased()
-        return trim(q).isEmpty || haystack.contains(trim(q).lowercased())
+        return haystack.contains(trim(q).lowercased())
     }
 }
 

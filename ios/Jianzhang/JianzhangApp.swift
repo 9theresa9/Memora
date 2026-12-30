@@ -31,7 +31,6 @@ struct Journal: View {
 
     #if os(iOS)
     @Environment(\.accessibilityReduceMotion) var reduceMotion
-    @Environment(\.dynamicTypeSize) var typeSize
     @State var picking = false
     @State var api: JournalAPI?
     @State var remember=false
@@ -64,15 +63,27 @@ struct Journal: View {
         resetFeedback()
         if p.name=="export" {report=""}
         stack.append(screen)
+        #if os(iOS)
         withAnimation(.easeInOut(duration:0.27)) {screen=p}
+        #else
+        // Avoid simultaneously rendering two long forms/lists on the WebAssembly main thread.
+        screen=p
+        #endif
     }
     func pop() {
         resetFeedback()
         let dest=stack.last ?? Place("home")
         if !stack.isEmpty {stack.removeLast()}
+        #if os(iOS)
         withAnimation(.easeInOut(duration:0.24)) {screen=dest}
+        #else
+        screen=dest
+        #endif
     }
     func back() {
+        #if os(iOS)
+        if screen.name=="edit" && picking {message="请等待照片读取完成。";return}
+        #endif
         if screen.name=="edit" && (form.record != original || !pending.isEmpty || needsCheck) {
             confirm="leave"; return
         }
@@ -87,7 +98,11 @@ struct Journal: View {
         data.events.insert("登录成功 · 本次体验",at:0)
         db=data;online=false; owner=name;signedIn=true
         resetFeedback()
+        #if os(iOS)
         withAnimation(.easeInOut(duration:0.32)) {screen=Place("home")}
+        #else
+        screen=Place("home")
+        #endif
     }
     func clearPrivate() {
         if !online {
@@ -133,8 +148,13 @@ struct Journal: View {
         #else
         case "photo","review":return .scale.combined(with:.opacity)
         #endif
-        case "edit","filters","dates","drafts":return .move(edge:.bottom).combined(with:.opacity)
-        default:return .move(edge:.trailing).combined(with:.opacity)
+        #if os(iOS)
+        case "edit","filters","dates","drafts":
+            return .asymmetric(insertion:.move(edge:.bottom).combined(with:.opacity),removal:.opacity)
+        default: return .asymmetric(insertion:.offset(x:48).combined(with:.opacity),removal:.opacity)
+        #else
+        default:return .opacity
+        #endif
         }
     }
     var body:some View {
@@ -183,17 +203,19 @@ struct Journal: View {
                             .allowsHitTesting(closed).accessibilityHidden(!closed)
                             .transition(.move(edge:.leading).combined(with:.opacity))
                     }
-                    if !confirm.isEmpty { prompt(width) }
+                    if !confirm.isEmpty && !isProtected { prompt(width) }
                     if busy { Text("正在同步…").padding(22).background(paper).cornerRadius(16).shadow(radius:6) }
                     #if os(iOS)
                     if protectedView {
                         paper.ignoresSafeArea()
-                        VStack { Text("简章 · 档案已锁定"); Text(message)
+                        ScrollView {
+                          VStack { Text("简章 · 档案已锁定"); Text(message)
                             primary("重新验证会话"){verifySession()}
                             SecureField("原账号密码",text:$secret).textFieldStyle(.roundedBorder)
                             action("重新登录原账号"){renew()}
                             action("清除此处的档案"){clearPrivate()}
-                        }.frame(width:width)
+                          }.frame(width:width).padding(.vertical,16)
+                        }
                     }
                     #endif
                 }.frame(width:geo.size.width,height:geo.size.height)
@@ -236,7 +258,7 @@ struct Journal: View {
 
     func page(_ w:CGFloat,_ h:CGFloat) -> some View {
         VStack(spacing:0) {
-            if screen.name != "login" {
+            if screen.name != "login" && !(screen.name=="timeline" && h<400) {
                 HStack {
                     action(screen.name=="home" ? "‹  合上书" : "‹  返回"){back()}
                     Spacer()
@@ -258,7 +280,10 @@ struct Journal: View {
                         Spacer()
                         action("整理"){go(Place("settings"))}
                     }
-                }.frame(height:44)
+                }.frame(minHeight:44)
+                #if os(iOS)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                #endif
                 rule
             }
             #if os(iOS)
@@ -268,7 +293,7 @@ struct Journal: View {
                 Button(action:{message=""}) {Text(message).font(song(14)).foregroundColor(rust).padding(8)}.buttonStyle(.plain)
             }
             if screen.name=="timeline" {
-                timelinePage(w,h-(message.isEmpty ? 0:44))
+                timelinePage(w,h-(message.isEmpty ? 0:44),compact:h<400)
             } else {
                 #if os(iOS)
                 ReadingScroll(marks:screen.marks,key:screen.name+screen.id+screen.year+String(screen.index)) {

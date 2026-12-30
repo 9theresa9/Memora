@@ -94,6 +94,9 @@ extension Journal {
             #endif
             if ["entry","fragment","topic"].contains(r.kind) {
                 action("暂存文字并返回"){commit("draft",r)}
+                #if os(iOS)
+                    .disabled(picking || storingDraft || writeLocked)
+                #endif
                 caption(sample ? "仅在当前体验中保留文字，照片不暂存。":"服务器文字草稿保留七天，不包含照片。")
             }
         }

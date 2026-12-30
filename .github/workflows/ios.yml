@@ -35,4 +35,37 @@ jobs:
         run: bash ios/ci/with-backend.sh bash ios/ci/xcode.sh "$PHONE" test-without-building -only-testing:JianzhangUITests/ServiceTests
       - name: Exercise the book through the app UI
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: bash ios/ci/xcode.sh "$PHONE" test-without-building -only-testing:JianzhangUITests/BookTests
+        run: |
+          bash ios/ci/xcode.sh "$PHONE" test-without-building -only-testing:JianzhangUITests/BookTests \
+            -resultBundlePath "$RUNNER_TEMP/Book.xcresult"
+      - name: Check a second iPhone size if installed
+        run: |
+          set -euo pipefail
+          compact=$(xcrun simctl list devices available -j | python3 ios/ci/phone.py --compact)
+          if [[ "$compact" == "$PHONE" ]]; then
+            echo "No distinct smaller iPhone available"
+            exit 0
+          fi
+          xcrun simctl shutdown "$PHONE"
+          xcrun simctl bootstatus "$compact" -b
+          bash ios/ci/xcode.sh "$compact" test-without-building \
+            -only-testing:JianzhangUITests/BookTests/testBookReturnsToPage \
+            -only-testing:JianzhangUITests/BookTests/testLargeTextAndLandscape \
+            -resultBundlePath "$RUNNER_TEMP/Compact.xcresult"
+      - name: Export offline UI evidence
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          for suite in Book Compact; do
+            bundle="$RUNNER_TEMP/$suite.xcresult"
+            if [[ -d "$bundle" ]]; then
+              mkdir -p "$RUNNER_TEMP/OfflineUI/$suite"
+              xcrun xcresulttool export attachments --path "$bundle" --output-path "$RUNNER_TEMP/OfflineUI/$suite"
+            fi
+          done
+      - uses: actions/upload-artifact@v7.0.2
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          name: ios-offline-ui
+          path: ${{ runner.temp }}/OfflineUI
+          if-no-files-found: warn
+          retention-days: 1

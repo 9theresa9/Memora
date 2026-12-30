@@ -15,6 +15,14 @@ for runtime, group in devices.items():
             candidates.append((version, "Pro Max" in device["name"], device["name"], device["udid"]))
 if not candidates:
     sys.exit("No available iOS 16+ iPhone runtime in the active Xcode")
-version, _, name, udid = max(candidates)
+if "--compact" in sys.argv:
+    # Prefer an SE or mini, then a regular device on the newest available runtime.
+    def rank(item):
+        runtime, _, model, _ = item
+        compact = " SE" in model or " mini" in model
+        return compact, runtime, model.endswith("e"), "Pro" not in model and "Plus" not in model and "Air" not in model, model
+    version, _, name, udid = max(candidates, key=rank)
+else:
+    version, _, name, udid = max(candidates)
 print(name, version, udid, file=sys.stderr)
 print(udid)

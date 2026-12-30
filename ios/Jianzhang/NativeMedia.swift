@@ -224,7 +224,10 @@ extension Journal {
                 if !r.deleted && r.photos.indices.contains(screen.index) {
                     let key=r.photos[screen.index]
                     GeometryReader { area in
-                        TabView(selection:$screen.index) {
+                        TabView(selection:Binding(get:{screen.index},set:{ i in
+                            guard screen.name=="photo",screen.id==r.id,r.photos.indices.contains(i) else {return}
+                            screen.index=i
+                        })) {
                             ForEach(r.photos.indices,id:\.self){ i in
                                 ZoomPlate(size:area.size,selected:screen.index==i) {
                                     picture(r.photos[i],r.kind,area.size.width,area.size.height,true)
@@ -236,10 +239,14 @@ extension Journal {
                         HStack(spacing:6) {
                             ForEach(r.photos.indices,id:\.self){ i in
                                 Button {
-                                    withAnimation(.easeInOut(duration:0.2)){screen.index=i}
+                                    screen.index=i
                                 } label: {
-                                    picture(r.photos[i],r.kind,44,44,false)
-                                        .overlay(RoundedRectangle(cornerRadius:9).stroke(i==screen.index ? gilt:Color.clear,lineWidth:2))
+                                    // The synthetic plate is non-interactive. Give its button a solid hit area.
+                                    ZStack {
+                                        Color.black
+                                        picture(r.photos[i],r.kind,44,44,false).allowsHitTesting(false)
+                                    }.frame(width:44,height:44).contentShape(Rectangle())
+                                        .overlay(RoundedRectangle(cornerRadius:9).stroke(i==screen.index ? gilt:Color.clear,lineWidth:2).allowsHitTesting(false))
                                         .opacity(i==screen.index ? 1:0.65)
                                 }.buttonStyle(.plain)
                                     .accessibilityLabel("跳到第 \(i+1) 张")
@@ -257,7 +264,7 @@ extension Journal {
                     }.padding(.horizontal,14)
                     if r.converted.isEmpty {action("移除照片"){confirm="remove"}.foregroundColor(.orange)}
                 } else {Text("这张照片暂不可用。")}
-            }.foregroundColor(.white)
+            }.foregroundColor(.white).dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }.frame(width:size.width,height:size.height)
     }
 }
