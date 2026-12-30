@@ -178,7 +178,7 @@
 .editorial-app .writing-paper-editor .album-editor-metadata :is(input:not([type=checkbox]),select) {
   min-height:44px;
   padding:7px 10px;
-  font-size:14px;
+  font-size:max(16px,1rem);
   line-height:1.6;
   background:#f9f7f0;
   box-shadow:none;

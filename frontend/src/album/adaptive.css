@@ -170,6 +170,9 @@ html:has(.book-finder[open]) {overflow:hidden;scrollbar-gutter:stable}
   .archive-edition :is(.j-text-link,.j-text-button,.j-back-link,.timeline-turn,.album-save,.annual-year-switcher button) {min-height:44px}
   .archive-edition .album-save {min-width:44px}
   .archive-edition .j-upload .drop-hint {display:none}
+}
+/* Landscape phones and tablets have room for a single-row masthead. */
+@media(max-width:760px) {
   .archive-edition .archive-home .album-chapter-index {max-height:none;overflow:visible}
   .archive-edition .archive-contents-cover .album-cover-content {gap:12px;padding:32px 24px 48px}
   .archive-edition .archive-home-book .archive-contents-cover {min-height:320px;margin:0}
@@ -202,8 +205,13 @@ html:has(.book-finder[open]) {overflow:hidden;scrollbar-gutter:stable}
   .archive-edition .archive-route-body[data-scene=timeline] .album-filter-drawer {margin-bottom:8px}
 }
 @media(max-height:500px) and (orientation:landscape) {
+  .book-finder {inset-block-start:calc(var(--pan,0px) + max(8px,env(safe-area-inset-top)))}
   .book-finder ul {max-height:min(45dvh,max(72px,calc(var(--available,100dvh) - 96px)))}
   .archive-edition .archive-entrance.is-open .archive-book-stage {height:460px}
+  .archive-edition .archive-route-body[data-scene=entryEditor]>.archive-page-bookmark {display:none}
+  .archive-edition .writing-paper-editor .j-page-heading {padding:0 0 8px}
+  .archive-edition .writing-paper-editor .j-page-heading h1 {font-size:24px}
+  .archive-edition .writing-paper-editor .j-editor-sheet {padding-top:12px}
 }
 @media(hover:hover) {
   .book-mast nav a:hover,.book-tools button:hover {color:var(--editorial-blue);text-decoration:underline;text-underline-offset:6px}

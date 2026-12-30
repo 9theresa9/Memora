@@ -142,6 +142,12 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await click('.album-chapter-page .j-section-heading a');
  await checkPage('entryEditor','#entry-body');
  assert.equal(await find('.j-editor').evaluate(el=>getComputedStyle(el).animationName),'none');
+ if(mobile){
+  const tooSmall=await page.locator('.j-editor :is(input:not([type=checkbox]):not([type=file]),textarea,select)').evaluateAll(
+   fields=>fields.filter(el=>parseFloat(getComputedStyle(el).fontSize)<16).map(el=>el.id)
+  );
+  assert.deepEqual(tooSmall,[],'Touch editing controls must keep a 16px minimum font');
+ }
  await page.fill('#entry-body','只有本页的合成正文');
  await find('#date-precision').selectOption('YEAR');
  await page.fill('#entry-date','2024');
