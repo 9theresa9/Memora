@@ -89,7 +89,9 @@ extension Journal {
         }.disabled(needsCheck)
         if !needsCheck {
             if !r.issue.isEmpty {caption(r.issue)}
+            #if !os(iOS)
             primary(r.kind=="convert" ? "确认整理" : "保存"){submit()}
+            #endif
             if ["entry","fragment","topic"].contains(r.kind) {
                 action("暂存文字并返回"){commit("draft",r)}
                 caption(sample ? "仅在当前体验中保留文字，照片不暂存。":"服务器文字草稿保留七天，不包含照片。")
@@ -146,6 +148,10 @@ extension Journal {
         }
     }
     func submit() {
+        guard !needsCheck, !busy else {return}
+        #if os(iOS)
+        guard !picking,!storingDraft,!writeLocked else {return}
+        #endif
         let r=form.record
         guard r.issue.isEmpty else {message=r.issue;return}
         guard pending.count+r.photos.count<=6 else {message="最多六张照片。";return}
@@ -153,7 +159,7 @@ extension Journal {
     }
     func finishEdit(_ destination:Place? = nil) {
         #if os(iOS)
-        uploads=[:]
+        picking=false;uploads=[:]
         #endif
         if let destination {screen=destination}
         else {screen=stack.last ?? Place("home");if !stack.isEmpty {stack.removeLast()}}

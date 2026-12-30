@@ -115,7 +115,17 @@ struct Filters: Equatable {
     }
 }
 
+#if os(iOS)
+// Reference lives only as long as this route. Scrolling never invalidates the entire shelf.
+final class ReadingMarks {
+    var positions: [String: CGFloat] = [:]
+}
+#endif
+
 struct Place {
+    #if os(iOS)
+    let marks = ReadingMarks()
+    #endif
     var name:String
     var id = ""
     var index = 0

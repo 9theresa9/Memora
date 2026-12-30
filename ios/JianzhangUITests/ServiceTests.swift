@@ -108,4 +108,54 @@ final class ServiceTests: XCTestCase {
             } catch { }
         }
     }
+
+    func testMediaContract() throws {
+        for (kind,root) in [("fragment","/api/fragments/photos/"),("entry","/media/")] {
+            let preview=Packet.media(kind,"sample",full:false)
+            XCTAssertEqual(preview.path,root+"sample?thumbnail=true&download=false")
+            XCTAssertEqual(preview.accept,"image/*")
+            XCTAssertEqual(Packet.media(kind,"sample",full:true,download:true).path,
+                           root+"sample?thumbnail=false&download=true")
+        }
+        for ext in ["heic","heif"] {
+            let file=Upload(data:Data([1,2,3]),mime:"image/"+ext)
+            let packet=try Packet.multipart("/api/entries",[:],[file])
+            let body=String(decoding:try XCTUnwrap(packet.body),as:UTF8.self)
+            XCTAssertTrue(body.contains("Content-Type: image/"+ext))
+            XCTAssertTrue(body.contains("."+ext+"\""))
+        }
+    }
+
+    // The server is bound to loopback for this suite only. Use an empty synthetic account.
+    func testServerLoginFromCover() {
+        continueAfterFailure=false
+        let app=XCUIApplication()
+        app.launch()
+        func tap(_ text:String) {
+            let button=app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@",text)).firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout:12),text)
+            for _ in 0..<6 where !button.isHittable {
+                if button.frame.midY<app.frame.midY {app.swipeDown()} else {app.swipeUp()}
+            }
+            button.tap()
+        }
+        func enter(_ field:XCUIElement,_ value:String) {
+            XCTAssertTrue(field.waitForExistence(timeout:8))
+            if !field.isHittable {app.swipeUp()}
+            field.tap()
+            field.typeText(value+"\n")
+        }
+        tap("翻开简章")
+        tap("登录自己的简章服务器")
+        enter(app.textFields.element(boundBy:0),"https://127.0.0.1:18443")
+        enter(app.textFields.element(boundBy:1),"ios-sample-b")
+        enter(app.secureTextFields.firstMatch,"synthetic-only-ios-sample-b")
+        tap("登录简章")
+        XCTAssertTrue(app.staticTexts["已连接 · ios-sample-b"].waitForExistence(timeout:20))
+        tap("整理")
+        tap("退出登录")
+        tap("确认")
+        XCTAssertTrue(app.buttons["以「海风」登录体验"].waitForExistence(timeout:10))
+        XCTAssertFalse(app.staticTexts["已连接 · ios-sample-b"].exists)
+    }
 }

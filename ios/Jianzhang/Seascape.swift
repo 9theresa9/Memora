@@ -12,7 +12,7 @@ let paper = pigment(0xFFF9EA)
 
 func song(_ size: CGFloat) -> Font {
     #if os(iOS)
-    return .custom("Songti SC", fixedSize: size)
+    return .custom("Songti SC", size: size, relativeTo: .body)
     #else
     return .custom("Noto Serif CJK SC", fixedSize: size)
     #endif

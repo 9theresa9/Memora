@@ -5,7 +5,11 @@ final class BookTests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        if name.contains("LargeText") {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName","UICTContentSizeCategoryAccessibilityM"]
+        }
         app.launch()
+        print("Simulator viewport in points",app.frame.size)
         press("翻开简章")
         press("以「海风」登录体验")
         see("我的人生书册")
@@ -91,5 +95,52 @@ final class BookTests: XCTestCase {
         press("用空白账号")
         see("还没有章节")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format:"label CONTAINS %@", "沿海的日子")).firstMatch.exists)
+    }
+
+    func testGalleryPagingAndRestore() {
+        press("经历与相册")
+        press("浏览照片 · 等一艘白帆")
+        see("1 / 3")
+        app.swipeLeft()
+        see("2 / 3")
+        press("跳到第 3 张")
+        see("3 / 3")
+        press("‹ 上一张")
+        see("2 / 3")
+        press("移除照片")
+        press("确认")
+        press("✧  等一艘白帆")
+        press("恢复照片 1")
+        press("查看照片 3 / 3")
+        see("3 / 3")
+        press("‹  返回")
+        see("爸爸说")
+    }
+
+    func testAnnualSelectionAndReturn() {
+        press("年度回望")
+        see("想让这一天再长一些。")
+        press("‹ 上一年")
+        see("2025")
+        press("重读 · 搬家的那天")
+        see("空屋的信箱")
+        press("‹  返回")
+        see("2025")
+        press("下一年")
+        press("下一年")
+        see("这一年还没有写下经历")
+    }
+
+    func testLargeTextAndLandscape() {
+        press("沿海的日子")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer {XCUIDevice.shared.orientation = .portrait}
+        press("下一页")
+        see("2  /  6")
+        press("读完整这一页")
+        see("听完这一面")
+        press("‹  返回")
+        see("2  /  6")
+        print("Landscape viewport in points",app.frame.size)
     }
 }

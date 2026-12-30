@@ -30,6 +30,9 @@ struct Journal: View {
     @State var checked = false
 
     #if os(iOS)
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.dynamicTypeSize) var typeSize
+    @State var picking = false
     @State var api: JournalAPI?
     @State var remember=false
     @State var writeLocked=false
@@ -43,6 +46,13 @@ struct Journal: View {
     @Environment(\.scenePhase) var phase
     #endif
 
+    var still:Bool {
+        #if os(iOS)
+        return reduceMotion
+        #else
+        return false
+        #endif
+    }
     var item:Record { db.find(screen.id) ?? Record(kind:"missing") }
     var rows:[Record] {
         let list = screen.trash ? db.rows("entry",trash:true).sorted{$0.canonical > $1.canonical} : db.entries
@@ -87,7 +97,7 @@ struct Journal: View {
         db=Shelf();token=uuid()
         #if os(iOS)
         if let previous=api { Task {await previous.end()} }
-        uploads=[:];api=nil;secret="";username="";origin="";remember=false
+        picking=false;uploads=[:];api=nil;secret="";username="";origin="";remember=false
         file=nil;protectedView=false;writeLocked=false;storingDraft=false
         SharedFile.cleanup()
         #endif
@@ -99,7 +109,7 @@ struct Journal: View {
     func edit(_ record:Record) {
         original=record; form=Draft(record:record)
         #if os(iOS)
-        uploads=[:]
+        picking=false;uploads=[:]
         #endif
         pending=[]; query=""; needsCheck=false; checked=false
         go(Place("edit",record.id))
@@ -114,7 +124,15 @@ struct Journal: View {
 
     var motion:AnyTransition {
         switch screen.name {
+        #if os(iOS)
+        case _ where still: return .opacity
+        case "photo": return .scale(scale:0.92).combined(with:.opacity)
+        case "review": return .offset(y:24).combined(with:.opacity)
+        case "entries": return .scale(scale:0.96,anchor:.top).combined(with:.opacity)
+        case "timeline": return .asymmetric(insertion:.move(edge:.trailing),removal:.opacity)
+        #else
         case "photo","review":return .scale.combined(with:.opacity)
+        #endif
         case "edit","filters","dates","drafts":return .move(edge:.bottom).combined(with:.opacity)
         default:return .move(edge:.trailing).combined(with:.opacity)
         }
@@ -123,6 +141,12 @@ struct Journal: View {
         #if os(iOS)
         surface
             .preferredColorScheme(.light)
+            .transaction { if reduceMotion { $0.animation = nil; $0.disablesAnimations = true } }
+            .accessibilityAction(.escape) {
+                if !protectedView && !busy && !closed {
+                    if !confirm.isEmpty {confirm=""} else {back()}
+                }
+            }
             .sheet(item:$file,onDismiss:{SharedFile.cleanup()}) { value in ShareSheet(value:value) }
             .task(id:form.record) {
                 guard online,screen.name=="edit",!needsCheck,form.record != original,
@@ -146,13 +170,16 @@ struct Journal: View {
             GeometryReader { geo in
                 let width = min(geo.size.width-30,450)
                 ZStack {
-                    page(width,geo.size.height)
+                    surfacePage(width,geo.size)
                         .id(screen.name + screen.id)
                         .transition(motion)
                         .allowsHitTesting(!closed && !busy && confirm.isEmpty)
-                        .accessibilityHidden(closed || busy || !confirm.isEmpty)
+                        .accessibilityHidden(closed || busy || !confirm.isEmpty || isProtected)
                     if screen.name=="login" || (screen.name=="home" && closed) {
                         cover(geo.size.width,geo.size.height)
+                            #if os(iOS)
+                            .dynamicTypeSize(...DynamicTypeSize.large)
+                            #endif
                             .allowsHitTesting(closed).accessibilityHidden(!closed)
                             .transition(.move(edge:.leading).combined(with:.opacity))
                     }
@@ -191,13 +218,42 @@ struct Journal: View {
         }.frame(width:size,height:height)
     }
 
+    var isProtected: Bool {
+        #if os(iOS)
+        return protectedView
+        #else
+        return false
+        #endif
+    }
+    @ViewBuilder func surfacePage(_ width:CGFloat,_ size:CGSize) -> some View {
+        #if os(iOS)
+        if screen.name=="photo" {lightbox(item,size)}
+        else {page(width,size.height)}
+        #else
+        page(width,size.height)
+        #endif
+    }
+
     func page(_ w:CGFloat,_ h:CGFloat) -> some View {
         VStack(spacing:0) {
             if screen.name != "login" {
                 HStack {
                     action(screen.name=="home" ? "‹  合上书" : "‹  返回"){back()}
                     Spacer()
-                    Text((sample ? "体验账号 · ":"已连接 · ")+owner).font(song(12)).foregroundColor(brass).lineLimit(1)
+                    if screen.name=="home" {
+                        Text((sample ? "体验账号 · ":"已连接 · ")+owner).font(song(13)).foregroundColor(muted).lineLimit(1)
+                    }
+                    #if os(iOS)
+                    if screen.name=="edit" && !needsCheck {
+                        if storingDraft {caption("暂存中")}
+                        else if form.revision>0 && db.drafts.first(where:{$0.id==form.id})?.record.body==form.record.body {
+                            caption("已有文字草稿")
+                        }
+                        Spacer()
+                        action(form.record.kind=="convert" ? "确认整理":"保存"){submit()}
+                            .disabled(picking || storingDraft || writeLocked)
+                    }
+                    #endif
                     if screen.name=="home" {
                         Spacer()
                         action("整理"){go(Place("settings"))}
@@ -214,15 +270,23 @@ struct Journal: View {
             if screen.name=="timeline" {
                 timelinePage(w,h-(message.isEmpty ? 0:44))
             } else {
-                ScrollView {
-                    VStack(alignment:.leading,spacing:14) {
-                        content(w)
-                        Color.clear.frame(height:22)
-                    }.frame(width:w,alignment:.leading).padding(.top,12)
+                #if os(iOS)
+                ReadingScroll(marks:screen.marks,key:screen.name+screen.id+screen.year+String(screen.index)) {
+                    pageContents(w)
                 }
+                #else
+                ScrollView {pageContents(w)}
+                #endif
             }
         }.frame(width:w,height:h)
     }
+    func pageContents(_ w:CGFloat) -> some View {
+        VStack(alignment:.leading,spacing:16) {
+            content(w)
+            Color.clear.frame(height:22)
+        }.frame(width:w,alignment:.leading).padding(.top,12)
+    }
+
     func content(_ w:CGFloat) -> AnyView {
         switch screen.name {
         case "login": return AnyView(loginPage(w))
@@ -255,3 +319,38 @@ extension View {
             .rotation3DEffect(.degrees(folded ? -90:0),axis:(x:0,y:1,z:0),anchor:.leading,perspective:0.27)
     }
 }
+
+#if os(iOS)
+struct ReadingScroll<Content:View>:View {
+    let marks:ReadingMarks
+    let key:String
+    @ViewBuilder let content:()->Content
+
+    var body:some View {
+        GeometryReader { viewport in
+            ScrollViewReader { proxy in
+                ScrollView {
+                    content()
+                        .background {
+                            GeometryReader { page in
+                                let travel=page.size.height-viewport.size.height
+                                let top=page.frame(in:.named(key)).minY
+                                Color.clear.onChange(of:top) { y in
+                                    if travel>1 {marks.positions[key]=min(1,max(0,-y/travel))}
+                                }
+                            }
+                        }
+                        .id(key)
+                }
+                .coordinateSpace(name:key)
+                .scrollDismissesKeyboard(.interactively)
+                .onAppear {
+                    if let fraction=marks.positions[key] {
+                        proxy.scrollTo(key,anchor:UnitPoint(x:0.5,y:fraction))
+                    }
+                }
+            }
+        }.id(key)
+    }
+}
+#endif

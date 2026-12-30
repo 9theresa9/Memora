@@ -65,21 +65,35 @@ struct PrivateImage:View {
     @State private var fallback=false
     var body:some View {
         ZStack {
-            paper
+            if original { Color.black } else {paper}
             if let image {
                 Image(uiImage:image).resizable().aspectRatio(contentMode:original ? .fit:.fill)
                     .frame(width:w,height:h).clipped()
-            } else if failed {Text("照片暂不可用，请重新打开。")}
+            } else if failed {Text("照片暂不可用，请重新打开。").foregroundColor(original ? .white:ink)}
             else {ProgressView()}
-            if fallback {Text("当前为缩略图").font(.caption).padding(4).background(paper)}
+            if fallback {Text("当前为缩略图").font(.caption).foregroundColor(ink).padding(4).background(paper).frame(maxHeight:.infinity,alignment:.bottom)}
         }.frame(width:w,height:h).cornerRadius(9)
         .task(id:key) {
             image=nil;failed=false;fallback=false
             do {
                 let upload=try await client.photo(kind,key,full:original)
-                guard let value=UIImage(data:upload.data) else {throw ClientIssue.invalid}
-                try Task.checkCancellation();image=value
+                try Task.checkCancellation()
+                // Limit display memory. The separate share request always returns untouched bytes.
+                let pixels=original ? 3072 : min(1600,Int(max(w,h)*3))
+                let value=await Task.detached(priority:.userInitiated) { () -> UIImage? in
+                    guard let source=CGImageSourceCreateWithData(upload.data as CFData,nil) else {return nil}
+                    let options:[CFString:Any]=[kCGImageSourceCreateThumbnailFromImageAlways:true,
+                        kCGImageSourceThumbnailMaxPixelSize:max(1,pixels),
+                        kCGImageSourceCreateThumbnailWithTransform:true,
+                        kCGImageSourceShouldCacheImmediately:true]
+                    guard let cg=CGImageSourceCreateThumbnailAtIndex(source,0,options as CFDictionary) else {return nil}
+                    return UIImage(cgImage:cg)
+                }.value
+                try Task.checkCancellation()
+                guard let value else {throw ClientIssue.invalid}
+                image=value
             } catch {
+                guard !Task.isCancelled else {return}
                 if original,let small=try? await client.photo(kind,key,full:false),let value=UIImage(data:small.data),!Task.isCancelled {
                     image=value;fallback=true
                 } else if !Task.isCancelled {failed=true}
@@ -90,9 +104,9 @@ struct PrivateImage:View {
 
 struct ChoosePictures:View {
     let capacity:Int
+    @Binding var reading:Bool
     let accept:([Upload],String)->Void
     @State private var choices:[PhotosPickerItem]=[]
-    @State private var reading=false
     static func decode(_ bytes:Data) throws ->Upload {
         guard bytes.count<=8*1024*1024,let source=CGImageSourceCreateWithData(bytes as CFData,nil),
               CGImageSourceGetCount(source)==1,let type=CGImageSourceGetType(source) as String?,
@@ -118,7 +132,7 @@ struct ChoosePictures:View {
                         files.append(try Self.decode(bytes))
                     } catch {warning="部分原图无法读取或超过限制，请检查已选文件。"}
                 }
-                accept(files,warning);choices=[];reading=false
+                accept(files,warning);choices=[]
             }
         }
     }
@@ -128,8 +142,9 @@ extension Journal {
     @ViewBuilder func nativePicker(_ capacity:Int) -> some View {
         let identity=form.id
         caption("JPEG、PNG、静态 HEIC/HEIF。每张最多 8 MiB、2,000 万像素，原图可能含位置。")
-        ChoosePictures(capacity:capacity-pending.count){files,warning in
+        ChoosePictures(capacity:capacity-pending.count,reading:$picking){files,warning in
             guard identity==form.id,screen.name=="edit",online else {return}
+            picking=false
             for file in files where pending.count<capacity {
                 let key=uuid();uploads[key]=file;pending.append(key)
             }
@@ -145,6 +160,105 @@ extension Journal {
                 }
             }
         }
+    }
+}
+#endif
+
+#if os(iOS)
+// A separate view for the image gesture keeps zoom state local to one page.
+private struct ZoomPlate<Content:View>:View {
+    let size:CGSize
+    let selected:Bool
+    @ViewBuilder let content:()->Content
+    @State private var zoom:CGFloat=1
+    @State private var translation=CGSize.zero
+    @GestureState private var magnification:CGFloat=1
+    @GestureState private var pan=CGSize.zero
+
+    private func bounded(_ value:CGFloat)->CGFloat { min(4,max(1,value)) }
+    private func offset(_ value:CGSize,_ scale:CGFloat)->CGSize {
+        let dx=size.width*(scale-1)/2,dy=size.height*(scale-1)/2
+        return CGSize(width:min(dx,max(-dx,value.width)),height:min(dy,max(-dy,value.height)))
+    }
+    private func toggle(){
+        zoom=zoom>1 ? 1:2
+        translation = .zero
+    }
+    var body:some View {
+        let factor=bounded(zoom*magnification)
+        let drag=DragGesture().updating($pan){ value,state,_ in state=value.translation }
+            .onEnded { value in
+                translation=offset(CGSize(width:translation.width+value.translation.width,
+                                          height:translation.height+value.translation.height),zoom)
+            }
+        content().frame(width:size.width,height:size.height)
+            .scaleEffect(factor)
+            .offset(offset(CGSize(width:translation.width+pan.width,height:translation.height+pan.height),factor))
+            .frame(width:size.width,height:size.height).clipped().contentShape(Rectangle())
+            .gesture(drag,including:zoom>1 ? .all:.none)
+            .simultaneousGesture(MagnificationGesture().updating($magnification){ value,state,_ in state=value }
+                .onEnded { value in zoom=bounded(zoom*value);translation=offset(translation,zoom) })
+            .onTapGesture(count:2,perform:toggle)
+            .accessibilityElement(children:.combine)
+            .accessibilityAction(named:Text(zoom>1 ? "还原大小":"放大照片"),toggle)
+            .onChange(of:selected) { if !$0 {zoom=1;translation = .zero} }
+            .onChange(of:size) { _ in zoom=1;translation = .zero }
+    }
+}
+
+extension Journal {
+    @ViewBuilder func lightbox(_ r:Record,_ size:CGSize) -> some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VStack(spacing:0) {
+                HStack {
+                    action("‹  返回"){back()}
+                    Spacer()
+                    Text(r.label).font(song(15)).lineLimit(1)
+                    Spacer()
+                    if !r.deleted && r.photos.indices.contains(screen.index) {
+                        Text("\(screen.index+1) / \(r.photos.count)").monospacedDigit()
+                    }
+                }.padding(.horizontal,16)
+                if !message.isEmpty {action(message){message=""}}
+                if !r.deleted && r.photos.indices.contains(screen.index) {
+                    let key=r.photos[screen.index]
+                    GeometryReader { area in
+                        TabView(selection:$screen.index) {
+                            ForEach(r.photos.indices,id:\.self){ i in
+                                ZoomPlate(size:area.size,selected:screen.index==i) {
+                                    picture(r.photos[i],r.kind,area.size.width,area.size.height,true)
+                                }.accessibilityLabel("照片 \(i+1)，共 \(r.photos.count) 张").tag(i)
+                            }
+                        }.tabViewStyle(.page(indexDisplayMode:.never))
+                    }
+                    if size.height>440 && r.photos.count>1 {
+                        HStack(spacing:6) {
+                            ForEach(r.photos.indices,id:\.self){ i in
+                                Button {
+                                    withAnimation(.easeInOut(duration:0.2)){screen.index=i}
+                                } label: {
+                                    picture(r.photos[i],r.kind,44,44,false)
+                                        .overlay(RoundedRectangle(cornerRadius:9).stroke(i==screen.index ? gilt:Color.clear,lineWidth:2))
+                                        .opacity(i==screen.index ? 1:0.65)
+                                }.buttonStyle(.plain)
+                                    .accessibilityLabel("跳到第 \(i+1) 张")
+                                    .accessibilityAddTraits(screen.index==i ? .isSelected:[])
+                            }
+                        }.padding(.vertical,8)
+                    }
+                    HStack {
+                        if screen.index>0 {action("‹ 上一张"){screen.index-=1}}
+                        Spacer()
+                        if sample {Text("合成风景 · "+photoNames[Int(key) ?? 0]).font(song(13))}
+                        else {action("保存或分享原图"){confirm="original"}}
+                        Spacer()
+                        if screen.index+1<r.photos.count {action("下一张 ›"){screen.index+=1}}
+                    }.padding(.horizontal,14)
+                    if r.converted.isEmpty {action("移除照片"){confirm="remove"}.foregroundColor(.orange)}
+                } else {Text("这张照片暂不可用。")}
+            }.foregroundColor(.white)
+        }.frame(width:size.width,height:size.height)
     }
 }
 #endif

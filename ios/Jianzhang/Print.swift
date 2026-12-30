@@ -1,4 +1,5 @@
 import SwiftUI
+import Foundation
 
 let rust=pigment(0x9B3A27)
 let muted=pigment(0x516A6E)
@@ -56,10 +57,20 @@ struct Plate:View {
 extension Journal {
     var rule:some View { Rectangle().fill(brass.opacity(0.25)).frame(height:1) }
     func caption(_ s:String) -> some View { Text(s).font(song(13)).foregroundColor(muted).lineSpacing(4) }
-    func heading(_ s:String) -> some View {Text(s).font(song(26)).padding(.vertical,3)}
-    func prose(_ s:String) -> some View {Text(s).font(song(17)).lineSpacing(7).fixedSize(horizontal:false,vertical:true)}
+    func heading(_ s:String) -> some View {
+        Text(s).font(song(26)).padding(.vertical,3)
+        #if os(iOS)
+            .accessibilityAddTraits(.isHeader)
+        #endif
+    }
+    func prose(_ s:String) -> some View {
+        Text(s).font(song(18)).lineSpacing(8).fixedSize(horizontal:false,vertical:true)
+        #if os(iOS)
+            .textSelection(.enabled)
+        #endif
+    }
     func action(_ s:String,_ fn:@escaping ()->Void) -> some View {
-        Button(action:fn){Text(s).font(song(15)).frame(minHeight:42).contentShape(Rectangle())}.buttonStyle(.plain)
+        Button(action:fn){Text(s).font(song(15)).frame(minWidth:44,minHeight:44).contentShape(Rectangle())}.buttonStyle(.plain)
     }
     func primary(_ s:String,_ fn:@escaping ()->Void) -> some View {
         Button(action:fn) {
@@ -69,9 +80,12 @@ extension Journal {
     func choice(_ s:String,_ selected:Bool,_ fn:@escaping ()->Void) -> some View {
         Button(action:fn) {
             Text(s).font(song(14)).foregroundColor(selected ? paper:ink)
-                .padding(.horizontal,10).frame(minHeight:38)
+                .padding(.horizontal,10).frame(minWidth:44,minHeight:44)
                 .background(selected ? ink : paper).cornerRadius(10)
         }.buttonStyle(.plain)
+        #if os(iOS)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+        #endif
     }
     func link(_ s:String,_ sub:String="",_ fn:@escaping ()->Void) -> some View {
         Button(action:fn) {
@@ -91,8 +105,23 @@ extension Journal {
     }
     func paragraph(_ name:String,_ binding:Binding<String>) -> some View {
         VStack(alignment:.leading,spacing:6) {
-            caption(name)
-            TextEditor(text:binding).frame(height:112).padding(7).background(paper).cornerRadius(10).accessibilityLabel(name)
+            HStack {
+                caption(name)
+                Spacer()
+                caption("\(binding.wrappedValue.count) 字")
+            }
+            #if os(iOS)
+            TextEditor(text:binding)
+                .font(song(18)).lineSpacing(8)
+                .scrollContentBackground(.hidden)
+                .frame(minHeight:name=="发生的事（必填）" ? 224:136)
+                .padding(.horizontal,14).padding(.vertical,8)
+                .background(paper)
+                .overlay(alignment:.leading) {Rectangle().fill(rust.opacity(0.35)).frame(width:1).padding(.leading,10).allowsHitTesting(false)}
+                .cornerRadius(8).accessibilityLabel(name)
+            #else
+            TextEditor(text:binding).frame(height:148).padding(7).background(paper).cornerRadius(10).accessibilityLabel(name)
+            #endif
         }
     }
     func row(_ r:Record) -> some View {
@@ -127,10 +156,28 @@ extension Journal {
             Spacer()
             action("＋ 新章"){edit(Record(kind:"stage"))}
         }
-        Plate(code:0,w:w,h:w*0.31)
+        if let recent=db.entries.first(where:{!$0.photos.isEmpty}),let key=recent.photos.first {
+            Button(action:{openPhoto(recent,0)}) {
+                picture(key,recent.kind,w,w*0.34,false).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("查看近照 · "+recent.label)
+        } else {rule}
         HStack {section("目录");Spacer();action("全部时间轴"){timeline("")}}
-        ForEach(db.stages,id:\.id){ r in
-            link(r.title,r.years+"   ·   "+String(db.entries.filter{$0.stage==r.id}.count)+" 段经历"){timeline(r.id)}
+        VStack(spacing:0) {
+            ForEach(db.stages,id:\.id){ r in
+                Button(action:{timeline(r.id)}) {
+                    HStack(spacing:14) {
+                        Text(String(format:"%02d",(db.stages.firstIndex(of:r) ?? 0)+1))
+                            .font(song(21)).foregroundColor(brass)
+                        VStack(alignment:.leading,spacing:5) {
+                            Text(r.title).font(song(19))
+                            caption(r.years+"   ·   "+String(db.entries.filter{$0.stage==r.id}.count)+" 段经历")
+                        }
+                        Spacer()
+                        Text("›").foregroundColor(brass)
+                    }.padding(.vertical,12).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel(r.title+" · "+r.years)
+                rule
+            }
         }
         if db.stages.isEmpty {caption("还没有章节，可以先写下一段经历。")}
         primary("＋ 写一页"){edit(Record(kind:"entry"))}

@@ -1,4 +1,5 @@
 import SwiftUI
+import Foundation
 
 extension Journal {
     @ViewBuilder func stagePage(_ r:Record) -> some View {
@@ -18,7 +19,7 @@ extension Journal {
     func timelinePage(_ w:CGFloat,_ h:CGFloat) -> some View {
         let list=rows
         let n=min(screen.index,max(0,list.count-1))
-        let height=max(104,h-150)
+        let height=max(90,h-150)
         let range=Array((max(0,n-1)..<min(n+2,list.count)).reversed())
         return VStack(spacing:4) {
             HStack {
@@ -27,7 +28,7 @@ extension Journal {
                 if !screen.id.isEmpty {action("本章简介与感悟"){show(item)}}
                 Spacer()
                 action("筛选"){beginFilter()}
-            }.frame(height:42)
+            }.frame(height:44)
             if list.isEmpty {
                 ScrollView {
                     caption("这里还没有符合条件的经历。")
@@ -43,6 +44,15 @@ extension Journal {
                         }
                     }
                 }.frame(width:w,height:height)
+                 #if os(iOS)
+                 .accessibilityAdjustableAction { direction in
+                     switch direction {
+                     case .increment:movePage(n+1)
+                     case .decrement:movePage(n-1)
+                     @unknown default: break
+                     }
+                 }
+                 #endif
                  .simultaneousGesture(DragGesture(minimumDistance:32).onEnded {v in
                     if abs(v.translation.width)>60 && abs(v.translation.width)>abs(v.translation.height) {
                         movePage(n + (v.translation.width<0 ? 1 : -1))
@@ -58,7 +68,7 @@ extension Journal {
                             starButton(visible)
                             Spacer()
                             action("读完整这一页  ›"){show(visible)}
-                        }.frame(width:w-50,height:42)
+                        }.frame(width:w-50,height:44)
                     }
                 }
                 #endif
@@ -74,7 +84,22 @@ extension Journal {
     }
     func leaf(_ r:Record,_ w:CGFloat,_ h:CGFloat) -> some View {
         VStack(spacing:0) {
-            ScrollView {
+            #if os(iOS)
+            ReadingScroll(marks:screen.marks,key:"leaf-"+r.id) {leafContents(r,w)}
+            #else
+            ScrollView {leafContents(r,w)}
+            #endif
+            rule
+            #if os(iOS)
+            Color.clear.frame(height:44)
+            #else
+            HStack {starButton(r);Spacer();action("读完整这一页  ›"){show(r)}}.padding(.horizontal,20)
+            #endif
+        }.frame(width:w,height:h).background(paper)
+            .overlay(Rectangle().stroke(brass.opacity(0.4),lineWidth:0.8).padding(6).allowsHitTesting(false))
+            .cornerRadius(6).shadow(color:ink.opacity(0.15),radius:4,x:2,y:4)
+    }
+    func leafContents(_ r:Record,_ w:CGFloat) -> some View {
                 VStack(alignment:.leading,spacing:13) {
                     caption((db.find(r.stage)?.title ?? "未归章")+"   /   "+r.when)
                     heading(r.label)
@@ -83,16 +108,6 @@ extension Journal {
                     if !r.feelings.isEmpty {section("那时的感受");prose(r.feelings)}
                     if let latest=r.notes.first {section("后来，重新读懂");prose(latest.text)}
                 }.frame(width:w-42,alignment:.leading).padding(.vertical,17)
-            }
-            rule
-            #if os(iOS)
-            Color.clear.frame(height:42)
-            #else
-            HStack {starButton(r);Spacer();action("读完整这一页  ›"){show(r)}}.padding(.horizontal,20)
-            #endif
-        }.frame(width:w,height:h).background(paper)
-            .overlay(Rectangle().stroke(brass.opacity(0.4),lineWidth:0.8).padding(6).allowsHitTesting(false))
-            .cornerRadius(6).shadow(color:ink.opacity(0.15),radius:4,x:2,y:4)
     }
     var datePage:some View {
         let target=stack.last ?? Place("timeline")
@@ -136,8 +151,8 @@ extension Journal {
             heading(screen.trash ? "回收站":"经历与相册")
             HStack {
                 if !screen.trash {
-                    choice("相册",screen.album){screen.album=true}
-                    choice("列表",!screen.album){screen.album=false}
+                    choice("相册",screen.album){withAnimation(.easeInOut(duration:0.22)){screen.album=true}}
+                    choice("列表",!screen.album){withAnimation(.easeInOut(duration:0.22)){screen.album=false}}
                 }
                 Spacer()
                 action("查找与筛选"){beginFilter()}
@@ -148,7 +163,9 @@ extension Journal {
             ForEach(subset,id:\.id){r in
                 VStack(alignment:.leading,spacing:5) {
                     if screen.album && !screen.trash, let key=r.photos.first {
-                        Button(action:{openPhoto(r,0)}) {picture(key,r.kind,w,146,false).contentShape(Rectangle())}.buttonStyle(.plain)
+                        Button(action:{openPhoto(r,0)}) {
+                            picture(key,r.kind,w,w*0.51,false).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityLabel("浏览照片 · "+r.label+" · \(r.photos.count) 张")
                     }
                     row(r)
                     HStack {
@@ -209,8 +226,43 @@ extension Journal {
         ForEach(r.notes,id:\.id){n in caption(n.date);prose(n.text)}
         action("＋ 补写一则感悟"){edit(Record(kind:"note",id:r.id))}
     }
+    func yearOpening(_ r:Record,_ w:CGFloat) -> some View {
+        VStack(alignment:.leading,spacing:12) {
+            if let key=r.photos.first {
+                Button(action:{openPhoto(r,0)}) {
+                    picture(key,r.kind,w,w*0.54,false).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel("回望照片 · "+r.label)
+            }
+            caption([r.when,r.place,db.find(r.stage)?.label ?? ""].filter{!$0.isEmpty}.joined(separator:"   ·   "))
+            let excerpt=r.feelings.isEmpty ? r.body:r.feelings
+            Text("「"+String(excerpt.prefix(96))+(excerpt.count>96 ? "…":"")+"」")
+                .font(song(21)).lineSpacing(8).fixedSize(horizontal:false,vertical:true)
+            action("重读 · "+r.label){show(r)}
+        }
+    }
+    func yearMemory(_ r:Record,_ w:CGFloat) -> some View {
+        VStack(alignment:.leading,spacing:10) {
+            row(r)
+            if let key=r.photos.first {
+                Button(action:{openPhoto(r,0)}) {
+                    picture(key,r.kind,w,132,false).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel("打开照片 · "+r.label)
+            }
+            prose(r.body)
+            if !r.feelings.isEmpty {caption("当时的感受  ·  "+r.feelings)}
+            if let n=r.notes.first {caption("后来写下  ·  "+n.text)}
+            starButton(r)
+            rule
+        }
+    }
     func review(){
-        var p=Place("review");p.year=db.years.first ?? "2026";go(p)
+        var p=Place("review")
+        #if os(iOS)
+        p.year=db.years.first ?? String(Calendar.current.component(.year,from:Date()))
+        #else
+        p.year=db.years.first ?? "2026"
+        #endif
+        go(p)
         #if os(iOS)
         if online { readReview() }
         #endif
@@ -229,11 +281,13 @@ extension Journal {
             ScrollView(.horizontal,showsIndicators:false) {
                 HStack {ForEach(db.years,id:\.self){year in choice(year,screen.year==year){changeYear(Int(year) ?? y)}}}
             }
-            Plate(code:y%6,w:w,h:w*0.43)
             if list.isEmpty {
                 prose("这一年还没有写下经历。")
                 primary("写下第一段经历"){edit(Record(kind:"entry",date:screen.year,precision:"YEAR"))}
             } else {
+                if let moment=list.first(where:{$0.star && !$0.photos.isEmpty}) ?? list.first(where:{!$0.photos.isEmpty}) ?? list.first(where:{$0.star}) ?? list.first {
+                    yearOpening(moment,w)
+                }
                 section("\(list.count) 段经历    \(list.filter{$0.star}.count) 次珍藏    \(stages.count) 章")
                 ForEach(genres,id:\.self){key in
                     let batch=list.filter{$0.category==key}
@@ -243,13 +297,7 @@ extension Journal {
                 rule
                 section("记忆手札")
                 ForEach(list,id:\.id){r in
-                    if let key=r.photos.first {picture(key,r.kind,w,132,false)}
-                    row(r)
-                    prose(r.body)
-                    if !r.feelings.isEmpty {caption("当时的感受  ·  "+r.feelings)}
-                    if let n=r.notes.first {caption("后来写下  ·  "+n.text)}
-                    starButton(r)
-                    rule
+                    yearMemory(r,w)
                 }
                 section("收录索引")
                 ForEach(list,id:\.id){r in row(r)}
@@ -258,7 +306,7 @@ extension Journal {
     }
     func changeYear(_ y:Int) {
         guard (1...9999).contains(y) else {return}
-        withAnimation(.easeInOut(duration:0.32)) {screen.year=String(y)}
+        withAnimation(.easeInOut(duration:0.32)) {screen.year=String(format:"%04d",y)}
         #if os(iOS)
         if online {readReview()}
         #endif
