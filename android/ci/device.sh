@@ -36,4 +36,4 @@ adb reverse tcp:18443 tcp:18443
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w cn.jianzhang.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/results.txt"
-grep -E '^OK \([1-9][0-9]* tests?\)' "$RUNNER_TEMP/results.txt"
+grep -E '^OK \(12 tests\)' "$RUNNER_TEMP/results.txt"

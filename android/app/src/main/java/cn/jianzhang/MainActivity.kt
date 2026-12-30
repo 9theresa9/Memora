@@ -32,7 +32,7 @@ class MainActivity: ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SideEffect {
-                if(journal.online)window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                if(journal.online || journal.screen.name=="login")window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
             MaterialTheme(colorScheme=lightColorScheme(

@@ -4,7 +4,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
-import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.Base64
 import java.util.zip.ZipInputStream
 
@@ -121,20 +121,25 @@ class ApiTest {
             a.discard(pending)
 
             val before = a.load().exports.size
-            val output = ByteArrayOutputStream()
-            val bytes = a.export(output)
-            assertEquals(output.size().toLong(), bytes)
+            val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+            val output = File.createTempFile("local-export-", ".zip", cache)
             val names = mutableSetOf<String>()
-            ZipInputStream(output.toByteArray().inputStream()).use { zip ->
-                while (true) {
-                    val member = zip.nextEntry ?: break
-                    names.add(member.name)
-                    if (member.name == "manifest.json") {
-                        val manifest = JSONObject(String(zip.readBytes(), Charsets.UTF_8))
-                        assertEquals("jianzhang-life-archive", manifest.getString("format"))
+            try {
+                val bytes = output.outputStream().use { a.export(it) }
+                assertEquals(output.length(), bytes)
+                ZipInputStream(output.inputStream()).use { zip ->
+                    while (true) {
+                        val member = zip.nextEntry ?: break
+                        names.add(member.name)
+                        if (member.name == "manifest.json") {
+                            val manifest = JSONObject(String(zip.readBytes(), Charsets.UTF_8))
+                            assertEquals("jianzhang-life-archive", manifest.getString("format"))
+                        }
+                        zip.closeEntry()
                     }
-                    zip.closeEntry()
                 }
+            } finally {
+                output.delete()
             }
             assertTrue("manifest.json" in names)
             assertTrue("entries/$id.json" in names)
