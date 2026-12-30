@@ -245,7 +245,13 @@ export class ApiClient {
   backupHistory(page=0):Promise<BackupHistory> {return this.readJson(`/api/backups/history?page=${page}`);}
   serverDrafts():Promise<ServerDraftSummary[]> {return this.readJson('/api/drafts');}
   serverDraft(id:string):Promise<ServerDraft> {return this.readJson(`/api/drafts/${pathId(id)}`);}
-  saveServerDraft(id:string,draft:ServerDraftWrite):Promise<ServerDraft> {return this.postJson(`/api/drafts/${pathId(id)}`,draft);}
+  async saveServerDraft(id:string,draft:ServerDraftWrite,background=false):Promise<ServerDraft> {
+    const body=JSON.stringify(draft);
+    const keepalive=background&&body.length<=49152&&new TextEncoder().encode(body).length<=49152;
+    return this.readJson(`/api/drafts/${pathId(id)}`,{
+      method:'POST',headers:await this.writeHeaders('application/json'),body,keepalive,
+    });
+  }
   recoverServerDraft(id:string,revision:number):Promise<ServerDraft> {return this.postJson(`/api/drafts/${pathId(id)}/recover`,{revision});}
   discardServerDraft(id:string,revision:number):Promise<void> {return this.postEmpty(`/api/drafts/${pathId(id)}/discard`,{revision});}
 
@@ -269,8 +275,8 @@ export class ApiClient {
       throw new ApiError(502,'无法确认珍藏结果，请重新读取这一页。');
     return result;
   }
-  entry(id: string, trash = false): Promise<EntryDetail> {
-    return this.readJson(`/api/entries/${pathId(id)}?trash=${trash}`);
+  entry(id: string, trash = false, signal?:AbortSignal): Promise<EntryDetail> {
+    return this.readJson(`/api/entries/${pathId(id)}?trash=${trash}`,{signal});
   }
   suggestions(q:string,day:string,signal:AbortSignal):Promise<Shortcut[]> {
     const query=new URLSearchParams({q});

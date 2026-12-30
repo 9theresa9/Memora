@@ -97,3 +97,43 @@ test('a long manuscript is checked only after the last change and clean text is 
  assert.equal(h.writes.length,1);
  h.manager.dispose();
 });
+
+test('continuous typing keeps a ten second deadline, then returns to short debounce',async()=>{
+ let now=0,due=0;let task!:()=>Promise<void>;
+ const writes:string[]=[];
+ const m=recovery.createDraftRecovery({saveServerDraft:async(id:string,w:any)=>{writes.push(w.form.body);return record(w,id);}} as any,
+  recovery.createRecoveryState(),()=>{},{now:()=>now,set(fn,ms){task=fn;due=now+ms;return 1;},clear(){}});
+ const draft=createEntryDraft();m.setAccount('alice');
+ for(now=0;now<10000;now+=500){
+  draft.form.body='持续输入'+now;m.observe(draft,true,true);
+  assert.equal(due,Math.min(now+1200,10000));
+ }
+ await task();assert.deepEqual(writes,['持续输入9500']);
+ draft.form.body='另一段';m.observe(draft,true,true);assert.equal(due,11200);
+ m.dispose();
+});
+
+test('background saves once, reconnection replays only an unconfirmed network write on the same account',async()=>{
+ const calls:any[]=[];
+ const h=harness({saveServerDraft:async(id:string,w:any,background=false)=>{
+  calls.push([w.revision,w.form.body,background]);
+  if(calls.length===1)throw new ApiError(0,'offline');
+  return record(w,id);
+ }});
+ const d=createEntryDraft();h.manager.setAccount('alice');
+ h.manager.observe(d,true,false);await h.manager.background();assert.equal(calls.length,0);
+ d.form.body='离线';h.manager.observe(d,true,true);
+ await Promise.all([h.manager.background(),h.manager.background()]);
+ assert.equal(h.state.status,'error');assert.equal(h.scheduled.size,0);
+ h.manager.observe(d,false,true);await h.manager.reconnect();assert.equal(calls.length,1);
+ d.form.body='后来';h.manager.observe(d,true,true);await h.manager.reconnect();await h.tick();
+ assert.deepEqual(calls,[[0,'离线',true],[0,'离线',false],[1,'后来',false]]);
+ h.manager.setAccount('bob');await h.manager.reconnect();assert.equal(calls.length,3);
+});
+test('version conflicts are never retried automatically on background or online events',async()=>{
+ let writes=0;
+ const h=harness({saveServerDraft:async()=>{writes++;throw new ApiError(409,'conflict');}});
+ const draft=createEntryDraft();draft.form.body='不覆盖';h.manager.setAccount('alice');
+ h.manager.observe(draft,true,true);await h.tick();await h.manager.background();await h.manager.reconnect();
+ assert.equal(writes,1);assert.equal(h.state.status,'conflict');
+});
