@@ -1,6 +1,7 @@
 package com.jianzhang.journal;
 
 import java.util.*;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponse;
@@ -44,6 +45,8 @@ public class ErrorAdvice {
     }
     private ResponseEntity<?> render(int status, String message, Map<String,String> fields) {
         var body=fields.isEmpty()?Map.of("message",message):Map.of("message",message,"fields",fields);
-        return ResponseEntity.status(status).header("Cache-Control","no-store").body(body);
+        // Media clients accept image/* for success. Keep the original error status on failures.
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON)
+            .header("Cache-Control","no-store").body(body);
     }
 }

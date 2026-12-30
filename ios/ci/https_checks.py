@@ -39,7 +39,7 @@ class Client:
 
     def request(self, path, data=None, mime='application/json',status=200,account=None):
         global count
-        headers={'Accept':'application/json'}
+        headers={'Accept':'image/*' if path.startswith(('/media/', '/api/fragments/photos/')) else 'application/json'}
         if data is not None:
             headers.update({'Content-Type':mime,self.csrf['headerName']:self.csrf['token']})
             if path!='/login':

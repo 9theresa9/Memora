@@ -36,6 +36,9 @@ class MediaExportTest {
         byte[] bytes=mvc.perform(get("/media/"+photo).with(user("media-test-owner"))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsByteArray();
         assertThat(ImageIO.read(new ByteArrayInputStream(bytes)).getWidth()).isEqualTo(12);
         mvc.perform(get("/media/"+photo).with(user("other-media-owner"))).andExpect(status().isNotFound());
+        mvc.perform(get("/media/"+photo).with(user("other-media-owner")).accept("image/*"))
+            .andExpect(status().isNotFound()).andExpect(content().contentTypeCompatibleWith("application/json"))
+            .andExpect(header().string("Cache-Control","no-store"));
         mvc.perform(get("/media/"+photo)).andExpect(status().is3xxRedirection());
     }
     @Test void invalidImageDoesNotEchoPrivateTextOrCreateEntry() throws Exception {
