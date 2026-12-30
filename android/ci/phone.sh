@@ -3,8 +3,20 @@ set -euo pipefail
 export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
 export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
 free -h
-sed -i -e 's/^hw.lcd.width *=.*/hw.lcd.width=720/' -e 's/^hw.lcd.height *=.*/hw.lcd.height=1560/' \
-    -e 's/^hw.lcd.density *=.*/hw.lcd.density=294/' "$ANDROID_AVD_HOME/JournalPhone.avd/config.ini"
+# The stock Pixel profile asks for 6 GiB of userdata, which can exceed
+# the free space on a hosted runner once Gradle and the SDK are installed.
+python3 - "$ANDROID_AVD_HOME/JournalPhone.avd/config.ini" <<'PYTHON'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+config = {
+    "hw.lcd.width": "720", "hw.lcd.height": "1560", "hw.lcd.density": "294",
+    "disk.dataPartition.size": "2G", "hw.sdCard": "no", "hw.ramSize": "2048"
+}
+lines = [line for line in path.read_text().splitlines() if line.partition("=")[0].strip() not in config]
+lines.extend(f"{key}={value}" for key, value in config.items())
+path.write_text("\n".join(lines) + "\n")
+PYTHON
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 adb start-server
 emulator="$ANDROID_HOME/emulator/emulator"
