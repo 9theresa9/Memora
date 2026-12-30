@@ -1,7 +1,7 @@
 /** Production-bundle browser QA with synthetic in-process HTTP fixtures only.
  * Optional runner: NODE_PATH=<directory containing playwright> node scripts/ui/album-smoke.cjs
  * Does not contact Java, MySQL, a real server or a private archive. */
-const {chromium}=require('playwright');
+const {chromium,webkit,devices}=require('playwright');
 const {readFile,mkdir,writeFile}=require('node:fs/promises');
 const path=require('node:path');
 const assert=require('node:assert/strict');
@@ -16,13 +16,23 @@ details[2].photos.push({id:'qa-photo-2-extra'});
 const annual2025={...details[0],entry:{...details[0].entry,id:'qa-entry-2025',title:'2025 年的合成记忆',dateLabel:'2025 年 5 月',occurredOn:'2025-05-01'}};
 const annual2025Later={...details[1],entry:{...details[1].entry,id:'qa-entry-2025-later',title:'2025 年后来留下的照片',dateLabel:'2025 年 11 月',occurredOn:'2025-11-01',highlight:false}};
 const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.jpg')?'image/jpeg':file.endsWith('.png')?'image/png':'text/html';
-(async()=>{await mkdir(out,{recursive:true});const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage',...(process.env.CHROMIUM_EXTRA_ARGS||'').split(' ').filter(Boolean)]});const errors=[],requests=[];try{
- const context=await browser.newContext({viewport:{width:1440,height:1080},reducedMotion:'reduce'});const page=await context.newPage();page.setDefaultTimeout(30000);page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!m.text().startsWith('Failed to load resource:'))errors.push(m.text());});
- let sessionValid=true,failEntries=false,sessionDelay=0,holdYear=0,heldYearRequests=0,releaseYear,removeAnnualLater=false;const drafts=new Map();
+(async()=>{
+ await mkdir(out,{recursive:true});
+ const adaptive=process.argv.includes('--adaptive');
+ const mobile=adaptive&&process.argv.includes('--webkit');
+ const browser=mobile?await webkit.launch():await chromium.launch({
+  executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,
+  args:['--no-sandbox','--disable-dev-shm-usage',...(process.env.CHROMIUM_EXTRA_ARGS||'').split(' ').filter(Boolean)]
+ });
+ const errors=[],requests=[];
+ try{
+ const context=await browser.newContext(mobile?{...devices['iPhone 13'],deviceScaleFactor:1}:{viewport:{width:1440,height:1080},reducedMotion:'reduce'});
+ const page=await context.newPage();page.setDefaultTimeout(30000);page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!m.text().startsWith('Failed to load resource:'))errors.push(m.text());});
+ let sessionValid=true,failEntries=false,holdSession,releaseSession,holdYear=0,heldYearRequests=0,releaseYear,removeAnnualLater=false;const drafts=new Map();
  await context.route('**/*',async route=>{const url=new URL(route.request().url());assert.equal(url.origin,base,'No external request may escape synthetic QA');requests.push(url.pathname);const json=(value,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(value)});
   if(url.pathname==='/login'&&route.request().method()==='POST'){const form=new URLSearchParams(route.request().postData()||'');if(form.get('username')!=='demo'||form.get('password')!=='demo')return json({message:'示例密码不正确'},401);sessionValid=true;return json({username:'synthetic-qa'});}
   if(url.pathname==='/logout'&&route.request().method()==='POST'){sessionValid=false;return route.fulfill({status:204});}
-  if(url.pathname==='/api/session'){if(sessionDelay)await new Promise(resolve=>setTimeout(resolve,sessionDelay));return sessionValid?json({username:'synthetic-qa'}):json({message:'Session expired'},401);}
+  if(url.pathname==='/api/session'){if(holdSession)await holdSession;return sessionValid?json({username:'synthetic-qa'}):json({message:'Session expired'},401);}
   if(url.pathname==='/api/csrf')return json({token:'synthetic-only',headerName:'X-CSRF-TOKEN'});
   if(url.pathname==='/api/home')return json({stages,recentEntries:details.slice(0,3).map(x=>x.entry),latestReflection:{body:details[0].reflections[1].body,createdAt:'2026-10-08',targetTitle:titles[0],targetPath:'/entries/qa-entry-0'}});
   if(url.pathname==='/api/stages')return json(stages);
@@ -44,12 +54,20 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  const go=async hash=>{await page.goto(base+'/app/'+hash);await ready();};
  const screenshots=process.env.ALBUM_QA_SCREENSHOTS!=='0';const capture=async name=>{if(screenshots)await page.screenshot({path:path.join(out,name+'.jpg'),fullPage:true,type:'jpeg',quality:88,timeout:60000});};
  const noOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'No horizontal page overflow');
+ if(adaptive){
+  await require('./adaptive-check.cjs')({page,base,mobile,noOverflow,setSession:valid=>{sessionValid=valid;},out});
+  assert.deepEqual(errors,[]);
+  console.log('PASS adaptive '+(mobile?'WebKit':'Chromium'));
+  return;
+ }
  // The public cover is separate from the login form, including on narrow screens.
  sessionValid=false;
  await page.emulateMedia({reducedMotion:'no-preference'});
  for (const [name,width,height] of [['desktop',1440,900],['mobile',390,844],['narrow',320,700]]) {
-   await page.setViewportSize({width,height});await page.goto(base+'/app/#/');sessionDelay=name==='desktop'?500:0;await page.reload();
-   if(sessionDelay){await page.locator('.archive-arrival-loader').waitFor({state:'visible'});await page.locator('.archive-arrival-loader').waitFor({state:'hidden'});sessionDelay=0;}
+   await page.setViewportSize({width,height});await page.goto('about:blank');
+   if(name==='desktop')holdSession=new Promise(resolve=>releaseSession=resolve);
+   await page.goto(base+'/app/#/',{waitUntil:'domcontentloaded'});
+   if(holdSession){await page.locator('.archive-arrival-loader').waitFor({state:'visible'});releaseSession();holdSession=null;await page.locator('.archive-arrival-loader').waitFor({state:'hidden'});}
    await page.locator('.archive-entrance').waitFor();await page.getByRole('button',{name:'翻开简章',exact:true}).waitFor();
    await page.waitForFunction(()=>!!document.querySelector('#archive-cover-trigger'));await page.waitForTimeout(680);
    assert.equal(await page.locator('#password').count(),0);assert.equal(await page.locator('.j-private-region').count(),0);
@@ -111,7 +129,7 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  await page.waitForFunction(()=>window.scrollY<=2);
  await page.emulateMedia({reducedMotion:'no-preference'});
  await go('#/');await page.locator('.album-cover').waitFor();
- assert.match(await page.locator('.album-cover').evaluate(el=>getComputedStyle(el).animationName),/editorial-arrive/);
+ assert.match(await page.locator('.archive-home-book').evaluate(el=>getComputedStyle(el).animationName),/unfold|archive-cover-volume/);
  await page.waitForTimeout(620);if(screenshots)await page.screenshot({path:path.join(out,'home-motion-viewport.jpg'),type:'jpeg',quality:88,timeout:60000});
  await page.emulateMedia({reducedMotion:'reduce'});
  
@@ -169,7 +187,10 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  await page.getByRole('button',{name:'专注阅读',exact:true}).click();await page.locator('.j-back-link[href="#/entries"]').click();await page.locator('.j-entry-list').waitFor();assert.equal(await page.locator('.album-focused').count(),0);assert.equal(await page.getByRole('button',{name:'列表',exact:true}).getAttribute('aria-pressed'),'true');await page.getByRole('button',{name:'相册',exact:true}).click();await page.locator('.album-grid').waitFor();
  await go('#/compare?entry=qa-entry-0&reflection=qa-reflection-exact');await page.locator('.comparison-prose').first().waitFor();assert.equal(await page.locator('.comparison-later .comparison-prose').innerText(),details[0].reflections[1].body);await capture('comparison-desktop');
  await go('#/write');await page.setViewportSize({width:1280,height:720});await page.waitForFunction(()=>document.querySelector('#entry-body')?.getBoundingClientRect().top<450);await capture('writing-short-viewport');await page.setViewportSize({width:1440,height:1080});await page.locator('#entry-body').fill('合成未保存正文，必须保留。');await page.locator('#entry-photos').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from('synthetic file identity check')});await capture('editor-desktop');await noOverflow();
- await page.evaluate(()=>{window.__qaPicker=document.querySelector('#entry-photos');window.__qaFile=window.__qaPicker.files[0];window.dispatchEvent(new Event('blur'));});assert.equal(await page.locator('.j-private-region').isVisible(),false);assert.equal(await page.locator('.j-private-region').getAttribute('inert'),'');
+ await page.evaluate(()=>{window.__qaPicker=document.querySelector('#entry-photos');window.__qaFile=window.__qaPicker.files[0];window.dispatchEvent(new Event('blur'));});
+ assert.equal(await page.locator('.j-private-region').getAttribute('inert'),'');
+ await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+ assert.equal(await page.locator('.j-private-region').isVisible(),false);assert.equal(await page.locator('.j-private-region').getAttribute('inert'),'');
  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await ready();assert.ok(await page.evaluate(()=>window.__qaPicker===document.querySelector('#entry-photos')&&window.__qaFile===document.querySelector('#entry-photos').files[0]));assert.equal(await page.locator('#entry-body').inputValue(),'合成未保存正文，必须保留。');
  page.once('dialog',dialog=>dialog.dismiss());await page.locator('.archive-page-bookmark').click();assert.match(page.url(),/#\/write$/);assert.equal(await page.locator('#entry-body').inputValue(),'合成未保存正文，必须保留。');
  // Fresh documents keep subsequent fixture checks independent of the dirty-editor guard.

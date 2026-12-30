@@ -1,3 +1,4 @@
+import {horizontalSwipe} from '../src/album/swipe.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
@@ -14,7 +15,7 @@ function component(name:string,props:Record<string,unknown>){
  const script=source.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'').replaceAll('import.meta.env.BASE_URL',JSON.stringify('/app/'));
  const names=ts.createSourceFile('component.ts',script,ts.ScriptTarget.ES2022,true).statements.flatMap(s=>ts.isFunctionDeclaration(s)&&s.name?[s.name.text]:ts.isVariableStatement(s)?s.declarationList.declarations.flatMap(d=>ts.isIdentifier(d.name)?[d.name.text]:[]):[]);
  const events:unknown[][]=[];
- const bindings=new Function('deps',`const {computed,ref,watch,nextTick,onBeforeUnmount,stageYears,reflectionTargetHash,routeHash,categories,precisions,changeDatePrecision,choosePhotoFiles,defineProps,defineEmits,withDefaults}=deps;${ts.transpile(script,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext})};return {${names.join(',')}};`)({...vue,onBeforeUnmount:()=>{},stageYears,reflectionTargetHash,routeHash,categories,precisions,changeDatePrecision,choosePhotoFiles,withDefaults:(value:any,defaults:any)=>({...defaults,...value}),defineProps:()=>props,defineEmits:()=>(...args:unknown[])=>events.push(args)});
+ const bindings=new Function('deps',`const {horizontalSwipe,computed,ref,watch,nextTick,onBeforeUnmount,stageYears,reflectionTargetHash,routeHash,categories,precisions,changeDatePrecision,choosePhotoFiles,defineProps,defineEmits,withDefaults}=deps;${ts.transpile(script,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext})};return {${names.join(',')}};`)({...vue,horizontalSwipe,onBeforeUnmount:()=>{},stageYears,reflectionTargetHash,routeHash,categories,precisions,changeDatePrecision,choosePhotoFiles,withDefaults:(value:any,defaults:any)=>({...defaults,...value}),defineProps:()=>props,defineEmits:()=>(...args:unknown[])=>events.push(args)});
  const render=new Function('Vue',ts.transpile(compile(source.match(/<template>([\s\S]*)<\/template>/)![1],{mode:'function',prefixIdentifiers:true,expressionPlugins:['typescript']}).code,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}))(vue);
  const view=vue.defineComponent({props:Object.keys(props),setup:()=>({...bindings,stageYears,reflectionTargetHash,routeHash,categories,precisions}),render});
  return {bindings,events,async html(){const app=vue.createSSRApp(view,props);app.component('AlbumIcon',{render:()=>vue.h('svg',{'aria-hidden':true})});return await renderToString(app);}};

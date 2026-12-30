@@ -9,11 +9,22 @@ const fileError=ref('');
 const chapterReview=computed(()=>props.draft.kind==='chapter'&&!!props.draft.id&&!!props.draft.attempt);
 const cancelTarget=computed(()=>props.draft.id?`#/${props.draft.kind==='entry'?'entries':'chapters'}/${props.draft.id}`:props.draft.kind==='entry'?'#/entries':'#/');
 function precisionChanged(){if(props.draft.kind==='entry')props.draft.date=changeDatePrecision(props.draft.date,props.draft.form.precision);}
+const dragging=ref(false);
+function addFiles(files:File[],append=false){
+ const draft=props.draft;
+ if(!files.length||draft.kind!=='entry'||props.busy||draft.attempt?.uncertain)return;
+ const result=choosePhotoFiles(draft.files,append?[...draft.files,...files]:files,draft.existingPhotos);
+ fileError.value=result.error;
+ draft.files=result.files;
+}
 function selectFiles(event:Event){
- const input=event.target as HTMLInputElement;if(props.draft.kind!=='entry'||props.busy||props.draft.attempt?.uncertain)return;
- const result=choosePhotoFiles(props.draft.files,Array.from(input.files||[]),props.draft.existingPhotos);
- fileError.value=result.error;props.draft.files=result.files;
- if(result.error)input.value='';
+ const input=event.target as HTMLInputElement;
+ addFiles(Array.from(input.files||[]));
+ if(fileError.value)input.value='';
+}
+function dropFiles(event:DragEvent){
+ dragging.value=false;
+ addFiles(Array.from(event.dataTransfer?.files||[]),true);
 }
 function submit(){if(!props.busy)emit('save');}
 </script>
@@ -30,7 +41,8 @@ function submit(){if(!props.busy)emit('save');}
      <div class="j-field j-title-field"><label for="entry-title">给这段经历起个名字 <span>可留空</span></label><input id="entry-title" v-model="draft.form.title" maxlength="120" placeholder="那一天，发生了什么？" :aria-invalid="!!fields.title"><p v-if="fields.title" class="j-field-error">{{fields.title}}</p></div>
      <div class="j-field"><label for="entry-body">发生的事 <span>必填</span></label><textarea id="entry-body" v-model="draft.form.body" rows="5" maxlength="100000" required placeholder="从一个记得的场景开始……" :aria-invalid="!!fields.body"></textarea><p class="j-hint">{{draft.form.body.length.toLocaleString()}} / 100,000 字</p><p v-if="fields.body" class="j-field-error">{{fields.body}}</p></div>
      <div class="j-field"><label for="entry-feelings">当时的感受</label><textarea id="entry-feelings" v-model="draft.form.feelings" rows="4" maxlength="30000" placeholder="那时的心情、想法，或还说不清的感受。"></textarea></div>
-     <div class="j-field j-upload"><label for="entry-photos">为这段记忆加上照片</label><input id="entry-photos" type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" multiple @change="selectFiles"><p class="j-hint">支持 JPEG、PNG、HEIC/HEIF（iPhone），单张不超过 8 MiB、2000 万像素，最多 6 张。不支持 RAW。原图及 EXIF（可能含拍摄位置）会私密保留；分享或下载原图时请留意这些信息。{{draft.existingPhotos?`已保存 ${draft.existingPhotos} 张，可在阅读页查看或移除。`:''}}</p><p v-if="fileError" class="j-field-error" role="alert">{{fileError}}</p><ul v-if="draft.files.length" class="j-file-list"><li v-for="(file,index) in draft.files" :key="index"><span>{{file.name}} <small>{{(file.size/1024/1024).toFixed(1)}} MiB</small></span><button type="button" class="j-text-button" @click="draft.files.splice(index,1); fileError=''">取消选择</button></li></ul><p v-if="draft.files.length" class="j-hint">{{draft.files.length}} 张照片会和文字一起保存。</p></div>
+     <div class="j-field j-upload" :class="{'is-dragging':dragging}"
+      @dragover.prevent="dragging=!busy&&!draft.attempt?.uncertain" @dragleave="dragging=false" @drop.prevent="dropFiles"><label for="entry-photos">为这段记忆加上照片 <span class="drop-hint">也可以拖到这里</span></label><input id="entry-photos" type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" multiple @change="selectFiles"><p class="j-hint">支持 JPEG、PNG、HEIC/HEIF（iPhone），单张不超过 8 MiB、2000 万像素，最多 6 张。不支持 RAW。原图及 EXIF（可能含拍摄位置）会私密保留；分享或下载原图时请留意这些信息。{{draft.existingPhotos?`已保存 ${draft.existingPhotos} 张，可在阅读页查看或移除。`:''}}</p><p v-if="fileError" class="j-field-error" role="alert">{{fileError}}</p><ul v-if="draft.files.length" class="j-file-list"><li v-for="(file,index) in draft.files" :key="index"><span>{{file.name}} <small>{{(file.size/1024/1024).toFixed(1)}} MiB</small></span><button type="button" class="j-text-button" @click="draft.files.splice(index,1); fileError=''">取消选择</button></li></ul><p v-if="draft.files.length" class="j-hint">{{draft.files.length}} 张照片会和文字一起保存。</p></div>
       </div>
       <aside class="album-editor-metadata" aria-label="经历的时间与归属"><h2>这一页的线索</h2><p class="j-muted">只留下记得的部分。</p>
      <div class="j-field-grid">

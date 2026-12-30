@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,nextTick,onBeforeUnmount,ref,watch} from 'vue';
+import {horizontalSwipe} from '../album/swipe';
 import type {Photo} from '../services/api';
 
 const props=withDefaults(defineProps<{photos:Photo[];removedPhotos:Photo[];busy:boolean;readonly?:boolean;active?:boolean}>(),{active:true});
@@ -41,7 +42,10 @@ function closePreview(restoreFocus=true){
  if(restoreFocus&&canShow.value&&trigger?.isConnected)trigger.focus({preventScroll:true});
 }
 function handleClosed(){if(!dialog.value?.open&&previewId.value!==null)closePreview();}
+const swipe=horizontalSwipe(stepPreview);
+const direction=ref(1);
 function stepPreview(delta:-1|1){
+ direction.value=delta;
  if(!canShow.value||!selectedPhoto.value)return;
  const next=props.photos[previewIndex.value+delta];
  if(next)choosePreview(next.id);
@@ -94,7 +98,7 @@ onBeforeUnmount(()=>closePreview(false));
      <div><span>记忆里的画面</span><strong aria-live="polite">{{previewIndex+1}} / {{photos.length}}</strong></div>
      <button type="button" class="photo-viewer-control photo-viewer-close" aria-label="关闭照片查看器" autofocus @click="closePreview()"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     </div>
-    <div :key="selectedPhoto.id" class="photo-viewer-stage">
+    <div :key="selectedPhoto.id" class="photo-viewer-stage" v-on="swipe" :style="{'--offset':direction*28+'px'}">
      <img v-if="!previewThumbnailFailed" :src="photoUrl(selectedPhoto.id)+'?thumbnail=true'" :alt="`第 ${previewIndex+1} 张照片`" :aria-hidden="originalReady" class="photo-viewer-thumb" :data-photo-id="selectedPhoto.id" decoding="async" @error="markPreviewThumbnailFailed">
      <img v-if="!isHeic(selectedPhoto)&&!originalFailed" :src="photoUrl(selectedPhoto.id)" :alt="`第 ${previewIndex+1} 张照片`" class="photo-viewer-full" :class="{'is-ready':originalReady}" :aria-hidden="!originalReady" :data-photo-id="selectedPhoto.id" decoding="async" @load="markOriginalReady" @error="markOriginalFailed">
      <p v-if="previewThumbnailFailed&&(originalFailed||isHeic(selectedPhoto))" class="photo-viewer-error" role="status">这张照片暂时无法读取。</p>
@@ -155,6 +159,8 @@ onBeforeUnmount(()=>closePreview(false));
 :global(html:has(.photo-viewer[open])) {overflow:hidden;scrollbar-gutter:stable}
 @media(prefers-reduced-motion:no-preference){
  .photo-viewer[open] {animation:photo-viewer-open 240ms cubic-bezier(.2,.8,.2,1) both}
+ .photo-viewer-stage {animation:photo-slide 220ms ease-out}
+ @keyframes photo-slide {from{opacity:.55;transform:translateX(var(--offset))}}
  .photo-viewer-full {transition:opacity 150ms ease-out}
  @keyframes photo-viewer-open {from{opacity:0;transform:scale(.98)}to{opacity:1;transform:none}}
 }

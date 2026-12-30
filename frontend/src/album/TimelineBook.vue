@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed,onMounted,onBeforeUnmount,ref,watch} from 'vue';
 import type {EntryDetail,Stage} from '../services/api';
+import {horizontalSwipe} from './swipe';
 import AlbumIcon from './AlbumIcon.vue';
 import './timeline-page-turn.css';
 
@@ -90,6 +91,7 @@ watch(()=>props.active,active=>{if(active===false){pendingId.value='';finishTurn
 onBeforeUnmount(()=>{pendingId.value='';finishTurn(undefined,false);sizingObserver?.disconnect();window.removeEventListener('resize',updateBookTop);});
 
 const requestedIndex=computed(()=>pendingId.value?Math.max(0,props.items.findIndex(item=>item.entry.id===pendingId.value)):index.value);
+const swipe=horizontalSwipe(delta=>turn(requestedIndex.value+delta));
 function turn(next:number){
  if(next<0||next>=props.items.length||props.active===false)return;
  const to=props.items[next].entry.id;
@@ -126,7 +128,7 @@ function favorite(item:EntryDetail){
    </ol>
    <div class="timeline-index-foot"><span>{{items.length}} 页记忆</span><a v-if="chapter" :href="`#/chapters/${chapter.id}`" class="j-text-link">本章简介与感悟</a></div>
   </aside>
-  <div class="timeline-book-leaves">
+  <div class="timeline-book-leaves" v-on="swipe">
 
    <div class="timeline-book-backing" aria-hidden="true"></div>
    <div class="timeline-leaf-window" :class="{'is-flipping':motion}" :aria-busy="!!motion" aria-live="polite">

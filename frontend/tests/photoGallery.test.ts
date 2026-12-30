@@ -1,3 +1,4 @@
+import {horizontalSwipe} from '../src/album/swipe.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -37,11 +38,11 @@ import ts from 'typescript';
 function setupGallery(){
  const raw=gallery.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'');
  const props=vue.reactive({photos:[{id:'first'},{id:'second'}],removedPhotos:[],busy:false,active:true,readonly:false});
- const setup=new Function('deps',`const {computed,nextTick,onBeforeUnmount,ref,watch,withDefaults,defineProps,defineEmits}=deps;
+ const setup=new Function('deps',`const {horizontalSwipe,computed,nextTick,onBeforeUnmount,ref,watch,withDefaults,defineProps,defineEmits}=deps;
  ${ts.transpile(raw,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext})};
  return {choosePreview,previewId,selectedPhoto,originalReady,dialog,stepPreview,closePreview,isHeic,originalUrl};`);
  const scope=vue.effectScope();
- const state=scope.run(()=>setup({...vue,withDefaults:(v:any)=>v,defineProps:()=>props,defineEmits:()=>()=>{},onBeforeUnmount:()=>{}}));
+ const state=scope.run(()=>setup({...vue,horizontalSwipe,withDefaults:(v:any)=>v,defineProps:()=>props,defineEmits:()=>()=>{},onBeforeUnmount:()=>{}}));
  return {scope,props,state};
 }
 test('directional selection is bounded in the current photo sequence',()=>{

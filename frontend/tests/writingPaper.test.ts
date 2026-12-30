@@ -8,7 +8,7 @@ const editor=readFileSync(new URL('../src/production/EditorForm.vue',import.meta
 const styles=readFileSync(new URL('../src/production/writingPaper.css',import.meta.url),'utf8');
 const js=ts.transpile(recovery.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,''),{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext});
 const make=new Function('computed','ref','defineProps','defineEmits',`${js}\nreturn {showRecovery,toggleRecovery};`);
-test('entry draft recovery is a collapsed disclosed status strip; other recovery views keep their normal refresh behavior',()=>{
+test('all draft panels refresh when expanded and stay quiet while collapsed',()=>{
  const calls:string[]=[];
  // defineEmits returns the actual event dispatcher.
  const create=(kind:string)=>make(computed,ref,()=>({kind,state:{items:[]}}),()=>((event:string)=>calls.push(event)));
@@ -23,11 +23,14 @@ test('entry draft recovery is a collapsed disclosed status strip; other recovery
  const fragment=create('fragment');
  fragment.toggleRecovery();
  assert.deepEqual(calls,['refresh','refresh']);
+ assert.equal(fragment.showRecovery.value,true);
+ fragment.toggleRecovery();
  assert.equal(fragment.showRecovery.value,false);
+ assert.deepEqual(calls,['refresh','refresh']);
 });
 test('urgent draft errors, conflicts, blocked submissions and recovery previews remain visible outside the collapsed list',()=>{
  const warningStart=recovery.indexOf('v-if="state.error"');
- const listStart=recovery.indexOf('v-show="kind!==\'entry\'||showRecovery"');
+ const listStart=recovery.indexOf('v-show="showRecovery"');
  const previewStart=recovery.indexOf('v-if="state.preview" class="draft-preview"');
  assert.ok(warningStart>=0&&warningStart<listStart);
  assert.ok(recovery.indexOf('v-if="state.status===\'conflict\'"')>=0&&recovery.indexOf('v-if="state.status===\'conflict\'"')<listStart);

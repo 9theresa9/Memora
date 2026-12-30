@@ -113,8 +113,8 @@
     the entrance. The return path has no transition class at all. */
  .archive-route-body[data-section-motion="backward"] .annual-review {--annual-arrive-side:-12px;}
  .archive-route-body[data-section-motion="forward"] .annual-review {--annual-arrive-side:12px;}
- .archive-route-body.archive-review-enter-active .annual-review .annual-year-hero {animation:annual-folio-open 470ms cubic-bezier(.2,.8,.2,1) both;transform-origin:left center;}
- .archive-route-body.archive-review-enter-active .annual-review .annual-year-digits>span {animation:annual-folio-digit 430ms cubic-bezier(.16,.8,.2,1) both;animation-delay:calc(50ms + var(--digit-beat,0)*36ms);}
+ .archive-route-body.archive-review-enter-active .annual-review .annual-year-hero {animation:annual-folio-open 360ms cubic-bezier(.2,.8,.2,1) both;transform-origin:left center;}
+ .archive-route-body.archive-review-enter-active .annual-review .annual-year-digits>span {animation:annual-folio-digit 300ms cubic-bezier(.16,.8,.2,1) both;animation-delay:calc(var(--digit-beat,0)*36ms);}
  .archive-route-body.archive-review-enter-active .annual-review .annual-chapter,.archive-route-body.archive-review-enter-active .annual-review .annual-memory-card {animation:none;}
  @keyframes annual-folio-open {from{opacity:.4;transform:perspective(900px) translateX(var(--annual-arrive-side,12px)) rotateY(-3deg);}to{opacity:1;transform:none;}}
  @keyframes annual-folio-digit {from{opacity:.55;transform:translateY(8px);}to{opacity:1;transform:none;}}
