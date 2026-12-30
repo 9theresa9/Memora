@@ -4,9 +4,29 @@
 
 ## A. 适用范围
 
-本文件是 common 维护的唯一接口说明。实现基线为 develop 的 `7ce2185` 和 iOS 的 `09d7e4e`。本次只校准现有行为与测试数据，未改变线上协议。原始重构与测试记录见 [迁移目录](docs/migration/) 和 [历史版本](https://github.com/9theresa9/personal-journal/blob/7ce2185ffa4a41df5cb1099d2c1786fe1ce468f7/API.md)。
+公共 HTTP 契约以此文件及 [路由清单](contracts/api-routes.json) 为准。核对基线为 develop `35808e3`。下列接入状态描述代码范围，部署以实际服务版本为准。
 
-- Java 21 接口服务、Vue 生产应用及 SwiftUI HTTPS 客户端各自实现传输和本地模型。
+### A1. 给 Theresa 的三端同步清单
+
+[可执行的合成请求与响应](contracts/mobile-sync.json) 包含以下六组示例。移动端使用与 Vue 相同的 HTTPS 服务。所有读取沿用同一账号的 Cookie 和 `Accept: application/json`，禁止在请求中指定其他账号，切换账号时清除原账号的内存结果、选择与阅读位置。
+
+| 能力 | 开发版本及接入方式 | 旧服务与旧客户端 |
+|---|---|---|
+| 往年今日 | `35808e3` 已有。`GET /api/home` 的 `anniversaries: Shortcut[]` 按服务器日历匹配同月同日，仅往年、精确到日、未删除，最多三条。2 月 29 日只匹配闰日。 | 字段缺失时隐藏该区。不要根据精确到月的占位日推算。 |
+| 日期与关键词 | `35808e3` 已有。`GET /api/suggestions?q=海边&day=2024-03-01` 返回至多五条 `Shortcut`，不是分页。q 去首尾空白，最长 200 个 UTF-16 单元，匹配标题、正文、感受、标签或地点，% 与 _ 按字面匹配。day 仅匹配精确日期。两项为交集，均空返回 []，按经历日期、创建时间倒序及 id 排序。 | 旧服务无此路由时保留原经历搜索。客户端按请求顺序和账号丢弃过期响应。 |
+| 年度书页 | `35808e3` 已有。`GET /api/review?year=2024&include=folio` 返回原 Review 顶层字段及 `details: EntryDetail[]`，当年最近六段，再补最多三段未重复珍藏。按经历 id 合并，空年为 []。 | 无 details 时用原年度概要和 `GET /api/entries?year=2024&page=0`。完整年份仍需分页。 |
+| 照片容量 | `35808e3` 已有。`GET /api/backups/status` 的 `photoBytes: long` 是本人经历和片段按照片关联累计的字节数，包含原图、已记录的缩略图、回收及已移除关联，旧内联照片按原字节大小计。共享原件可能按多条关联计入。 | 缺失显示未知，0 表示已统计且为零。该值不表示磁盘余量、去重占用或备份成功。 |
+| 摘要卡片 | 本轮新增。`GET /api/home?view=cards` 仅缩减 recentEntries，`GET /api/entries?view=cards` 缩减经历与关联，详见 F1。 | 默认仍返回完整数据。只用于只读列表，保留详情、时间轴和编辑的完整读取。旧服务忽略此参数仍可展示。 |
+| 单独珍藏 | 本轮新增。`POST /api/entries/{id}/highlight`。请求体 `{version:long>=0,highlight:boolean}`，均必填。成功 200 返回 `{id:string,version:long,highlight:boolean}`，版本加一。 | 现有完整编辑接口仍可用。新客户端须在服务支持后启用。不得把卡片摘要回写正文。 |
+
+`Shortcut.date` 是 ISO 日期或 null，未知日期的关键词命中可为 null。原始时间精度以详情为准。客户端应忽略未知响应字段，允许旧服务缺少新增字段。原生 iOS `02d38d4`、Android `295a197` 的网络层仍使用原 home、分页、review 与 backup 读取方式，未发现对上述扩展的直接消费。需要在各自分支接入并验收。
+
+写入前以 `/api/session` 确认当前账号，用 `GET /api/csrf` 返回的头名与 token，另带 `X-Archive-Account`、`Content-Type: application/json`。以下错误处理沿用 B 节。
+
+- 400 表示字段、日期、年份或版本不合法，缺账号头为 `EXPECTED_ACCOUNT_REQUIRED`。401 需重新验证会话，`SESSION_CHANGED` 时立即撤下旧内容。403 需核对权限和 CSRF，不跨账号重放。
+- 404 表示经历不存在、属于他人或已回收，不能仅凭 404 判定服务版本。409 表示版本冲突，先读取最新详情后让用户确认。写入超时同样先核对最新状态，禁止自动反转珍藏标记。
+
+- Java 21 接口服务、Vue、SwiftUI 与 Android Compose 客户端各自实现传输和本地模型。
 - 共享 JSON 是语言无关的测试输入与预期，不包含生产账号、照片或凭据。遇到不兼容变更时，先明确兼容窗口和字段迁移，再分别验证消费者。
 - 没有公开注册、阶段删除、感悟编辑或永久清理接口。管理员 CLI 不作为普通账户能力。
 
@@ -165,7 +185,7 @@ ExportHistory { items:ExportGeneration[], page:int, hasNext:boolean }
 | POST `/login` | application/x-www-form-urlencoded：username、password；CSRF | Accept JSON：200 `{username}`；HTML：重定向 `/app/` | username trim，账号匹配区分大小写；错误401，限流429 |
 | POST `/logout` | CSRF；Accept JSON时加X-Archive-Account | JSON 204；HTML重定向 `/login?logout` | session失效，删JSESSIONID；不能跨账号误登出 |
 | GET `/api/session` | 无 | 200 `{username}` | authenticated |
-| GET `/api/home` | 无 | Home | 往年今日按服务器日期取最多 3 条精确到日的本人经历，排除回收站 |
+| GET `/api/home` | 可选 view=cards | Home | 往年今日按服务器日期取最多 3 条精确到日的本人经历，排除回收站 |
 | GET `/api/suggestions` | 可选 q（最多 200 字）、day（YYYY-MM-DD） | Shortcut[] | 两项均空时返回空数组，组合查询按日期降序最多 5 条，排除回收站和其他账号 |
 | GET `/api/review` | 可选 year（1..9999）及 include=folio | Review，folio 额外返回 details:EntryDetail[]（最近 6 条及最多 3 条其他珍藏） | 缺year用服务器LocalDate.now年份；years降序，选年若无记录也加入 |
 
@@ -212,6 +232,10 @@ POST `/api/stages/{id}/reflections`，application/json：
 ## F. 经历与图片接口
 
 ### F1. 列表与详情
+
+GET `/api/home` 和 GET `/api/entries` 可选 `view=cards`。此模式仅供列表渲染，经历正文最多取前 320 个字符，感受、心情、地点与标签返回空串，感悟和已移除照片列表返回空数组。搜索和分页仍按完整记录执行。回收站不返回照片。详情与编辑须另取完整经历。省略该参数保持原响应。
+
+POST `/api/entries/{id}/highlight` 接受 JSON `{"version":0,"highlight":true}`。仅更新本人未删除经历的珍藏状态、版本及更新时间，成功返回 `{id, version, highlight}`。版本不一致返回 409，找不到记录返回 404。
 
 GET `/api/entries` →200 EntryPage。参数：
 
@@ -478,7 +502,7 @@ GET `/` 与 GET `/login` 均重定向到 `/app/`。登录失败或退出时只�
 
 可复现命令、执行分类和日志索引见随附《两项目既有基线验证》（`java-refactor-baseline.md`）；重构后需在新SHA重新执行全部门禁。
 
-本次源码路由终核覆盖88个显式HTTP方法/路径组合：44个`/api`操作、16个SPA shell/redirect、26个`JournalController`非`/api`入口（含健康检查、媒体与导出）、2个Security登录/登出操作。10个管理员CLI命令另列；静态assets、框架错误页与自动HEAD/OPTIONS不计为业务API。已逐类比对文档，没有发现缺失方法/路径。
+2026 年 10 月的历史核对覆盖 88 个显式HTTP方法/路径组合：44个`/api`操作、16个SPA shell/redirect、26个`JournalController`非`/api`入口（含健康检查、媒体与导出）、2个Security登录/登出操作。10个管理员CLI命令另列；静态assets、框架错误页与自动HEAD/OPTIONS不计为业务API。已逐类比对文档，没有发现缺失方法/路径。
 
 核心合同测试位置：
 

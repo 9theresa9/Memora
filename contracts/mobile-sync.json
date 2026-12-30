@@ -1,0 +1,169 @@
+{
+  "serverDay": "2026-03-01",
+  "cases": {
+    "home": {
+      "method": "GET",
+      "path": "/api/home",
+      "status": 200,
+      "response": {
+        "stages": [],
+        "recentEntries": [
+          {
+            "id": "00000000-0000-4000-8000-000000000042",
+            "stageId": null,
+            "stageTitle": null,
+            "title": "海边来信",
+            "body": "春天去看海。",
+            "feelings": "安静",
+            "occurredOn": "2024-03-01",
+            "precision": "DAY",
+            "category": "DAILY",
+            "mood": "",
+            "place": "海边",
+            "tags": "",
+            "highlight": false,
+            "version": 0,
+            "deleted": false,
+            "dateLabel": "2024 年 3 月 1 日",
+            "categoryLabel": "日常生活"
+          }
+        ],
+        "latestReflection": null,
+        "anniversaries": [
+          {
+            "id": "00000000-0000-4000-8000-000000000042",
+            "title": "海边来信",
+            "date": "2024-03-01"
+          }
+        ]
+      }
+    },
+    "search": {
+      "method": "GET",
+      "path": "/api/suggestions?q=%E6%B5%B7%E8%BE%B9&day=2024-03-01",
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000042",
+          "title": "海边来信",
+          "date": "2024-03-01"
+        }
+      ]
+    },
+    "folio": {
+      "method": "GET",
+      "path": "/api/review?year=2024&include=folio",
+      "status": 200,
+      "response": {
+        "year": 2024,
+        "years": [
+          2024
+        ],
+        "total": 1,
+        "highlights": 0,
+        "stageCount": 0,
+        "categoryCounts": [
+          {
+            "label": "日常生活",
+            "count": 1
+          }
+        ],
+        "entries": [],
+        "details": [
+          {
+            "entry": {
+              "id": "00000000-0000-4000-8000-000000000042",
+              "stageId": null,
+              "stageTitle": null,
+              "title": "海边来信",
+              "body": "春天去看海。",
+              "feelings": "安静",
+              "occurredOn": "2024-03-01",
+              "precision": "DAY",
+              "category": "DAILY",
+              "mood": "",
+              "place": "海边",
+              "tags": "",
+              "highlight": false,
+              "version": 0,
+              "deleted": false,
+              "dateLabel": "2024 年 3 月 1 日",
+              "categoryLabel": "日常生活"
+            },
+            "photos": [],
+            "reflections": [],
+            "removedPhotos": []
+          }
+        ]
+      }
+    },
+    "capacity": {
+      "method": "GET",
+      "path": "/api/backups/status",
+      "status": 200,
+      "response": {
+        "photoBytes": 0,
+        "systemBackup": {
+          "status": "UNCONFIGURED",
+          "verification": "UNVERIFIED",
+          "scheduled": false,
+          "offsite": false
+        },
+        "contentExport": {
+          "kind": "OWNER_CONTENT_EXPORT",
+          "includesCredentials": false,
+          "restorable": false
+        }
+      }
+    },
+    "cards": {
+      "method": "GET",
+      "path": "/api/entries?view=cards",
+      "status": 200,
+      "response": {
+        "page": 0,
+        "hasNext": false,
+        "items": [
+          {
+            "entry": {
+              "id": "00000000-0000-4000-8000-000000000042",
+              "stageId": null,
+              "stageTitle": null,
+              "title": "海边来信",
+              "body": "春天去看海。",
+              "feelings": "",
+              "occurredOn": "2024-03-01",
+              "precision": "DAY",
+              "category": "DAILY",
+              "mood": "",
+              "place": "",
+              "tags": "",
+              "highlight": false,
+              "version": 0,
+              "deleted": false,
+              "dateLabel": "2024 年 3 月 1 日",
+              "categoryLabel": "日常生活"
+            },
+            "photos": [],
+            "reflections": [],
+            "removedPhotos": []
+          }
+        ]
+      }
+    },
+    "highlight": {
+      "method": "POST",
+      "path": "/api/entries/00000000-0000-4000-8000-000000000042/highlight",
+      "body": {
+        "version": 0,
+        "highlight": true
+      },
+      "status": 200,
+      "response": {
+        "id": "00000000-0000-4000-8000-000000000042",
+        "version": 1,
+        "highlight": true
+      }
+    }
+  }
+}
