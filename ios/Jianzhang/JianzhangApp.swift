@@ -356,6 +356,7 @@ struct ReadingScroll<Content:View>:View {
             ScrollViewReader { proxy in
                 ScrollView {
                     content()
+                        .frame(maxWidth:.infinity,alignment:.center)
                         .background {
                             GeometryReader { page in
                                 let travel=page.size.height-viewport.size.height
@@ -367,6 +368,7 @@ struct ReadingScroll<Content:View>:View {
                         }
                         .id(key)
                 }
+                .frame(width:viewport.size.width,height:viewport.size.height)
                 .coordinateSpace(name:key)
                 .scrollDismissesKeyboard(.interactively)
                 .onAppear {

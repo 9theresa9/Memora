@@ -17,7 +17,7 @@ final class BookTests: XCTestCase {
 
     // Only this offline suite records screenshots, never the service-login tests.
     private func capture(_ label:String) {
-        let image=XCTAttachment(data:app.screenshot().pngRepresentation,uniformTypeIdentifier:"public.png")
+        let image=XCTAttachment(data:XCUIScreen.main.screenshot().pngRepresentation,uniformTypeIdentifier:"public.png")
         image.name="Jianzhang-"+label+".png"
         image.lifetime = .keepAlways
         add(image)
