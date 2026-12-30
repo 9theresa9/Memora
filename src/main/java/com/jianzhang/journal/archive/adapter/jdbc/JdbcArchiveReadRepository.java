@@ -15,12 +15,22 @@ public class JdbcArchiveReadRepository implements ArchiveReadRepository {
     private final JdbcTemplate db;
     public JdbcArchiveReadRepository(JdbcTemplate db){this.db=db;}
     private static final String STAGES="SELECT s.*, (SELECT COUNT(*) FROM entries e WHERE e.stage_id=s.id AND e.owner=s.owner AND e.deleted_at IS NULL) experience_count, (SELECT COUNT(*) FROM reflections r WHERE r.stage_id=s.id AND r.owner=s.owner) reflection_count FROM stages s ";
-    private static final String ENTRIES="SELECT e.*,s.title stage_title FROM entries e LEFT JOIN stages s ON s.id=e.stage_id AND s.owner=e.owner ";
+    private static final String WITH_STAGE=" FROM entries e LEFT JOIN stages s ON s.id=e.stage_id AND s.owner=e.owner ";
+    private static final String ENTRIES="SELECT e.*,s.title stage_title"+WITH_STAGE;
+    // Keep the full columns available to WHERE, but only transfer the visible excerpt to the JVM.
+    private static final String CARDS="""
+        SELECT e.id,e.stage_id,s.title stage_title,e.title,SUBSTRING(e.body,1,320) body,
+               '' feelings,e.occurred_on,e.date_precision,e.category,'' mood,'' place,'' tags,
+               e.highlight,e.version,e.deleted_at
+        """+WITH_STAGE;
     private static final RowMapper<Stage> STAGE=(r,n)->new Stage(r.getString("id"),r.getString("title"),r.getString("summary"),(Integer)r.getObject("start_year"),(Integer)r.getObject("end_year"),r.getBoolean("ongoing"),r.getLong("version"),r.getLong("experience_count"),r.getLong("reflection_count"));
     private static final RowMapper<Entry> ENTRY=(r,n)->mapEntry(r);
     private static Entry mapEntry(ResultSet r)throws SQLException {
         LocalDate date=r.getObject("occurred_on",LocalDate.class);String precision=r.getString("date_precision"),category=r.getString("category");
-        return new Entry(r.getString("id"),r.getString("stage_id"),r.getString("stage_title"),r.getString("title"),r.getString("body"),r.getString("feelings"),date,precision,category,r.getString("mood"),r.getString("place"),r.getString("tags"),r.getBoolean("highlight"),r.getLong("version"),r.getObject("deleted_at")!=null,dateLabel(date,precision),categoryLabel(category));
+        String body=r.getString("body");
+        // A UTF-16 database can stop a substring between the two halves of an emoji.
+        if(!body.isEmpty()&&Character.isHighSurrogate(body.charAt(body.length()-1)))body=body.substring(0,body.length()-1);
+        return new Entry(r.getString("id"),r.getString("stage_id"),r.getString("stage_title"),r.getString("title"),body,r.getString("feelings"),date,precision,category,r.getString("mood"),r.getString("place"),r.getString("tags"),r.getBoolean("highlight"),r.getLong("version"),r.getObject("deleted_at")!=null,dateLabel(date,precision),categoryLabel(category));
     }
     public List<Stage> findStages(String owner){return db.query(STAGES+"WHERE s.owner=? ORDER BY CASE WHEN s.start_year IS NULL THEN 1 ELSE 0 END,s.start_year,s.created_at",STAGE,owner);}
     public Optional<Stage> findStage(String owner,String id){return db.query(STAGES+"WHERE s.owner=? AND s.id=?",STAGE,owner,id).stream().findFirst();}
@@ -53,12 +63,12 @@ public class JdbcArchiveReadRepository implements ArchiveReadRepository {
         matchKeywords(keyword,sql,params);
         return db.query(sql+NEWEST+" LIMIT 5",SHORTCUT,params.toArray());
     }
-    public List<Entry> findRecentEntries(String owner){
-        return db.query(ENTRIES+"WHERE e.owner=? AND e.deleted_at IS NULL"+NEWEST+" LIMIT 3",ENTRY,owner);
+    public List<Entry> findRecentEntries(String owner,boolean cards){
+        return db.query((cards?CARDS:ENTRIES)+"WHERE e.owner=? AND e.deleted_at IS NULL"+NEWEST+" LIMIT 3",ENTRY,owner);
     }
-    public List<Entry> findEntries(String owner,EntrySearch search){
+    public List<Entry> findEntries(String owner,EntrySearch search,boolean cards){
         String q=search.q();Integer year=search.year();String category=search.category(),stageId=search.stageId();boolean highlight=search.highlight(),trash=search.trash();int page=search.page();
-        StringBuilder sql=new StringBuilder(ENTRIES+"WHERE e.owner=? AND e.deleted_at IS "+(trash?"NOT ":"")+"NULL");List<Object> params=new ArrayList<>();params.add(owner);
+        StringBuilder sql=new StringBuilder((cards?CARDS:ENTRIES)+"WHERE e.owner=? AND e.deleted_at IS "+(trash?"NOT ":"")+"NULL");List<Object> params=new ArrayList<>();params.add(owner);
         matchKeywords(q,sql,params);
         if(year!=null){
             sql.append(" AND e.occurred_on BETWEEN ? AND ?");

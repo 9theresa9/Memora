@@ -43,6 +43,37 @@ class EntryListQueryTest {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 
+    @Test void cardQueriesKeepSearchAndPaginationWithoutShippingLongText() throws Exception {
+        String body="简".repeat(319)+"🌊"+"章".repeat(49680)+"needle";
+        String id=entry(owner,null,"Card","DAY",LocalDate.of(2026,1,1));
+        db.update("UPDATE entries SET body=?,feelings=? WHERE id=?",body,"private feelings",id);
+        String active=photo(id,false,0);
+        photo(id,true,1);
+        reflection(owner,id,"private note",LocalDateTime.of(2026,2,1,0,0));
+        photo(entry("foreign-"+owner,null,"Other","DAY",LocalDate.of(2026,1,1)),false,0);
+        mvc.perform(get("/api/backups/status").with(user(owner))).andExpect(jsonPath("$.photoBytes").value(6));
+        var compact=mvc.perform(get("/api/entries").param("view","cards").param("q","needle").with(user(owner)))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(jsonPath("$.items[0].entry.id").value(id)).andExpect(jsonPath("$.items[0].entry.feelings").value(""))
+            .andExpect(jsonPath("$.items[0].reflections").isEmpty()).andExpect(jsonPath("$.items[0].removedPhotos").isEmpty())
+            .andExpect(jsonPath("$.items[0].photos[0].id").value(active))
+            .andReturn().getResponse().getContentAsByteArray();
+        assertThat(compact.length).isLessThan(2000);
+        var full=mvc.perform(get("/api/entries").param("q","needle").with(user(owner)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(compact.length*50).isLessThan(full.length);
+        System.out.printf("Synthetic UTF-8 list response %d bytes, card %d bytes%n",full.length,compact.length);
+        var excerpt=json.readTree(compact).get("items").get(0).get("entry").get("body").asString();
+        assertThat(body).startsWith(excerpt);
+        mvc.perform(get("/api/home").param("view","cards").with(user(owner)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.recentEntries[0].body").value(excerpt));
+        mvc.perform(get("/api/entries").with(user(owner))).andExpect(jsonPath("$.items[0].entry.body").value(body))
+            .andExpect(jsonPath("$.items[0].reflections[0].body").value("private note"));
+        archive.setHighlight(owner,id,0,true);
+        assertThat(archive.entry(owner,id,false).body()).isEqualTo(body);
+        assertThat(archive.entry(owner,id,false).feelings()).isEqualTo("private feelings");
+    }
+
     @ParameterizedTest(name="{0} entries keep the same bounded page-query cost")
     @ValueSource(ints={0,1,20,21})
     void pageQueriesAreBoundedAndLoadOnlyVisibleOwnedMetadata(int count) throws Exception {
@@ -59,7 +90,7 @@ class EntryListQueryTest {
 
         QueryLog queries = new QueryLog(db.getDataSource());
         ApiController controller = new ApiController(new ArchiveService(new JdbcTemplate(queries), assets, new com.jianzhang.journal.archive.adapter.jdbc.JdbcArchiveReadRepository(new JdbcTemplate(queries)),new com.jianzhang.journal.archive.adapter.jdbc.JdbcArchiveOverviewQueries(new JdbcTemplate(queries))), exports);
-        ApiController.Page page = controller.entries(() -> owner, "", null, "", "", false, false, 0);
+        ApiController.Page page = controller.entries(() -> owner, "", null, "", "", false, false, 0,"");
         List<String> expected = new ArrayList<>(ids); Collections.reverse(expected);
         assertThat(page.items()).extracting(item -> item.entry().id()).containsExactlyElementsOf(expected.stream().limit(20).toList());
         assertThat(page.page()).isZero();
@@ -143,7 +174,7 @@ class EntryListQueryTest {
             .param("category","WORK").param("stageId",stage).param("highlight","true")))).containsExactly(chosen);
         QueryLog queries = new QueryLog(db.getDataSource());
         ApiController controller = new ApiController(new ArchiveService(new JdbcTemplate(queries), assets, new com.jianzhang.journal.archive.adapter.jdbc.JdbcArchiveReadRepository(new JdbcTemplate(queries)),new com.jianzhang.journal.archive.adapter.jdbc.JdbcArchiveOverviewQueries(new JdbcTemplate(queries))), exports);
-        assertThat(controller.entries(() -> owner,"literal %_! needle",2024,"WORK",stage,true,false,0).items()).hasSize(1);
+        assertThat(controller.entries(() -> owner,"literal %_! needle",2024,"WORK",stage,true,false,0,"").items()).hasSize(1);
         assertThat(queries.executions).as("stage ownership validation adds one query").hasSize(4);
         JsonNode trash = list(get("/api/entries").param("trash","true"));
         assertThat(entryIds(trash)).containsExactly(trashed);

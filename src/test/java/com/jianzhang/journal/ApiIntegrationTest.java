@@ -310,6 +310,20 @@ class ApiIntegrationTest {
         mvc.perform(get("/api/suggestions").param("q","Book").with(user(owner))).andExpect(jsonPath("$",hasSize(0)));
         mvc.perform(get("/api/home").with(user(owner))).andExpect(jsonPath("$.anniversaries",hasSize(0)));
     }
+    @Test void highlightRequiresCurrentOwnerAndVersionAndChangesOnlyTheFlag() throws Exception {
+        String id=entryFixture(owner);
+        String path="/api/entries/"+id+"/highlight";
+        var update=Map.of("highlight",true,"version",0);
+        mvc.perform(write(path,Map.of("highlight",true))).andExpect(status().isBadRequest());
+        mvc.perform(write("/api/entries/"+entryFixture("other-"+owner)+"/highlight",update)).andExpect(status().isNotFound());
+        mvc.perform(write(path,update)).andExpect(status().isOk()).andExpect(jsonPath("$.id",is(id)))
+            .andExpect(jsonPath("$.highlight",is(true))).andExpect(jsonPath("$.version",is(1)));
+        mvc.perform(write(path,update)).andExpect(status().isConflict());
+        mvc.perform(get("/api/entries/"+id).with(user(owner))).andExpect(jsonPath("$.entry.body",is("Synthetic fixture")));
+        service.changeTrash(owner,id,1,true);
+        mvc.perform(write(path,update)).andExpect(status().isNotFound());
+        mvc.perform(write(path,Map.of("highlight",false,"version",2))).andExpect(status().isNotFound());
+    }
     private String entryFixture(String fixtureOwner) {
         Forms.EntryForm form = new Forms.EntryForm(); form.setBody("Synthetic fixture"); form.setPrecision("UNKNOWN");
         return service.saveEntry(fixtureOwner, null, form, null);

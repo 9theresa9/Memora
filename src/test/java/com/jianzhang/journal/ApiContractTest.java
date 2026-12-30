@@ -37,7 +37,50 @@ class ApiContractTest {
         try (var resource = getClass().getResourceAsStream("/contracts/api-routes.json")) {
             assertThat(resource).isNotNull();
             String[] expected = new JsonMapper().readValue(new String(resource.readAllBytes(), StandardCharsets.UTF_8), String[].class);
-            assertThat(operations).hasSize(45).containsExactly(expected);
+            assertThat(operations).hasSize(46).containsExactly(expected);
+        }
+    }
+
+    @Test void nativeClientExamplesMatchAuthenticatedResponses() throws Exception {
+        var json=new JsonMapper();
+        var owner="example-"+UUID.randomUUID();
+        var client=mvc();
+        try(var stream=getClass().getResourceAsStream("/contracts/mobile-sync.json")){
+            var cases=json.readTree(Objects.requireNonNull(stream)).get("cases");
+            var entry=cases.get("home").get("response").get("recentEntries").get(0);
+            var form=new Forms.EntryForm();
+            form.setTitle(entry.get("title").asString());
+            form.setBody(entry.get("body").asString());
+            form.setFeelings(entry.get("feelings").asString());
+            form.setPlace(entry.get("place").asString());
+            form.setOccurredOn(LocalDate.parse(entry.get("occurredOn").asString()));
+            form.setPrecision("DAY");
+            String id=archive.saveEntry(owner,null,form,List.of());
+            String sample=entry.get("id").asString();
+            for(String name:List.of("home","search","folio","capacity","cards","highlight")){
+                var example=cases.get(name);
+                var path=java.net.URI.create(example.get("path").asString().replace(sample,id));
+                var request=example.has("body")
+                    ?post(path).header("X-Archive-Account",owner).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(example.get("body").toString())
+                    :get(path);
+                var response=client.perform(request.with(user(owner)))
+                    .andExpect(status().is(example.get("status").asInt()))
+                    .andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse();
+                var expected=json.readTree(example.get("response").toString().replace(sample,id));
+                var actual=json.readTree(response.getContentAsByteArray());
+                if(name.equals("home")){
+                    // The running server uses its own calendar, unlike the fixed fixture.
+                    assertThat(actual.get("recentEntries")).isEqualTo(expected.get("recentEntries"));
+                    assertThat(actual.get("anniversaries").isArray()).isTrue();
+                }else assertThat(actual).as(name).isEqualTo(expected);
+            }
+            var path="/api/entries/"+id+"/highlight";
+            client.perform(post(path).with(user(owner)).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+            client.perform(post(path).with(user(owner)).with(csrf()).header("X-Archive-Account","changed")
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("SESSION_CHANGED"));
         }
     }
 
