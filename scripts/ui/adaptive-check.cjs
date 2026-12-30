@@ -61,6 +61,7 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await page.fill('#password','demo');
  await click('.archive-login-form button');
  await checkPage('home','.album-cover-open');
+ assert.deepEqual(await page.locator('.book-mast nav a').allTextContents(),['书册','时间轴','经历与相册','年度回望']);
  await click('.home-ribbons button:nth-of-type(2)');
  await find('.archive-contents-cover img[src*="train"]').waitFor();
  await find('.home-ribbons a').waitFor();
@@ -101,18 +102,30 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await page.locator('.is-flipping').waitFor({state:'detached'});
  await click('.timeline-book-controls button:last-child');
  await page.locator('.is-flipping').waitFor({state:'detached'});
+ const sheet=find('.timeline-page-front');
+ const readingOffset=await sheet.evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop;});
+ assert.ok(readingOffset>300);
  await click('[data-reading-leaf="qa-entry-2"]');
  await checkPage('entry','.photo-preview-trigger');
  await motion('read-in');
  await click('.photo-preview-trigger');
+ await find('.photo-viewer-full.is-ready').waitFor();
  await find('.photo-viewer-stage').evaluate(node=>{
+  const r=node.getBoundingClientRect();
   for(const [type,span] of [['touchstart',50],['touchmove',105],['touchend',0]]){
    const event=new Event(type,{bubbles:true});
-   const pair=[100,100+span].map((clientX,identifier)=>({identifier,clientX,clientY:150}));
+   const pair=[-1,1].map((side,identifier)=>({
+    identifier,clientX:r.left+r.width*.65+side*span/2,clientY:r.top+r.height/2
+   }));
    Object.assign(event,{touches:span?pair:[],changedTouches:pair});
    node.dispatchEvent(event);
   }
  });
+ const moved=await find('.photo-viewer-stage').evaluate(el=>{
+  const matrix=new DOMMatrix(getComputedStyle(el.querySelector('.is-ready')).transform);
+  return [matrix.a,matrix.e/el.clientWidth];
+ });
+ assert.ok(Math.abs(moved[0]-2.1)<.01&&Math.abs(moved[1]+.165)<.015,'pinch keeps its focal point');
  await click('[aria-label="还原照片"]');
  await click('[aria-label="放大照片"]');
  await swipe('.photo-viewer-stage',252,72);
@@ -130,18 +143,49 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await click('[data-reading-return]');
  await checkPage('timeline','.timeline-book');
  assert.equal(await find('.timeline-page-counter').innerText(),'03 / 06');
+ // The viewport can grow when WebKit retracts its browser chrome.
+ const restored=await sheet.evaluate(el=>({top:el.scrollTop,max:el.scrollHeight-el.clientHeight}));
+ assert.ok(Math.abs(restored.top-Math.min(restored.max,readingOffset))<5,'return to the same paragraph');
  await click('.timeline-bookmark');
  await checkPage('home','.archive-home-book');
  await click('.book-mast nav [href="#/entries"]');
  await checkPage('entries','.album-grid');
  await motion('archive-photo-fan');
+ await click('.album-save');
+ await find('.album-save').evaluate(el=>el.scrollIntoView({block:'center'}));
+ await page.waitForFunction(()=>document.querySelector('.album-save')?.getAttribute('aria-pressed')==='false');
+ await click('.album-save');
+ await page.waitForFunction(()=>document.querySelector('.album-save')?.getAttribute('aria-pressed')==='true');
  await click('.album-segment button:last-child');
  await find('.j-entry-list').waitFor();
+ const last='[data-album-entry="qa-entry-5"]';
+ await find(last).evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+ await find(last).evaluate(el=>el.addEventListener('pointerdown',()=>window.listTop=scrollY,{once:true}));
+ await click(last);
+ const listTop=await page.evaluate(()=>window.listTop);
+ assert.ok(listTop>0,'fixture starts below the fold');
+ await click('[data-reading-return]');
+ await checkPage('entries','.j-entry-list');
+ assert.equal(await page.evaluate(()=>document.activeElement.dataset.albumEntry),'qa-entry-5');
+ const listPosition=await page.evaluate(()=>({y:scrollY,max:document.documentElement.scrollHeight-innerHeight}));
+ assert.ok(Math.abs(listPosition.y-Math.min(listTop,listPosition.max))<5,'return to list scroll position');
  await click('.album-segment button:first-child');
+ await click('.album-grid-reading');
+ await page.waitForURL('**/#/entries/qa-entry-0');
+ await find('[data-reading-return]').waitFor();
+ await page.goBack();
+ await checkPage('entries','.album-grid');
+ assert.equal(await page.evaluate(()=>document.activeElement.dataset.albumEntry),'qa-entry-0');
  await click('.book-mast nav [href="#/review"]');
  await checkPage('review','.annual-review');
  await motion('annual-folio-open');
  await motion('annual-folio-digit');
+ const excerpt=await find('.annual-cover-excerpt').innerText();
+ assert.ok(excerpt.startsWith('合成验收记录')&&excerpt.length<=161);
+ assert.equal(await find('.annual-index').evaluate(el=>el.open),false);
+ await click('.annual-index summary');
+ await find('.annual-cover-colophon').waitFor();
+ await click('.annual-index summary');
  await click('.open-story');
  await click('.year-story footer button:last-child');
  assert.match(await find('.year-story header').innerText(),/2 \//);
@@ -197,6 +241,18 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
   assert.deepEqual(tooSmall,[],'Touch editing controls must keep a 16px minimum font');
  }
  assert.doesNotMatch(await find('.draft-save-status').innerText(),/等待暂存/);
+ const selection=el=>[el.selectionStart,el.selectionEnd];
+ const text='长文'.repeat(25000);
+ await page.fill('#entry-body',text);
+ await find('#entry-body').evaluate(el=>el.setSelectionRange(500,520));
+ await click('.focus-write');
+ await find('.writing-room textarea').waitFor();
+ assert.deepEqual(await find('.writing-room textarea').evaluate(selection),[500,520]);
+ await find('.writing-room textarea').evaluate(el=>el.setSelectionRange(451,454));
+ await click('.writing-room header button');
+ await find('.album-editor-writing .j-field #entry-body').waitFor();
+ assert.deepEqual(await find('#entry-body').evaluate(selection),[451,454]);
+ assert.equal(await find('#entry-body').inputValue(),text);
  await click('.focus-write');
  await page.fill('.writing-room textarea','只有本页的合成正文');
  await click('.writing-room header button');

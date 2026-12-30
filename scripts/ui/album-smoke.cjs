@@ -19,6 +19,7 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
 (async()=>{
  await mkdir(out,{recursive:true});
  const adaptive=process.argv.includes('--adaptive');
+ if(adaptive)details[2].entry.body+='沿着海岸慢慢走。'.repeat(300);
  const mobile=adaptive&&process.argv.includes('--webkit');
  const browser=mobile?await webkit.launch():await chromium.launch({
   executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,
@@ -39,6 +40,16 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
   if(url.pathname==='/api/stages')return json(stages);
   if(url.pathname.startsWith('/api/stages/'))return json({stage:stages[0],entries:details.map(x=>x.entry),reflections:details[0].reflections});
   if(url.pathname==='/api/entries'){if(Number(url.searchParams.get('year'))===holdYear&&holdYear){heldYearRequests++;await new Promise(resolve=>releaseYear=resolve);}if(failEntries)return json({message:'Synthetic read failed'},503);const pageNo=Number(url.searchParams.get('page')||0),items=url.searchParams.get('q')==='no-results'?[]:pageNo?[details[5]]:url.searchParams.get('year')==='2025'?(removeAnnualLater?[annual2025]:[annual2025,annual2025Later]):url.searchParams.get('year')==='2026'?details.filter(x=>x.entry.occurredOn):details;return json({items,page:pageNo,hasNext:!pageNo&&items.length>0});}
+  if(url.pathname.endsWith('/highlight')){
+   const item=details.find(item=>item.entry.id===url.pathname.split('/')[3]);
+   assert.equal(route.request().method(),'POST');
+   const {version,highlight}=route.request().postDataJSON();
+   assert.equal(version,item.entry.version);
+   assert.equal(highlight,!item.entry.highlight);
+   item.entry.version++;
+   item.entry.highlight=highlight;
+   return json({id:item.entry.id,version:version+1,highlight});
+  }
   if(url.pathname.startsWith('/api/entries/'))return json([...details,annual2025,annual2025Later].find(x=>x.entry.id===url.pathname.split('/')[3])||details[0]);
   if(url.pathname==='/api/drafts')return json([]);
   if(url.pathname.startsWith('/api/drafts/')){const data=route.request().postDataJSON();const value={...data,id:url.pathname.split('/')[3],revision:(data.revision||0)+1,createdAt:'2026-10-08T00:00:00Z',updatedAt:'2026-10-08T00:00:00Z',expiresAt:'2026-10-15T00:00:00Z',target:{status:data.targetId?'CURRENT':'NEW',currentVersion:data.targetVersion??null,currentId:data.targetId??null}};drafts.set(value.id,value);return json(value);}
