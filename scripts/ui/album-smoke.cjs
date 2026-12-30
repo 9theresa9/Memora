@@ -19,6 +19,11 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
 (async()=>{
  await mkdir(out,{recursive:true});
  const adaptive=process.argv.includes('--adaptive');
+ const longBook=process.argv.includes('--long-timeline');
+ if(longBook){
+  while(details.length<20)details.push({...details[0],entry:{...details[0].entry,id:'qa-entry-'+details.length}});
+  for(const item of details)item.entry.body='日'.repeat(49999)+'终';
+ }
  if(adaptive)details[2].entry.body+='沿着海岸慢慢走。'.repeat(300);
  const mobile=adaptive&&process.argv.includes('--webkit');
  const browser=mobile?await webkit.launch():await chromium.launch({
@@ -39,7 +44,11 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
   if(url.pathname==='/api/home')return json({anniversaries:[{id:'qa-entry-0',title:titles[0],date:'2022-10-01'}],stages,recentEntries:details.slice(0,3).map(x=>x.entry),latestReflection:{body:details[0].reflections[1].body,createdAt:'2026-10-08',targetTitle:titles[0],targetPath:'/entries/qa-entry-0'}});
   if(url.pathname==='/api/stages')return json(stages);
   if(url.pathname.startsWith('/api/stages/'))return json({stage:stages[0],entries:details.map(x=>x.entry),reflections:details[0].reflections});
-  if(url.pathname==='/api/entries'){if(Number(url.searchParams.get('year'))===holdYear&&holdYear){heldYearRequests++;await new Promise(resolve=>releaseYear=resolve);}if(failEntries)return json({message:'Synthetic read failed'},503);const pageNo=Number(url.searchParams.get('page')||0),items=url.searchParams.get('q')==='no-results'?[]:pageNo?[details[5]]:url.searchParams.get('year')==='2025'?(removeAnnualLater?[annual2025]:[annual2025,annual2025Later]):url.searchParams.get('year')==='2026'?details.filter(x=>x.entry.occurredOn):details;return json({items,page:pageNo,hasNext:!pageNo&&items.length>0});}
+  if(url.pathname==='/api/entries'){if(Number(url.searchParams.get('year'))===holdYear&&holdYear){heldYearRequests++;await new Promise(resolve=>releaseYear=resolve);}if(failEntries)return json({message:'Synthetic read failed'},503);const pageNo=Number(url.searchParams.get('page')||0),items=url.searchParams.get('q')==='no-results'?[]:pageNo?[details[5]]:url.searchParams.get('year')==='2025'?(removeAnnualLater?[annual2025]:[annual2025,annual2025Later]):url.searchParams.get('year')==='2026'?details.filter(x=>x.entry.occurredOn):details;const cards=url.searchParams.get('view')==='cards';
+   return json({items:cards?items.map(item=>({
+    entry:{...item.entry,body:item.entry.body.slice(0,320),feelings:'',mood:'',place:'',tags:''},
+    photos:item.photos,reflections:[],removedPhotos:[]
+   })):items,page:pageNo,hasNext:!pageNo&&items.length>0});}
   if(url.pathname.endsWith('/highlight')){
    const item=details.find(item=>item.entry.id===url.pathname.split('/')[3]);
    assert.equal(route.request().method(),'POST');
@@ -66,6 +75,32 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  const go=async hash=>{await page.goto(base+'/app/'+hash);await ready();};
  const screenshots=process.env.ALBUM_QA_SCREENSHOTS!=='0';const capture=async name=>{if(screenshots)await page.screenshot({path:path.join(out,name+'.jpg'),fullPage:true,type:'jpeg',quality:88,timeout:60000});};
  const noOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'No horizontal page overflow');
+ if(longBook){
+  // Count uncompressed JSON bodies for the open book, including speculative reads.
+  const responses=[];
+  page.on('response',response=>{
+   if(new URL(response.url()).pathname.startsWith('/api/entries'))responses.push(response);
+  });
+  let release;
+  const wait=new Promise(resolve=>{release=resolve;});
+  await page.route('**/api/entries/qa-entry-0?*',async route=>{await wait;await route.fallback();});
+  try{
+   await go('#/timeline');
+   await page.locator('.timeline-page-status').waitFor();
+   assert.equal(await page.locator('.timeline-leaf-body').evaluate(el=>el.textContent.length),320);
+   assert.equal(await page.locator('.timeline-leaf-list button').count(),20);
+  }finally{release();}
+  await page.waitForFunction(()=>document.querySelector('.timeline-leaf-body')?.textContent.endsWith('终'));
+  await page.waitForTimeout(800);
+  const bytes=(await Promise.all(responses.map(async response=>(await response.body()).length))).reduce((a,b)=>a+b,0);
+  const full=Buffer.byteLength(JSON.stringify({items:details,page:0,hasNext:true}));
+  console.log(JSON.stringify({full,bytes,requests:responses.length}));
+  assert.equal(responses.length,3,'directory, selected page and one neighbour');
+  assert.ok(bytes<full*.15,'reading one page should not fetch the entire book');
+  assert.equal(await page.locator('.timeline-leaf-body').evaluate(el=>el.textContent.length),50000);
+  assert.deepEqual(errors,[]);
+  return;
+ }
  if(adaptive){
   await require('./adaptive-check.cjs')({page,base,mobile,noOverflow,setSession:valid=>{sessionValid=valid;},out});
   assert.deepEqual(errors,[]);

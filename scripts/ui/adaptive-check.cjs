@@ -74,10 +74,19 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await find('#book-options mark').waitFor();
  assert.equal(await find('#book-options mark').textContent(),'海边');
  await page.keyboard.press('Escape');
+ const pagesRead=[];
+ page.on('request',req=>{
+  const url=new URL(req.url());
+  if(url.pathname.startsWith('/api/entries'))pagesRead.push(url);
+ });
  if(mobile)await find('.album-cover-open').tap();
  else await click('.album-cover-open');
  await checkPage('timeline','.timeline-book');
  await motion('chapter-board-open');
+ await find('.timeline-leaf-feeling').waitFor();
+ assert.equal(pagesRead[0].searchParams.get('view'),'cards');
+ assert.equal(pagesRead[1].pathname,'/api/entries/qa-entry-0');
+ assert.ok(pagesRead.length<=3,'no distant detail requests on open');
  await swipe('.timeline-book-leaves',8,180);
  await swipe('.timeline-book-leaves',250,100,110);
  assert.equal(await find('.timeline-page-counter').innerText(),'01 / 06');
@@ -102,6 +111,7 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await page.locator('.is-flipping').waitFor({state:'detached'});
  await click('.timeline-book-controls button:last-child');
  await page.locator('.is-flipping').waitFor({state:'detached'});
+ await page.waitForFunction(()=>document.querySelector('.timeline-leaf-body')?.textContent.length>1000);
  const sheet=find('.timeline-page-front');
  const readingOffset=await sheet.evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop;});
  assert.ok(readingOffset>300);
@@ -143,6 +153,7 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await click('[data-reading-return]');
  await checkPage('timeline','.timeline-book');
  assert.equal(await find('.timeline-page-counter').innerText(),'03 / 06');
+ await page.waitForFunction(()=>document.querySelector('.timeline-leaf-body')?.textContent.length>1000);
  // The viewport can grow when WebKit retracts its browser chrome.
  const restored=await sheet.evaluate(el=>({top:el.scrollTop,max:el.scrollHeight-el.clientHeight}));
  assert.ok(Math.abs(restored.top-Math.min(restored.max,readingOffset))<5,'return to the same paragraph');
@@ -248,6 +259,19 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await click('.focus-write');
  await find('.writing-room textarea').waitFor();
  assert.deepEqual(await find('.writing-room textarea').evaluate(selection),[500,520]);
+ if(mobile){
+  const normal=page.viewportSize();
+  await page.setViewportSize({width:normal.width,height:280});
+  await find('.writing-room.short-paper').waitFor();
+  const fit=await find('.writing-room textarea').evaluate(el=>({
+   height:el.clientHeight,lines:getComputedStyle(el).backgroundImage,
+   bottom:el.closest('dialog').querySelector('footer').getBoundingClientRect().bottom
+  }));
+  assert.ok(fit.height>=100&&fit.bottom<=281&&fit.lines.includes('repeating-linear-gradient'));
+  if(process.env.ALBUM_QA_SCREENSHOTS==='1')await page.screenshot({path:path.join(out,'short-paper.jpg')});
+  await page.setViewportSize(normal);
+  await find('.writing-room.short-paper').waitFor({state:'detached'});
+ }
  await find('.writing-room textarea').evaluate(el=>el.setSelectionRange(451,454));
  await click('.writing-room header button');
  await find('.album-editor-writing .j-field #entry-body').waitFor();
@@ -268,12 +292,18 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await noOverflow();
  await page.setViewportSize(mobile?{width:844,height:390}:{width:1280,height:720});
  await noOverflow();
+ const background=page.waitForRequest(req=>req.url().includes('/api/drafts/')&&req.method()==='POST'&&req.postDataJSON().form.body==='切后台前的合成修改');
+ await page.fill('#entry-body','切后台前的合成修改');
  await click('.book-tools button');
  await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+ const saved=await background;
+ assert.equal(saved.headers()['x-archive-account'],'synthetic-qa');
+ assert.equal(saved.headers()['x-csrf-token'],'synthetic-only');
+ assert.ok(!saved.postData().includes('sample.jpg'));
  await find('.book-finder[open]').waitFor({state:'detached'});
  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await find('#entry-body').waitFor();
- assert.equal(await find('#entry-body').inputValue(),'只有本页的合成正文');
+ assert.equal(await find('#entry-body').inputValue(),'切后台前的合成修改');
  await find('.j-upload .j-file-list').waitFor();
  if(mobile){
   await page.setViewportSize({width:430,height:932});
