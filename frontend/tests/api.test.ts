@@ -383,3 +383,12 @@ test('Vue matches the six shared mobile requests and responses',async()=>{
   assert.deepEqual(await client.entries({},true),cases.cards.response);
   assert.deepEqual(await client.setHighlight(cases.highlight.response.id,0,true),cases.highlight.response);
 });
+
+test('only small background draft payloads opt into keepalive, measured as UTF-8',async()=>{
+ const {client,calls}=await signedInTransport(url=>url==='/api/csrf'?csrf():json({}));
+ for(const [body,background] of [['a',false],['小',true],['字'.repeat(24000),true]] as const)
+  await client.saveServerDraft('draft',{form:{body}} as any,background);
+ const drafts=calls.filter(c=>c.url==='/api/drafts/draft');
+ assert.deepEqual(drafts.map(c=>!!c.options.keepalive),[false,true,false]);
+ for(const {options} of drafts)assert.equal(new Headers(options.headers).get('X-Archive-Account'),'owner');
+});

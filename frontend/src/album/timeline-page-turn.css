@@ -86,6 +86,7 @@
  to {transform:rotateY(-180deg) translateZ(1px);}
 }
 .timeline-leaf-window :is(.timeline-page-sheet.is-turning,.timeline-cast-shadow) {
+ animation-duration:var(--turn-duration,440ms);
  animation-delay:var(--turn-offset,0ms);
 }
 .timeline-leaf-window.is-dragging :is(.timeline-page-sheet.is-turning,.timeline-cast-shadow) {
@@ -150,6 +151,7 @@
  scrollbar-width:thin;
  scrollbar-gutter:stable;
 }
+.timeline-page-status {display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;color:var(--editorial-muted);}
 .timeline-book .timeline-page-front:focus-visible {outline:2px solid var(--editorial-blue);outline-offset:-3px;}
 /* Long entries and reflections may be read by scrolling the paper, rather
    than truncating text or stretching the entire book below the viewport. */

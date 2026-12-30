@@ -49,6 +49,21 @@ export function routeHash(kind:ListKind,filters:Filters):string {
   return `#/${kind}${p.size?'?'+p.toString():''}`;
 }
 export function canLeave(dirty:boolean,busy:boolean,confirm:()=>boolean):boolean {return !busy&&(!dirty||confirm());}
+// One short-lived in-memory directory. An invalidated request cannot repopulate it.
+export function createStageDirectory(read:()=>Promise<Stage[]>,now=()=>performance.now()){
+ let cached:Stage[]|undefined,pending:Promise<Stage[]>|undefined,expires=0;
+ function clear(){cached=undefined;pending=undefined;expires=0;}
+ function remember(rows:Stage[]){pending=undefined;cached=rows;expires=now()+15000;}
+ function load(){
+  if(cached&&now()<expires)return Promise.resolve(cached);
+  if(pending)return pending;
+  const request=read();
+  pending=request;
+  request.then(rows=>{if(pending===request)remember(rows);},()=>{if(pending===request)clear();});
+  return request;
+ }
+ return {load,remember,clear};
+}
 export function createReadFence(){let generation=0;return {next:()=>++generation,current:(value:number)=>value===generation,invalidate:()=>{generation++;}};}
 export function dateInput(date:string|null,precision:DatePrecision|string):string {return precision==='UNKNOWN'||!date?'':date.slice(0,precision==='YEAR'?4:precision==='MONTH'?7:10);}
 export function changeDatePrecision(input:string,precision:DatePrecision):string {const n=precision==='DAY'?10:precision==='MONTH'?7:precision==='YEAR'?4:0;return input.length>=n?input.slice(0,n):'';}

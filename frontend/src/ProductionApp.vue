@@ -2,7 +2,7 @@
 import {watch,computed,nextTick,onMounted,onUnmounted,reactive,ref} from 'vue';
 import {api,ApiError} from './services/api';
 import type {EntryDetail,EntryPage,StageDetail,FragmentDetail,TopicDetail,Review} from './services/api';
-import {applyArchiveDetail,asEntryCards,ambiguousOutcome,captureMemoryAttempt,captureConversionAttempt,choosePhotoFiles,createFragmentDraft,createTopicDraft,createConversionDraft,failMemoryAttempt,isMemoryDirty,memoryChangedSinceAttempt,retainMemoryChanges,selectComparisonReflection,beginSessionCheck,canLeave,categories,chooseCover,clearPrivateState,createPrivacyGate,finishSessionCheck,lockPrivateScreen,createEntryDraft,createPrivateState,createReadFence,createStageDraft,captureDraftAttempt,captureReflectionAttempt,confirmReflectionChanges,draftChangedSinceAttempt,failDraftAttempt,failReflectionAttempt,hasReflectionDraft,reflectionChangedSinceAttempt,retainLaterDraftChanges,entryPayload,favoriteNeedsRefresh,isDraftDirty,isSessionExpired,parseRoute,reflectionTargetHash,resumeForUser,routeHash,stagePayload,stageYears} from './production/state';
+import {createStageDirectory,applyArchiveDetail,asEntryCards,ambiguousOutcome,captureMemoryAttempt,captureConversionAttempt,choosePhotoFiles,createFragmentDraft,createTopicDraft,createConversionDraft,failMemoryAttempt,isMemoryDirty,memoryChangedSinceAttempt,retainMemoryChanges,selectComparisonReflection,beginSessionCheck,canLeave,categories,chooseCover,clearPrivateState,createPrivacyGate,finishSessionCheck,lockPrivateScreen,createEntryDraft,createPrivateState,createReadFence,createStageDraft,captureDraftAttempt,captureReflectionAttempt,confirmReflectionChanges,draftChangedSinceAttempt,failDraftAttempt,failReflectionAttempt,hasReflectionDraft,reflectionChangedSinceAttempt,retainLaterDraftChanges,entryPayload,favoriteNeedsRefresh,isDraftDirty,isSessionExpired,parseRoute,reflectionTargetHash,resumeForUser,routeHash,stagePayload,stageYears} from './production/state';
 import type {Draft,DraftAttempt,Filters,ListKind,Route,MemoryAttempt} from './production/state';
 import ReflectionSection from './production/ReflectionSection.vue';
 import EntryCollection from './production/EntryCollection.vue';
@@ -174,6 +174,8 @@ const safetyCenter=createSafetyCenter(api,safetyState,reason=>failure(reason),()
  fence.invalidate();clearPrivateState(state,false);clearLoaded();password.value='';username.value='';announceAuthChange();
  authNote.value='当前会话已退出，本页的私人内容已清除。成功暂存的文字草稿可在原账号重新登录后恢复。';
 });
+const directory=createStageDirectory(()=>api.stages());
+const stopDirectoryWatch=watch(()=>[state.username,privateViewLocked.value,busy.value],directory.clear,{flush:'sync'});
 const stopAccountWatch=watch(()=>state.username,owner=>{lastRead.value=null;coverName.value='ocean';if(!owner){loginOpen.value=false;openingBook.value=false;}sectionMotion.value='';pendingPrimary.value=null;reviewDetails.value=[];reviewHydrating.value=false;readingPositions.clear();readingOrigins.clear();timelineInitialId.value='';timelineScroll.value=0;reviewRestoreId.value='';entryOrigin.value=null;photoChangePending.value=null;focusedReading.value=false;collectionMode.value='album';privateGeneration++;recoveryBusy.value=false;entryConflict.value=null;chapterConflict.value=null;chapterReviewDraft=null;recoveryManager.setAccount(owner);},{flush:'sync'});
 const stopDraftWatch=watch(()=>{
  const draft=activeRecoveryDraft.value;
@@ -308,30 +310,35 @@ async function hydrateReview(data:Review,current:()=>boolean){
  }catch(reason){if(current()&&reason instanceof ApiError&&(reason.status===401||reason.status===403||isAccountChanged(reason)))failure(reason);}
  finally{if(current())reviewHydrating.value=false;}
 }
+function installHome(data:NonNullable<typeof state.home>){
+ state.home=data;
+ state.stages=data.stages;
+ if(!privateViewLocked.value)directory.remember(data.stages);
+}
 async function loadRoute(){
  pendingPrimary.value=null;
  if(!state.username)return;
  if(['entryEditor','fragments','topics'].includes(route.value.kind))void recoveryManager.refresh();
  const stamp=fence.next(),r=route.value,owner=state.username;loading.value=true;resetFeedback();clearLoaded();
  try{
-  if(r.kind==='home'){const data=await api.home(true);if(fence.current(stamp)){state.home=data;state.stages=data.stages;}}
+  if(r.kind==='home'){const data=await api.home(true);if(fence.current(stamp)){installHome(data);}}
   else if(r.kind==='chapter'){const data=await api.stage(r.id);if(fence.current(stamp))state.chapter=data;}
   else if(r.kind==='entry'){const data=await api.entry(r.id,r.trash);if(fence.current(stamp)){
     state.entry=data;
     if(!data.entry.deleted)lastRead.value={id:r.id,title:data.entry.title};
    }}
   else if(r.kind==='fragments'){
-   const [fragments,stages]=await Promise.all([api.fragments(r.trash),api.stages()]);
+   const [fragments,stages]=await Promise.all([api.fragments(r.trash),directory.load()]);
    if(fence.current(stamp)){state.fragments=fragments;state.stages=stages;}
   }else if(r.kind==='topics'){
-   const [topics,detail,candidates]=await Promise.all([api.topics(),r.id?api.topic(r.id):Promise.resolve(null),api.entries()]);
+   const [topics,detail,candidates]=await Promise.all([api.topics(),r.id?api.topic(r.id):Promise.resolve(null),api.entries({},true)]);
    if(fence.current(stamp)){state.topics=topics;state.topic=detail;state.candidates=candidates;}
   }else if(r.kind==='compare'){
-   const [candidates,detail]=await Promise.all([api.entries(),r.entryId?api.entry(r.entryId):Promise.resolve(null)]);
+   const [candidates,detail]=await Promise.all([api.entries({},true),r.entryId?api.entry(r.entryId):Promise.resolve(null)]);
    if(fence.current(stamp)){state.candidates=candidates;state.entry=detail;}
   }
   else if(r.kind==='entries'||r.kind==='timeline'||r.kind==='trash'){
-   setFilters(r.filters);const [page,stages]=await Promise.all([api.entries(r.filters,r.kind!=='timeline'),api.stages()]);
+   setFilters(r.filters);const [page,stages]=await Promise.all([api.entries(r.filters,true),directory.load()]);
    if(fence.current(stamp)){state.page=page;state.stages=stages;}
   }else if(r.kind==='review'){
    const data=await api.review(r.year,true),current=()=>fence.current(stamp)&&state.username===owner;
@@ -339,7 +346,7 @@ async function loadRoute(){
   }
   else if(r.kind==='entryEditor'){
    const existing=state.draft?.kind==='entry'&&state.draft.id===r.id?state.draft:null;
-   const [stages,data]=await Promise.all([api.stages(),r.id&&!existing?api.entry(r.id):Promise.resolve(null)]);
+   const [stages,data]=await Promise.all([directory.load(),r.id&&!existing?api.entry(r.id):Promise.resolve(null)]);
    if(fence.current(stamp)){state.stages=stages;if(!existing)state.draft=createEntryDraft(data?.entry,r.stageId,undefined,data?.photos.length||0);}
   }else if(r.kind==='chapterEditor'){
    const existing=state.draft?.kind==='chapter'&&state.draft.id===r.id;
@@ -381,8 +388,8 @@ async function switchPrimary(next:Route,hash:string){
  const current=()=>fence.current(stamp)&&state.username===owner&&acceptedHash.value===hash;
  try{
   let install:()=>void;
-  if(next.kind==='home'){const data=await api.home(true);install=()=>{state.home=data;state.stages=data.stages;};}
-  else if(next.kind==='timeline'||next.kind==='entries'){const [page,stages]=await Promise.all([api.entries(next.filters,next.kind!=='timeline'),api.stages()]);install=()=>{setFilters(next.filters);state.page=page;state.stages=stages;};}
+  if(next.kind==='home'){const data=await api.home(true);install=()=>{installHome(data);};}
+  else if(next.kind==='timeline'||next.kind==='entries'){const [page,stages]=await Promise.all([api.entries(next.filters,true),directory.load()]);install=()=>{setFilters(next.filters);state.page=page;state.stages=stages;};}
   else if(next.kind==='review'){const data=await api.review(next.year,true);install=()=>{state.review=data;void hydrateReview(data,current);};}
   else return;
   if(!current())return;
@@ -428,6 +435,10 @@ function navigate(hash:string,confirmed=false,origin?:ReadingOrigin,returning?:R
  history.pushState(historyState(historyIndex),'',base+hash);applyRoute(hash);
 }
 function sameTabClick(event:MouseEvent){return event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey;}
+const readTimelinePage=(id:string,signal:AbortSignal)=>api.entry(id,false,signal);
+function timelineError(reason:unknown){
+ if(reason instanceof ApiError&&(reason.status===401||reason.status===403))failure(reason);
+}
 function openTimelineEntry(id:string,event:MouseEvent){
  if(!sameTabClick(event))return;
  event.preventDefault();
@@ -524,9 +535,16 @@ function resumeVisible(){
  void checkSession();
  resumeGeneration=privacy.generation;
 }
-function blurred(){resumeGeneration=-1;windowFocused.value=false;if(document.visibilityState==='hidden')hidden();}
+function leavingPage(){
+ if(!privacyLocked.value&&!busy.value&&!recoveryBusy.value)void recoveryManager.background();
+}
+function pageHidden(){leavingPage();hidden();}
+function reconnected(){
+ if(!privacyLocked.value&&!busy.value&&!recoveryBusy.value)void recoveryManager.reconnect();
+}
+function blurred(){leavingPage();resumeGeneration=-1;windowFocused.value=false;if(document.visibilityState==='hidden')hidden();}
 function focused(){windowFocused.value=true;resumeVisible();}
-function visible(){if(document.visibilityState==='hidden')hidden();else resumeVisible();}
+function visible(){if(document.visibilityState==='hidden')pageHidden();else resumeVisible();}
 function pageShown(event:PageTransitionEvent){if(event.persisted)resumeVisible();}
 
 async function signIn(){
@@ -626,7 +644,8 @@ async function favorite(item:EntryDetail){
   const {id,version,highlight}=item.entry;
   const result=await api.setHighlight(id,version,!highlight);
   if(state.username!==owner)return;
-  applyArchiveDetail(state,{...item,entry:{...item.entry,highlight:result.highlight,version:result.version}});
+  const row=state.page?.items.find(card=>card.entry.id===id)??item;
+  applyArchiveDetail(state,{...row,entry:{...row.entry,highlight:result.highlight,version:result.version}});
   notice.value=result.highlight?'已珍藏这个时刻。':'已取消珍藏。';
   if(favoriteNeedsRefresh(route.value,result.highlight)&&!dirty.value)await loadRoute();
  }
@@ -723,7 +742,7 @@ function moveTopicEntry(index:number,direction:number){
 async function loadCandidates(page=0){
  if(!state.username||privacyLocked.value||busy.value)return;
  const owner=state.username,stamp=fence.next();
- try{const rows=await api.entries({q:candidateQuery.value,page});if(state.username===owner&&fence.current(stamp))state.candidates=rows;}
+ try{const rows=await api.entries({q:candidateQuery.value,page},true);if(state.username===owner&&fence.current(stamp))state.candidates=rows;}
  catch(reason){if(state.username===owner&&fence.current(stamp))failure(reason);}
 }
 function startFragment(item?:FragmentDetail){
@@ -841,12 +860,12 @@ async function downloadArchive(){
 onMounted(async()=>{
  history.replaceState(historyState(historyIndex),'',base+acceptedHash.value);
  try{if(typeof window.BroadcastChannel==='function'){authChannel=new window.BroadcastChannel('jianzhang-auth');authChannel.addEventListener('message',receiveAuthChange);}}catch{/* Focus/blur is the fallback in restricted browsers. */}
- window.addEventListener('focus',focused);window.addEventListener('blur',blurred);window.addEventListener('popstate',historyNavigation);window.addEventListener('hashchange',historyNavigation);window.addEventListener('beforeunload',beforeUnload);window.addEventListener('pageshow',pageShown);window.addEventListener('pagehide',hidden);document.addEventListener('visibilitychange',visible);
+ window.addEventListener('focus',focused);window.addEventListener('blur',blurred);window.addEventListener('popstate',historyNavigation);window.addEventListener('hashchange',historyNavigation);window.addEventListener('beforeunload',beforeUnload);window.addEventListener('pageshow',pageShown);window.addEventListener('pagehide',pageHidden);window.addEventListener('online',reconnected);document.addEventListener('visibilitychange',visible);
  try{const session=await api.session();resumeForUser(state,session.username);if(document.visibilityState==='hidden')hidden();await loadRoute();}
  catch(reason){if(!(reason instanceof ApiError&&reason.status===401))failure(reason);}
  finally{checking.value=false;}
 });
-onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafetyWatch();recoveryManager.dispose();safetyCenter.dispose();authChannel?.removeEventListener('message',receiveAuthChange);authChannel?.close();authChannel=undefined;window.removeEventListener('focus',focused);window.removeEventListener('blur',blurred);fence.invalidate();window.removeEventListener('popstate',historyNavigation);window.removeEventListener('hashchange',historyNavigation);window.removeEventListener('beforeunload',beforeUnload);window.removeEventListener('pageshow',pageShown);window.removeEventListener('pagehide',hidden);document.removeEventListener('visibilitychange',visible);clearPrivateState(state,false);});
+onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDirectoryWatch();directory.clear();stopDraftWatch();stopSafetyWatch();recoveryManager.dispose();safetyCenter.dispose();authChannel?.removeEventListener('message',receiveAuthChange);authChannel?.close();authChannel=undefined;window.removeEventListener('focus',focused);window.removeEventListener('blur',blurred);fence.invalidate();window.removeEventListener('popstate',historyNavigation);window.removeEventListener('hashchange',historyNavigation);window.removeEventListener('beforeunload',beforeUnload);window.removeEventListener('pageshow',pageShown);window.removeEventListener('pagehide',pageHidden);window.removeEventListener('online',reconnected);document.removeEventListener('visibilitychange',visible);clearPrivateState(state,false);});
 </script>
 
 <template>
@@ -959,7 +978,7 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafe
      <details class="album-filter-drawer" :open="!!(filter.q||filter.year||filter.category||(!timelineChapter&&filter.stageId)||filter.highlight)"><summary><AlbumIcon name="search"/>找一段记忆<span>关键词、时间、章节与珍藏</span></summary><form class="j-filters" @submit.prevent="applyFilters"><div class="j-field j-filter-search"><label for="filter-search">找一段记忆</label><input id="filter-search" v-model="filter.q" type="search" maxlength="200" placeholder="标题、正文、感受、标签或地点"></div><div class="j-field"><label for="filter-year">年份</label><input id="filter-year" v-model="filter.year" type="number" min="1" max="9999" placeholder="全部年份"></div><div class="j-field"><label for="filter-category">类别</label><select id="filter-category" v-model="filter.category"><option value="">全部类别</option><option v-for="item in categories" :key="item.value" :value="item.value">{{item.label}}</option></select></div><div v-if="!timelineChapter" class="j-field"><label for="filter-stage">章节</label><select id="filter-stage" v-model="filter.stageId"><option value="">全部章节</option><option v-for="item in state.stages" :key="item.id" :value="item.id">{{item.title}}</option></select></div><label class="j-check"><input v-model="filter.highlight" type="checkbox">只看珍藏</label><div class="j-actions"><button type="submit" class="j-button j-button-ink" :disabled="busy||recoveryBusy">查找</button><a :href="clearListHash" class="j-text-link">清除筛选</a></div></form></details>
      <div class="album-collection-bar"><p class="j-results-caption">第 {{state.page.page+1}} 页 / 本页 {{state.page.items.length}} 段经历<span v-if="listRoute.kind==='timeline'">按发生时间从近到远排列，时间不详的记忆排在最后。模糊日期保留原有精度。</span></p><div v-if="listRoute.kind==='entries'" class="album-segment" role="group" aria-label="当前页浏览方式"><button type="button" :aria-pressed="collectionMode==='album'" @click="collectionMode='album'"><AlbumIcon name="photo"/>相册</button><button type="button" :aria-pressed="collectionMode==='list'" @click="collectionMode='list'"><AlbumIcon name="list"/>列表</button></div></div>
      <AlbumCollection v-if="listRoute.kind==='entries'&&collectionMode==='album'&&state.page.items.length" :items="state.page.items" :busy="busy||recoveryBusy||privacyLocked" :active="!privateViewLocked" @favorite="favorite" @unavailable="checkSession"/>
-     <TimelineBook v-else-if="listRoute.kind==='timeline'&&state.page.items.length" :initial-id="timelineInitialId" :initial-scroll="timelineScroll" :items="state.page.items" :chapter="timelineChapter" :busy="busy||recoveryBusy||privacyLocked" :active="!privateViewLocked" @favorite="favorite" @read="openTimelineEntry"/>
+     <TimelineBook v-else-if="listRoute.kind==='timeline'&&state.page.items.length" :initial-id="timelineInitialId" :initial-scroll="timelineScroll" :load-detail="readTimelinePage" @load-error="timelineError" :items="state.page.items" :chapter="timelineChapter" :busy="busy||recoveryBusy||privacyLocked" :active="!privateViewLocked" @favorite="favorite" @read="openTimelineEntry"/>
      <EntryCollection v-else-if="state.page.items.length" :items="state.page.items" :timeline="listRoute.kind==='timeline'" :trash="listRoute.kind==='trash'" :busy="busy||recoveryBusy" :reflection="state.reflection" @reflect="openReflection" @save-reflection="saveReflection" @cancel-reflection="cancelReflection" @favorite="favorite" @restore="restore"/>
      <div v-else class="j-empty"><h2>{{listRoute.kind==='trash'?'回收站里没有符合条件的经历。':'还没有找到这一段。'}}</h2><p>可以换一个关键词，或清除筛选再看看。</p><div v-if="timelineChapter" class="j-actions"><a :href="`#/write?chapter=${timelineChapter.id}`" class="j-button j-button-light">写一段经历</a><a :href="`#/chapters/${timelineChapter.id}`" class="j-text-link">本章简介与感悟</a></div><a :href="clearListHash" class="j-text-link">查看全部</a></div>
      <nav v-if="state.page.page>0||state.page.hasNext" class="j-pagination" aria-label="经历分页"><a v-if="state.page.page>0" :href="pageLink(state.page.page-1)" class="j-button j-button-light">{{listRoute.kind==='timeline'?'上一册':'上一页'}}</a><span v-else></span><span>第 {{state.page.page+1}} {{listRoute.kind==='timeline'?'册':'页'}}</span><a v-if="state.page.hasNext" :href="pageLink(state.page.page+1)" class="j-button j-button-light">{{listRoute.kind==='timeline'?'下一册':'下一页'}}</a><span v-else></span></nav>

@@ -394,3 +394,42 @@ test('a foreground visibility and focus burst shares only the current in-flight 
  await flush();
  app.unmount();
 });
+
+test('home metadata supplies nearby routes and expires at the next privacy or write boundary',async()=>{
+ let calls=0;
+ const app=makeApp({session:async()=>({username:'alice'}),home:async()=>emptyHome(),stages:async()=>{calls++;return [];}});
+ await app.mount();app.installHome(emptyHome());
+ await app.directory.load();assert.equal(calls,0);
+ app.busy.value=true;app.busy.value=false;
+ await app.directory.load();assert.equal(calls,1);
+ app.hidden();await app.directory.load();assert.equal(calls,2);
+ app.unmount();
+});
+test('concurrent catalog reads share work but never reuse an invalidated response',async()=>{
+ let now=0,calls=0;
+ const ready:((v:any)=>void)[]=[];
+ const dir=stateFns.createStageDirectory(()=>{calls++;return new Promise(resolve=>ready.push(resolve));},()=>now);
+ const stale=dir.load();assert.equal(stale,dir.load());
+ dir.clear();const latest=dir.load();
+ ready[1]([{id:'current'}]);await latest;ready[0]([{id:'stale'}]);await stale;
+ assert.equal((await dir.load())[0].id,'current');
+ now=15000;const expired=dir.load();assert.equal(calls,3);ready[2]([]);await expired;
+});
+
+test('pagehide starts the pending text write before locking and never retries into a new account',async()=>{
+ const calls:any[]=[];
+ const app=makeApp({session:async()=>({username:'alice'}),saveServerDraft:async(id:string,w:any,bg:boolean)=>{
+  calls.push([w.form.body,bg]);throw new ApiError(0,'offline');
+ }});
+ await app.mount();
+ app.state.draft=stateFns.createEntryDraft();
+ app.state.draft.form.body='最后一句';
+ app.window.dispatch('pagehide');app.window.dispatch('blur');
+ assert.equal(app.privateViewLocked.value,true);
+ assert.deepEqual(calls,[['最后一句',true]]);
+ await flush();app.window.dispatch('online');assert.equal(calls.length,1);
+ stateFns.clearPrivateState(app.state,false);stateFns.resumeForUser(app.state,'bob');
+ app.privacy.status='verified';app.windowFocused.value=true;
+ app.window.dispatch('online');await flush();assert.equal(calls.length,1);
+ app.unmount();assert.equal(app.window.listeners.get('online')?.size,0);
+});

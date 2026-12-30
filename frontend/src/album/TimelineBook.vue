@@ -1,16 +1,35 @@
 <script setup lang="ts">
 import {computed,nextTick,onMounted,onBeforeUnmount,ref,watch} from 'vue';
 import type {EntryDetail,Stage} from '../services/api';
+import {createTimelineReader,type ReadDetail} from './timelineReader';
 import {horizontalSwipe} from './swipe';
 import AlbumIcon from './AlbumIcon.vue';
 import './timeline-page-turn.css';
 
-const props=defineProps<{items:EntryDetail[];chapter?:Stage;busy?:boolean;active?:boolean;initialId?:string;initialScroll?:number}>();
-const emit=defineEmits<{favorite:[EntryDetail];read:[string,MouseEvent]}>();
+const props=defineProps<{items:EntryDetail[];chapter?:Stage;busy?:boolean;active?:boolean;initialId?:string;initialScroll?:number;loadDetail?:ReadDetail}>();
+const emit=defineEmits<{favorite:[EntryDetail];read:[string,MouseEvent];loadError:[unknown]}>();
 const coverImage=import.meta.env.BASE_URL+'assets/art-v1/ocean-sm.webp';
 const selectedId=ref(props.items.find(item=>item.entry.id===props.initialId)?.entry.id||props.items[0]?.entry.id||'');
 const index=computed(()=>Math.max(0,props.items.findIndex(item=>item.entry.id===selectedId.value)));
-const selected=computed(()=>props.items[index.value]);
+const reader=props.loadDetail?createTimelineReader(props.loadDetail,reason=>emit('loadError',reason)):null;
+const full=(item:EntryDetail)=>reader?.pages.get(item?.entry.id)||item;
+const selected=computed(()=>full(props.items[index.value]));
+function loadSelected(){
+ if(!reader)return;
+ if(props.active===false){reader.clear();return;}
+ const connection=(navigator as Navigator&{connection?:{saveData?:boolean;effectiveType?:string}}).connection;
+ reader.select(props.items,index.value,!connection?.saveData&&!connection?.effectiveType?.includes('2g'));
+}
+watch(()=>[props.active,selectedId.value,props.items],loadSelected,{flush:'sync'});
+let restoring=true;
+function restoreParagraph(){
+ if(!restoring||!props.initialScroll||selectedId.value!==props.initialId)return;
+ if(reader&&!reader.pages.get(selectedId.value))return;
+ const page=leafWindow.value?.querySelector<HTMLElement>('.timeline-page-front');
+ if(page){page.scrollTop=props.initialScroll;restoring=false;}
+}
+watch(selectedId,()=>{restoring=false;},{flush:'sync'});
+watch(selected,restoreParagraph,{flush:'post'});
 type Turn={key:number;direction:'forward'|'backward';from:string;to:string};
 // Only IDs are retained during the turn. Both paper faces read the live input records.
 const motion=ref<Turn|null>(null);
@@ -46,10 +65,8 @@ onMounted(()=>{
  updateBookTop();
  keepSelectedDateVisible();
  // The first measured book height changes the scroll limit on compact screens.
- if(props.initialScroll)void nextTick(()=>{
-  const page=leafWindow.value?.querySelector<HTMLElement>('.timeline-page-front');
-  if(page&&selectedId.value===props.initialId)page.scrollTop=props.initialScroll||0;
- });
+ loadSelected();
+ if(props.initialScroll)void nextTick(restoreParagraph);
  window.addEventListener('resize',updateBookTop,{passive:true});
  if(typeof ResizeObserver!=='undefined'&&bookRoot.value){
   sizingObserver=new ResizeObserver(updateBookTop);
@@ -71,8 +88,8 @@ const sheets=computed(()=>{
  const to=props.items.find(item=>item.entry.id===current.to);
  if(!from||!to)return [{item:still,moving:false,key:0,renderKey:'page-'+still.entry.id}];
  const forward=current.direction==='forward';
- const reading=forward?to:from;
- const moving=forward?from:to;
+ const reading=full(forward?to:from);
+ const moving=full(forward?from:to);
  return [
   {item:reading,moving:false,key:0,renderKey:'page-'+reading.entry.id},
   {item:moving,moving:true,key:current.key,renderKey:'page-'+moving.entry.id}
@@ -83,6 +100,7 @@ function finishTurn(key?:number,continueQueue=true){
  if(fallBack!==undefined){clearTimeout(fallBack);fallBack=undefined;}
  dragging.value=false;
  leafWindow.value?.style?.removeProperty('--turn-offset');
+ leafWindow.value?.style?.removeProperty('--turn-duration');
  motion.value=null;
  const pending=pendingId.value;pendingId.value='';
  if(continueQueue&&pending&&props.active!==false){
@@ -95,7 +113,7 @@ watch(()=>props.items.map(item=>item.entry.id),()=>{
  if(!props.items.some(item=>item.entry.id===selectedId.value))selectedId.value=props.items[0]?.entry.id||'';
 },{flush:'sync'});
 watch(()=>props.active,active=>{if(active===false){pendingId.value='';finishTurn(undefined,false);}},{flush:'sync'});
-onBeforeUnmount(()=>{pendingId.value='';finishTurn(undefined,false);sizingObserver?.disconnect();window.removeEventListener('resize',updateBookTop);});
+onBeforeUnmount(()=>{reader?.clear();pendingId.value='';finishTurn(undefined,false);sizingObserver?.disconnect();window.removeEventListener('resize',updateBookTop);});
 
 const requestedIndex=computed(()=>pendingId.value?Math.max(0,props.items.findIndex(item=>item.entry.id===pendingId.value)):index.value);
 // Scrub the same two paper faces used for button turns. The selected page
@@ -131,11 +149,15 @@ function drag(distance:number){
  dragProgress=Math.min(.92,Math.abs(distance)/dragWidth);
  leafWindow.value?.style.setProperty('--turn-offset',(-440*dragProgress)+'ms');
 }
-const swipe=horizontalSwipe(delta=>{
+const swipe=horizontalSwipe((delta,speed)=>{
  if(dragging.value){
   const current=motion.value!;
   if(current.to!==props.items[index.value+delta]?.entry.id){finishTurn(current.key);return;}
   selectedId.value=current.to;
+  // Adjust both duration and negative delay, preserving the current rotation.
+  const duration=Math.round(440-Math.min(1,speed/1.8)*190);
+  leafWindow.value?.style.setProperty('--turn-duration',duration+'ms');
+  leafWindow.value?.style.setProperty('--turn-offset',(-duration*dragProgress)+'ms');
   dragging.value=false;
   fallBack=setTimeout(()=>finishTurn(current.key),740);
  }else turn(requestedIndex.value+delta);
@@ -191,6 +213,10 @@ function favorite(item:EntryDetail){
         <h2>{{leaf.item.entry.title}}</h2>
         <p v-if="leaf.item.entry.stageTitle" class="timeline-leaf-stage">{{leaf.item.entry.stageTitle}}</p>
         <p class="timeline-leaf-body">{{leaf.item.entry.body}}</p>
+        <div v-if="reader&&!reader.pages.get(leaf.item.entry.id)" class="timeline-page-status" role="status">
+         <template v-if="reader.pages.has(leaf.item.entry.id)">正文未能完整加载。<button type="button" class="j-text-button" @click="reader.retry(leaf.item)">重试</button></template>
+         <template v-else>正在展开全文…</template>
+        </div>
         <blockquote v-if="leaf.item.entry.feelings" class="timeline-leaf-feeling"><span>那时的感受</span><p>{{leaf.item.entry.feelings}}</p></blockquote>
         <section v-if="leaf.item.reflections.at(-1)" class="timeline-leaf-reflection"><span>后来，重新读懂</span><p>{{leaf.item.reflections.at(-1)?.body}}</p></section>
         <div class="timeline-leaf-links">

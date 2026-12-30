@@ -281,8 +281,14 @@ html:has(.writing-room[open]),html:has(.year-story[open]) {overflow:hidden}
 .archive-edition .writing-room[open] .writing-area textarea {
  margin:0 auto;padding:12px 0;width:min(100%,760px);min-height:0;height:100%;resize:none;
  border:0;border-radius:0;box-shadow:none;outline-offset:4px;overflow:auto;
- background:none;color:inherit;font:400 clamp(18px,2vw,22px)/1.95 var(--editorial-serif,serif)
+ --paper-line:clamp(34px,3.6vw,42px);
+ background:repeating-linear-gradient(transparent 0 calc(var(--paper-line) - 1px),var(--editorial-rule,#bcc9cb80) calc(var(--paper-line) - 1px) var(--paper-line)) 0 10px local;
+ font:400 clamp(18px,2vw,22px)/var(--paper-line) var(--editorial-serif,serif);
+ color:inherit;overscroll-behavior:contain;scroll-padding-block:var(--paper-line);
 }
+.archive-edition dialog.writing-room.short-paper[open] {gap:0;padding-block:4px max(4px,env(safe-area-inset-bottom))}
+.writing-room.short-paper footer {min-height:24px;font-size:13px}
+.archive-edition .writing-room.short-paper[open] .writing-area textarea {--paper-line:30px;padding-block:4px;background-position-y:2px}
 .year-story {text-align:start}
 .year-story article {margin:auto;max-width:680px;max-height:100%;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
 .year-story article img {display:block;width:100%;height:min(36dvh,380px);object-fit:contain;margin-bottom:16px}
