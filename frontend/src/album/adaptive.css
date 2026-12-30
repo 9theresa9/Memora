@@ -253,7 +253,9 @@ html:has(.book-finder[open]) {overflow:hidden;scrollbar-gutter:stable}
  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
 }
 .finder-date {padding:4px 16px;font-size:14px}
-.finder-date input {font:inherit;font-size:16px;color:inherit;background:none;min-height:44px;max-width:160px;border:0}
+.book-finder .finder-date label {position:relative;display:inline-flex;align-items:center;flex-wrap:nowrap;min-height:44px;gap:8px;color:var(--editorial-blue);cursor:pointer}
+.finder-date label:focus-within {outline:2px solid var(--editorial-blue);outline-offset:2px;border-radius:8px}
+.book-finder .finder-date input {position:absolute;inset:0;margin:0;width:100%;min-width:0;height:100%;font-size:16px;opacity:0;cursor:pointer}
 .finder-date small,.home-ribbons small {color:var(--editorial-muted)}
 .book-finder mark {background:#ffe3a0;color:#453316}
 .book-finder[open] {max-height:calc(var(--available,100dvh) - max(8vh,env(safe-area-inset-top)) - 12px);display:flex;flex-direction:column}

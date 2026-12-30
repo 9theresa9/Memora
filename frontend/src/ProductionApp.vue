@@ -181,8 +181,12 @@ const stopDraftWatch=watch(()=>{
  return [state.username,privacyLocked.value,busy.value,draft,draft?.attempt?.uncertain,
   draft&&'date' in draft?draft.date:null,draft&&'files' in draft?draft.files.length:0,
   draft?Object.values(draft.form).flat():null];
-},()=>{
- const draft=activeRecoveryDraft.value;recoveryManager.observe(draft,!privacyLocked.value&&!busy.value,()=>!!draft&&(draft.kind==='entry'?isDraftDirty(draft):isMemoryDirty(draft)));
+},(_,previous)=>{
+ const draft=activeRecoveryDraft.value;
+ const changed=()=>!!draft&&(draft.kind==='entry'?isDraftDirty(draft):isMemoryDirty(draft));
+ // Establish the initial state immediately. During typing, compare only after the debounce.
+ const entering=draft!==previous?.[3]||previous?.[1]||previous?.[2];
+ recoveryManager.observe(draft,!privacyLocked.value&&!busy.value,entering?changed():changed);
 },{flush:'sync'});
 const stopSafetyWatch=watch(()=>[state.username,privacyLocked.value,route.value.kind],()=>{
  const available=!!state.username&&!privacyLocked.value&&route.value.kind==='settings';safetyCenter.setContext(state.username,available);if(available)void safetyCenter.load();

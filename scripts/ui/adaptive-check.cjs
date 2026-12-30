@@ -11,7 +11,14 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
   await noOverflow();
   console.log(scene, page.viewportSize().width);
   if(process.env.ALBUM_QA_SCREENSHOTS==='1'){
-   await page.screenshot({animations:'disabled',path:path.join(out,scene+page.viewportSize().width+'.jpg')});
+   // Let the actual entrance emit animationstart. Forced completion can skip this event.
+   await page.evaluate(async()=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    await Promise.allSettled(document.getAnimations()
+     .filter(a=>a.playState==='running'&&Number.isFinite(a.effect?.getComputedTiming().endTime))
+     .map(a=>a.finished));
+   });
+   await page.screenshot({path:path.join(out,scene+page.viewportSize().width+'.jpg')});
   }
  };
  // Synthetic sequences also run on engines without a public Touch constructor.
@@ -189,6 +196,7 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
   );
   assert.deepEqual(tooSmall,[],'Touch editing controls must keep a 16px minimum font');
  }
+ assert.doesNotMatch(await find('.draft-save-status').innerText(),/等待暂存/);
  await click('.focus-write');
  await page.fill('.writing-room textarea','只有本页的合成正文');
  await click('.writing-room header button');

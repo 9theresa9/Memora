@@ -57,6 +57,11 @@ const results=computed(()=>{
  return [...actions.filter(item=>item.label.includes(q)),
   {label:'搜索经历「'+q+'」',href:routeHash('entries',{q}),icon:'search'},...records];
 });
+function fieldDatePicker(event:MouseEvent){
+ const input=event.currentTarget as HTMLInputElement;
+ // Some WebKit versions open their native picker only through the input's default action.
+ try{input.showPicker?.();}catch{/* Allow the native click to proceed. */}
+}
 function fitKeyboard(){
  const viewport=window.visualViewport;
  if(!viewport||!dialog.value?.open)return;
@@ -133,7 +138,7 @@ onBeforeUnmount(()=>{
     aria-expanded="true" aria-autocomplete="list" :aria-activedescendant="results.length?'jump-'+selected:undefined" @keydown="onKey">
    <button type="button" aria-label="关闭搜索" @click="dialog?.close()"><AlbumIcon name="close"/></button>
   </div>
-  <div class="finder-date"><label>指定日期 <input v-model="day" type="date" max="9999-12-31"></label><button v-if="day" type="button" @click="day=''">清除</button><small role="status">{{feedback}}</small></div>
+  <div class="finder-date"><label><AlbumIcon name="calendar"/>{{day||'指定日期'}}<input v-model="day" aria-label="指定日期" type="date" max="9999-12-31" @click="fieldDatePicker"></label><button v-if="day" type="button" @click="day=''">清除</button><small role="status">{{feedback}}</small></div>
   <ul id="book-options" role="listbox" aria-label="快捷操作">
    <li v-for="(item,i) in results" :id="'jump-'+i" :key="item.href" role="option" :aria-selected="i===selected"
     @pointermove="selected=i" @click="choose(i)"><AlbumIcon :name="item.icon"/><span><template v-for="(part,n) in parts(item.label)" :key="n"><mark v-if="n===1">{{part}}</mark><template v-else>{{part}}</template></template></span><span aria-hidden="true">↵</span></li>
