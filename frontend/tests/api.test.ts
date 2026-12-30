@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApiClient, ApiError, type EntryForm, type StageForm } from '../src/services/api.ts';
@@ -345,4 +346,40 @@ test('ordinary CSRF expiry cannot masquerade as an account change and discard a 
   await assert.rejects(client.home(), error => error instanceof ApiError && error.status === 403);
   release(csrf('late-token'));
   await assert.rejects(token, error => error instanceof ApiError && error.status === 403 && error.code === undefined);
+});
+
+test('archive cards are opt-in and highlights never submit a card excerpt',async()=>{
+ const {client,calls}=await signedInTransport(url=>url==='/api/csrf'?csrf():json({id:'a/b',version:8,highlight:true}));
+ await client.home(true);
+ await client.entries({q:'春',highlight:true},true);
+ assert.equal(calls[0].url,'/api/home?view=cards');
+ assert.equal(calls[1].url,'/api/entries?view=cards&q=%E6%98%A5&highlight=true');
+ await client.setHighlight('a/b',7,true);
+ const request=calls.at(-1)!;
+ assert.equal(request.url,'/api/entries/a%2Fb/highlight');
+ assert.deepEqual(JSON.parse(String(request.options.body)),{version:7,highlight:true});
+ await assert.rejects(client.setHighlight('other',7,true),/无法确认/);
+});
+
+test('Vue matches the six shared mobile requests and responses',async()=>{
+  const {cases}=JSON.parse(readFileSync(new URL('../../contracts/mobile-sync.json',import.meta.url),'utf8'));
+  const {client}=await signedInTransport((url,options)=>{
+    if(url==='/api/csrf')return csrf();
+    const item=Object.values<{path:string;method:string;body?:unknown;response:unknown;status:number}>(cases).find(c=>c.path===url);
+    assert.ok(item,url);
+    assert.equal(options.method||'GET',item.method);
+    if(item.body){
+      assert.deepEqual(JSON.parse(String(options.body)),item.body);
+      const headers=new Headers(options.headers);
+      assert.equal(headers.get('X-Archive-Account'),'owner');
+      assert.equal(headers.get('X-CSRF-TOKEN'),'csrf-token');
+    }
+    return json(item.response,item.status);
+  });
+  assert.deepEqual(await client.home(),cases.home.response);
+  assert.deepEqual(await client.suggestions('海边','2024-03-01',new AbortController().signal),cases.search.response);
+  assert.deepEqual(await client.review(2024,true),cases.folio.response);
+  assert.deepEqual(await client.backupStatus(),cases.capacity.response);
+  assert.deepEqual(await client.entries({},true),cases.cards.response);
+  assert.deepEqual(await client.setHighlight(cases.highlight.response.id,0,true),cases.highlight.response);
 });

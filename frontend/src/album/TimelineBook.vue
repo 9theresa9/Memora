@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import {computed,onMounted,onBeforeUnmount,ref,watch} from 'vue';
+import {computed,nextTick,onMounted,onBeforeUnmount,ref,watch} from 'vue';
 import type {EntryDetail,Stage} from '../services/api';
 import {horizontalSwipe} from './swipe';
 import AlbumIcon from './AlbumIcon.vue';
 import './timeline-page-turn.css';
 
-const props=defineProps<{items:EntryDetail[];chapter?:Stage;busy?:boolean;active?:boolean;initialId?:string}>();
+const props=defineProps<{items:EntryDetail[];chapter?:Stage;busy?:boolean;active?:boolean;initialId?:string;initialScroll?:number}>();
 const emit=defineEmits<{favorite:[EntryDetail];read:[string,MouseEvent]}>();
 const coverImage=import.meta.env.BASE_URL+'assets/art-v1/ocean-sm.webp';
 const selectedId=ref(props.items.find(item=>item.entry.id===props.initialId)?.entry.id||props.items[0]?.entry.id||'');
@@ -45,6 +45,11 @@ function keepSelectedDateVisible(){
 onMounted(()=>{
  updateBookTop();
  keepSelectedDateVisible();
+ // The first measured book height changes the scroll limit on compact screens.
+ if(props.initialScroll)void nextTick(()=>{
+  const page=leafWindow.value?.querySelector<HTMLElement>('.timeline-page-front');
+  if(page&&selectedId.value===props.initialId)page.scrollTop=props.initialScroll||0;
+ });
  window.addEventListener('resize',updateBookTop,{passive:true});
  if(typeof ResizeObserver!=='undefined'&&bookRoot.value){
   sizingObserver=new ResizeObserver(updateBookTop);
@@ -76,8 +81,8 @@ const sheets=computed(()=>{
 function finishTurn(key?:number,continueQueue=true){
  if(key!==undefined&&motion.value?.key!==key)return;
  if(fallBack!==undefined){clearTimeout(fallBack);fallBack=undefined;}
- dragProgress.value=null;
- turnOffset.value=0;
+ dragging.value=false;
+ leafWindow.value?.style?.removeProperty('--turn-offset');
  motion.value=null;
  const pending=pendingId.value;pendingId.value='';
  if(continueQueue&&pending&&props.active!==false){
@@ -95,39 +100,43 @@ onBeforeUnmount(()=>{pendingId.value='';finishTurn(undefined,false);sizingObserv
 const requestedIndex=computed(()=>pendingId.value?Math.max(0,props.items.findIndex(item=>item.entry.id===pendingId.value)):index.value);
 // Scrub the same two paper faces used for button turns. The selected page
 // changes only after release, so a cancelled gesture never changes history.
-const dragProgress=ref<number|null>(null);
-const turnOffset=ref(0);
+const leafWindow=ref<HTMLElement|null>(null);
+const dragging=ref(false);
+// The gesture owns only the animation clock. Do not re-render the whole book on every touch.
+let dragProgress=0,dragWidth=320;
 function drag(distance:number){
  if(props.active===false||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- if(motion.value&&dragProgress.value===null)return;
+ if(motion.value&&!dragging.value)return;
  const target=props.items[index.value+(distance<0?1:-1)];
  if(!distance||!target){
-  if(dragProgress.value===null)return;
+  if(!dragging.value)return;
   const key=motion.value!.key;
   const animations=bookRoot.value?.querySelector('.is-turning')?.getAnimations?.()||[];
   if(!animations[0]?.effect?.updateTiming){finishTurn(key);return;}
   const animation=animations[0];
-  const progress=dragProgress.value;
+  const progress=dragProgress;
   // Run the partial turn back to its origin, including a touch cancellation.
   animation.effect?.updateTiming({delay:0});
   animation.currentTime=progress*440;
   animation.playbackRate=-1;
   animation.play();
   fallBack=setTimeout(()=>finishTurn(key),Math.ceil(progress*440)+40);
-  dragProgress.value=null;
+  dragging.value=false;
   return;
  }
  const to=target.entry.id;
  if(motion.value?.to!==to)motion.value={from:selected.value.entry.id,to,key:++turnSerial,direction:distance<0?'forward':'backward'};
- dragProgress.value=Math.min(.92,Math.abs(distance)/Math.max(240,bookRoot.value?.querySelector('.timeline-leaf-window')?.clientWidth||320));
- turnOffset.value=dragProgress.value;
+ if(!dragging.value)dragWidth=Math.max(240,leafWindow.value?.clientWidth||320);
+ dragging.value=true;
+ dragProgress=Math.min(.92,Math.abs(distance)/dragWidth);
+ leafWindow.value?.style.setProperty('--turn-offset',(-440*dragProgress)+'ms');
 }
 const swipe=horizontalSwipe(delta=>{
- if(dragProgress.value!==null){
+ if(dragging.value){
   const current=motion.value!;
   if(current.to!==props.items[index.value+delta]?.entry.id){finishTurn(current.key);return;}
   selectedId.value=current.to;
-  dragProgress.value=null;
+  dragging.value=false;
   fallBack=setTimeout(()=>finishTurn(current.key),740);
  }else turn(requestedIndex.value+delta);
 },drag);
@@ -170,7 +179,7 @@ function favorite(item:EntryDetail){
   <div class="timeline-book-leaves" v-on="swipe">
 
    <div class="timeline-book-backing" aria-hidden="true"></div>
-   <div class="timeline-leaf-window" :class="{'is-flipping':motion,'is-dragging':dragProgress!==null}" :style="{'--turn-offset':(-440*turnOffset)+'ms'}"  :aria-busy="!!motion" aria-live="polite">
+   <div ref="leafWindow" class="timeline-leaf-window" :class="{'is-flipping':motion,'is-dragging':dragging}" :aria-busy="!!motion" aria-live="polite">
     <div v-for="leaf in sheets" :key="leaf.renderKey"
       class="timeline-page-sheet"
       :class="leaf.moving&&motion?['is-turning','turn-'+motion.direction]:[]"

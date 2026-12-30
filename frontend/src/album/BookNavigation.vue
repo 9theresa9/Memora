@@ -118,7 +118,7 @@ onBeforeUnmount(()=>{
 });
 </script>
 <template>
- <header class="book-mast" :class="{compact:/^#\/(write|timeline|chapters|entries\/|fragments|topics|compare)/.test(current)}">
+ <header class="book-mast" :class="{compact:/^#\/(write|chapters|entries\/|fragments|topics|compare)/.test(current)}">
   <a class="book-mark" href="#/" aria-label="简章首页"><AlbumIcon name="book"/>简章</a>
   <nav aria-label="书册导航">
    <a v-for="(tab,i) in primaryTabs" :key="tab.href" :href="tab.href" :aria-current="i===index?'page':undefined">{{tab.label}}</a>

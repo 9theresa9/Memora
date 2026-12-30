@@ -89,7 +89,7 @@ test('teardown closes ephemeral auth channels and removes message listeners',asy
 test('queued mutation calls while blurred or revalidation-pending make no protected requests',async()=>{
  const calls:string[]=[];let delayed=false,release!:(value:unknown)=>void;
  const deny=(name:string)=>async()=>{calls.push(name);throw new Error('Protected request must not start');};
- const app=makeApp({session:async()=>delayed?await new Promise(resolve=>{release=resolve;}):{username:'alice'},saveEntry:deny('entry'),saveStage:deny('stage'),reflectEntry:deny('reflection'),trash:deny('trash'),restore:deny('restore'),removePhoto:deny('photo'),export:deny('export')});await app.mount();
+ const app=makeApp({session:async()=>delayed?await new Promise(resolve=>{release=resolve;}):{username:'alice'},saveEntry:deny('entry'),setHighlight:deny('highlight'),saveStage:deny('stage'),reflectEntry:deny('reflection'),trash:deny('trash'),restore:deny('restore'),removePhoto:deny('photo'),export:deny('export')});await app.mount();
  app.state.draft=stateFns.createEntryDraft();app.state.draft.form.body='Alice private';app.state.draft.form.precision='UNKNOWN';app.state.reflection={kind:'entry',id:'entry',title:'entry',body:'Alice reflection',submissionKey:'key'};
  const item={entry:{id:'entry',version:0,title:'Alice entry',body:'private'},photos:[{id:'photo'}],reflections:[]};app.state.entry=item;
  app.window.dispatch('blur');
@@ -220,13 +220,13 @@ test('primary navigation keeps the current page during real target read, then ch
  let release!:(value:any)=>void;const page={items:[],page:0,hasNext:false};
  const app=makeApp({session:async()=>({username:'alice'}),home:async()=>emptyHome(),entries:async()=>await new Promise(resolve=>release=resolve),stages:async()=>[]});
  await app.mount();app.applyRoute('#/');await flush();assert.equal(app.route.value.kind,'home');assert.ok(app.state.home);
- app.applyRoute('#/timeline');assert.equal(app.route.value.kind,'home');assert.equal(app.primaryIndex.value,0);assert.ok(app.state.home);assert.equal(app.loading.value,false);
+ app.applyRoute('#/timeline');assert.equal(app.route.value.kind,'home');assert.equal(app.primaryIndex.value,1);assert.ok(app.state.home);assert.equal(app.loading.value,false);
  release(page);await flush();await flush();assert.equal(app.route.value.kind,'timeline');assert.deepEqual(app.state.page,page);assert.equal(app.state.home,null);assert.equal(app.pendingPrimary.value,null);assert.equal(app.sectionMotion.value,'forward');app.unmount();
 });
 test('a rapid primary hop cannot restore a stale page after account clearing',async()=>{
  let release!:(value:any)=>void;const app=makeApp({session:async()=>({username:'alice'}),home:async()=>emptyHome(),entries:async()=>await new Promise(resolve=>release=resolve),stages:async()=>[],review:async()=>({year:2026,years:[],entries:[]})});
  await app.mount();app.applyRoute('#/');await flush();
- app.applyRoute('#/timeline');app.applyRoute('#/review');await flush();await flush();assert.equal(app.route.value.kind,'review');assert.equal(app.primaryIndex.value,2);
+ app.applyRoute('#/timeline');app.applyRoute('#/review');await flush();await flush();assert.equal(app.route.value.kind,'review');assert.equal(app.primaryIndex.value,3);
  release({items:[{entry:{id:'stale'}}],page:0,hasNext:false});await flush();assert.equal(app.route.value.kind,'review');assert.equal(app.state.page,null);
  app.applyRoute('#/timeline');stateFns.clearPrivateState(app.state,false);release({items:[{entry:{id:'private'}}],page:0,hasNext:false});await flush();await flush();assert.equal(app.state.page,null);assert.equal(app.pendingPrimary.value,null);app.unmount();
 });
@@ -255,9 +255,40 @@ test('timeline detail return preserves exact filtered route and settled leaf onl
  const app=makeApp({session:async()=>({username:'alice'}),entries:async()=>({items,page:2,hasNext:false}),stages:async()=>[],entry:async(id:string)=>leaf(id)});
  await app.mount();app.navigate(hash);await flush();app.openTimelineEntry('three',{button:0,preventDefault(){}});await flush();
  assert.equal(app.route.value.kind,'entry');assert.equal(app.entryOrigin.value?.hash,hash);assert.equal(app.entryOrigin.value?.leafId,'three');
- app.returnToTimeline({button:0,preventDefault(){}});await flush();assert.equal(app.acceptedHash.value,hash);assert.equal(app.timelineInitialId.value,'three');assert.equal(app.sectionMotion.value,'');
+ app.returnToReadingOrigin({button:0,preventDefault(){}});await flush();assert.equal(app.acceptedHash.value,hash);assert.equal(app.timelineInitialId.value,'three');assert.equal(app.sectionMotion.value,'');
  app.navigate('#/entries/three');await flush();assert.equal(app.entryOrigin.value,null);
  stateFns.clearPrivateState(app.state,false);assert.equal(app.timelineInitialId.value,'');assert.equal(app.entryOrigin.value,null);app.unmount();
+});
+
+test('a filtered collection keeps its view and focus only for an entry still on this account page',async()=>{
+ const hash='#/entries?q=keep&year=2025&page=2';
+ const detail={entry:{id:'kept',title:'合成记录',body:'全文',deleted:false},photos:[],removedPhotos:[],reflections:[]};
+ let present=true,focusCount=0;
+ const scroll:number[]=[];
+ const app=makeApp({
+  session:async()=>({username:'alice'}),stages:async()=>[],entry:async()=>detail,
+  entries:async()=>({items:present?[detail]:[],page:2,hasNext:false}),
+ },undefined,{scrollTo:({top}:{top:number})=>scroll.push(top)});
+ await app.mount();
+ app.main.value={focus(){},querySelectorAll:()=>[{
+  dataset:{albumEntry:'kept'},focus:()=>focusCount++,getBoundingClientRect:()=>({top:25,bottom:60})
+ }]};
+ app.navigate(hash);await flush();
+ for(const visible of [true,false]){
+  app.navigate('#/entries/kept',false,{hash,leafId:'kept',pageTop:712,mode:'list'});
+  await flush();present=visible;
+  app.collectionMode.value='album';
+  app.returnToReadingOrigin({button:0,preventDefault(){}});
+  await flush();await vue.nextTick();
+  assert.equal(app.acceptedHash.value,hash);
+  assert.equal(app.collectionMode.value,'list');
+  assert.equal(scroll.at(-1),visible?712:0);
+  assert.equal(focusCount,1);
+ }
+ stateFns.clearPrivateState(app.state,false);
+ assert.equal(app.readingPositions.size,0);
+ assert.equal(app.readingOrigins.size,0);
+ app.unmount();
 });
 
 test('actual timeline and annual templates route nested-anchor clicks and restore their reading positions',async()=>{
@@ -293,8 +324,8 @@ test('actual timeline and annual templates route nested-anchor clicks and restor
  const bookSource=bookFile.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'').replaceAll('import.meta.env.BASE_URL',JSON.stringify('/app/'));
  const bookBindings=ts.createSourceFile('TimelineBook.ts',bookSource,ts.ScriptTarget.ES2022,true).statements.flatMap(statement=>ts.isFunctionDeclaration(statement)&&statement.name?[statement.name.text]:ts.isVariableStatement(statement)?statement.declarationList.declarations.flatMap(declaration=>ts.isIdentifier(declaration.name)?[declaration.name.text]:[]):[]);
  const bookScript=ts.transpile(bookSource,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext});
- const bookSetup=new Function('horizontalSwipe','vue','inputProps','inputEmit','window',`const {computed,ref,watch,onBeforeUnmount,onMounted}=vue;const defineProps=()=>inputProps;const defineEmits=()=>inputEmit;\n${bookScript}\nreturn {${bookBindings.join(',')}};`);
- const Book=vue.defineComponent({props:['items','chapter','busy','active','initialId'],emits:['favorite','read'],setup:(props,{emit})=>bookSetup(horizontalSwipe,vue,props,emit,app.window),render:renderOf(bookFile)});
+ const bookSetup=new Function('horizontalSwipe','vue','inputProps','inputEmit','window',`const {computed,ref,watch,nextTick,onBeforeUnmount,onMounted}=vue;const defineProps=()=>inputProps;const defineEmits=()=>inputEmit;\n${bookScript}\nreturn {${bookBindings.join(',')}};`);
+ const Book=vue.defineComponent({props:['items','chapter','busy','active','initialId','initialScroll'],emits:['favorite','read'],setup:(props,{emit})=>bookSetup(horizontalSwipe,vue,props,emit,app.window),render:renderOf(bookFile)});
  const view=renderer.createApp({setup:()=>({...app,categories:stateFns.categories}),render:renderOf(readFileSync(new URL('../src/ProductionApp.vue',import.meta.url),'utf8'))});
  const annualFile=readFileSync(new URL('../src/album/AnnualReview.vue',import.meta.url),'utf8');
  const annualSource=annualFile.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'');

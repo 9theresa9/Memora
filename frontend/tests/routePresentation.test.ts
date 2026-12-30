@@ -31,7 +31,7 @@ test('distinct arrival motion belongs to the actual book, date rail, photo cards
  assert.match(css,/\.archive-review-enter-active \.annual-year-digits>span[^}]*archive-annual-digit/);
 });
 
-test('chapters open their own scoped timeline while the top tab remains book',()=>{
+test('chapters open their own scoped timeline with chapter context',()=>{
  const home=read('../src/album/AlbumHome.vue'),app=read('../src/ProductionApp.vue'),book=read('../src/album/TimelineBook.vue');
  assert.match(home,/routeHash\('timeline',\{stageId:id\}\)/);
  assert.match(home,/cover\?chapterHash\(cover.id\)/);

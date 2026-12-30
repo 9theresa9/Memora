@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, ref, watch} from 'vue';
+import {computed, nextTick, ref, watch} from 'vue';
 import type {Stage} from '../services/api';
 import type {Draft} from './state';
 import {categories,precisions,changeDatePrecision,choosePhotoFiles} from './state';
@@ -8,6 +8,19 @@ const emit=defineEmits<{save:[];cancel:[]}>();
 watch(()=>props.blocked,blocked=>{if(blocked)closePaper();},{flush:'sync'});
 const paper=ref<HTMLDialogElement>();
 const manuscript=ref<HTMLTextAreaElement>();
+const writing=ref(false);
+const writingArea=ref<HTMLDivElement>();
+function cursor(){
+ const el=manuscript.value;
+ if(!el)return;
+ const {selectionStart,selectionEnd,selectionDirection}=el;
+ const position=el.scrollTop/Math.max(1,el.scrollHeight-el.clientHeight);
+ return ()=>{
+  if(manuscript.value!==el||!el.isConnected)return;
+  el.setSelectionRange(selectionStart,selectionEnd,selectionDirection);
+  el.scrollTop=position*Math.max(0,el.scrollHeight-el.clientHeight);
+ };
+}
 function fitPaper(){
  const viewport=window.visualViewport;
  if(!viewport||!paper.value)return;
@@ -17,14 +30,24 @@ function fitPaper(){
 function closePaper(){
  window.visualViewport?.removeEventListener('resize',fitPaper);
  window.visualViewport?.removeEventListener('scroll',fitPaper);
+ if(!writing.value)return;
+ const restore=cursor();
+ writing.value=false;
  paper.value?.close();
+ void nextTick(()=>{if(!writing.value)restore?.();});
 }
-function write(){
- paper.value?.showModal();
+async function write(){
+ if(props.blocked||writing.value||!writingArea.value)return;
+ const restore=cursor();
+ writing.value=true;
+ await nextTick();
+ if(!paper.value||!writing.value||props.blocked)return;
+ paper.value.showModal();
  fitPaper();
  window.visualViewport?.addEventListener('resize',fitPaper);
  window.visualViewport?.addEventListener('scroll',fitPaper);
- manuscript.value?.focus();
+ manuscript.value?.focus({preventScroll:true});
+ restore?.();
 }
 const fileError=ref('');
 const chapterReview=computed(()=>props.draft.kind==='chapter'&&!!props.draft.id&&!!props.draft.attempt);
@@ -62,11 +85,11 @@ function submit(){if(!props.busy)emit('save');}
       <button type="button" class="j-text-button focus-write" @click="write">专注写作</button>
       <dialog ref="paper" class="writing-room" aria-label="专注写作" @close="closePaper" @vue:before-unmount="closePaper">
        <header><strong>{{draft.form.title||'写下这一页'}}</strong><button class="j-text-button" type="button" @click="closePaper">完成</button></header>
-       <textarea ref="manuscript" aria-label="专注写作正文" v-model="draft.form.body" maxlength="100000" placeholder="慢慢写，留住此刻…"></textarea>
+       <div ref="writingArea" class="writing-area"></div>
        <footer><span>{{draft.form.body.length}} 字</span><span role="status">{{autosave==='saved'?'文字草稿已暂存':autosave==='saving'?'正在暂存…':autosave==='waiting'?'待暂存':autosave==='error'||autosave==='conflict'?'暂存失败，请返回处理':'完成后请返回保存'}}</span></footer>
       </dialog>
      <div class="j-field j-title-field"><label for="entry-title">给这段经历起个名字 <span>可留空</span></label><input id="entry-title" v-model="draft.form.title" maxlength="120" placeholder="那一天，发生了什么？" :aria-invalid="!!fields.title"><p v-if="fields.title" class="j-field-error">{{fields.title}}</p></div>
-     <div class="j-field"><label for="entry-body">发生的事 <span>必填</span></label><textarea id="entry-body" v-model="draft.form.body" rows="5" maxlength="100000" required placeholder="从一个记得的场景开始……" :aria-invalid="!!fields.body"></textarea><p class="j-hint">{{draft.form.body.length.toLocaleString()}} / 100,000 字</p><p v-if="fields.body" class="j-field-error">{{fields.body}}</p></div>
+     <div class="j-field"><label for="entry-body">发生的事 <span>必填</span></label><Teleport :to="writingArea||'body'" :disabled="!writing"><textarea id="entry-body" ref="manuscript" :aria-label="writing?'专注写作正文':undefined" v-model="draft.form.body" rows="5" maxlength="100000" required placeholder="从一个记得的场景开始……" :aria-invalid="!!fields.body"></textarea></Teleport><p class="j-hint">{{draft.form.body.length.toLocaleString()}} / 100,000 字</p><p v-if="fields.body" class="j-field-error">{{fields.body}}</p></div>
      <div class="j-field"><label for="entry-feelings">当时的感受</label><textarea id="entry-feelings" v-model="draft.form.feelings" rows="4" maxlength="30000" placeholder="那时的心情、想法，或还说不清的感受。"></textarea></div>
      <div class="j-field j-upload" :class="{'is-dragging':dragging}"
       @dragover.prevent="dragging=!busy&&!draft.attempt?.uncertain" @dragleave="dragging=false" @drop.prevent="dropFiles"><label for="entry-photos">为这段记忆加上照片 <span class="drop-hint">也可以拖到这里</span></label><input id="entry-photos" type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" multiple @change="selectFiles"><p class="j-hint">支持 JPEG、PNG、HEIC/HEIF（iPhone），单张不超过 8 MiB、2000 万像素，最多 6 张。不支持 RAW。原图及 EXIF（可能含拍摄位置）会私密保留；分享或下载原图时请留意这些信息。{{draft.existingPhotos?`已保存 ${draft.existingPhotos} 张，可在阅读页查看或移除。`:''}}</p><p v-if="fileError" class="j-field-error" role="alert">{{fileError}}</p><ul v-if="draft.files.length" class="j-file-list"><li v-for="(file,index) in draft.files" :key="index"><span>{{file.name}} <small>{{(file.size/1024/1024).toFixed(1)}} MiB</small></span><button type="button" class="j-text-button" @click="draft.files.splice(index,1); fileError=''">取消选择</button></li></ul><p v-if="draft.files.length" class="j-hint">{{draft.files.length}} 张照片会和文字一起保存。</p></div>

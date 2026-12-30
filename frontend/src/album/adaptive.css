@@ -32,7 +32,7 @@ html {
   gap:var(--editorial-space-4);
   border-bottom:1px solid #274c5b26;
 }
-.book-mast :is(a,button),.book-tools,.book-mast nav,.collection-title,.collection-title a,.book-notice,.finder-field,.book-finder li {
+.book-mast :is(a,button),.book-tools,.book-mast nav,.book-notice,.finder-field,.book-finder li {
   display:flex;
   align-items:center;
   gap:var(--editorial-space-2);
@@ -125,9 +125,6 @@ html:has(.book-finder[open]) {overflow:hidden;scrollbar-gutter:stable}
 }
 .archive-edition .album-filter-drawer,.archive-edition .album-collection-bar {margin:0 0 16px}
 .archive-edition .album-filter-drawer summary {min-height:48px}
-.collection-title {justify-content:space-between;margin:0 0 16px}
-.collection-title h2 {font:600 clamp(24px,3vw,36px)/1.3 var(--j-serif);margin:0}
-.collection-title a {font-size:14px}
 .archive-edition .album-collection-bar .j-results-caption {margin:0}
 .archive-edition .album-grid.album-contact-sheet {margin:0;padding:0;gap:20px}
 .archive-edition .album-grid.album-contact-sheet>li {margin:0}
@@ -163,7 +160,7 @@ html:has(.book-finder[open]) {overflow:hidden;scrollbar-gutter:stable}
 }
 @media(max-width:960px) {
   .book-tools :is(span,kbd) {display:none}
-  .book-mast nav {gap:20px}
+  .book-mast nav {gap:16px}
   .book-tools {gap:4px}
 }
 @media(max-width:760px),(pointer:coarse) {
@@ -194,8 +191,8 @@ html:has(.book-finder[open]) {overflow:hidden;scrollbar-gutter:stable}
   .book-mast {grid-template-columns:1fr auto;gap:0;min-height:60px;padding-top:4px}
   .book-mast .book-mark {font-size:21px}
   .book-tools a {padding:0 16px}
-  .book-mast nav {grid-area:2/1/auto/-1;justify-content:space-between;padding-inline:4px;font-size:14px}
-  .book-mast nav a {min-width:48px}
+  .book-mast nav {grid-area:2/1/auto/-1;justify-content:space-between;padding-inline:0;gap:4px;font-size:clamp(13px,3.7vw,15px)}
+  .book-mast nav a {white-space:nowrap;min-width:48px}
   .archive-edition .archive-route-body:is([data-scene=entry],[data-scene=chapterEditor],[data-scene=entryEditor],[data-scene=fragments],[data-scene=topics],[data-scene=compare])>.archive-page-bookmark {display:none}
   .book-mast.compact nav {display:none}
   .book-finder {inset-block-start:calc(var(--pan,0px) + max(12px,env(safe-area-inset-top)))}
@@ -280,7 +277,8 @@ html:has(.writing-room[open]),html:has(.year-story[open]) {overflow:hidden}
 }
 .writing-room header strong {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 :is(.writing-room,.year-story) button {min-height:44px;flex:none}
-.archive-edition .writing-room[open] textarea {
+.writing-room .writing-area {display:grid;min-height:0;grid-template-rows:minmax(0,1fr)}
+.archive-edition .writing-room[open] .writing-area textarea {
  margin:0 auto;padding:12px 0;width:min(100%,760px);min-height:0;height:100%;resize:none;
  border:0;border-radius:0;box-shadow:none;outline-offset:4px;overflow:auto;
  background:none;color:inherit;font:400 clamp(18px,2vw,22px)/1.95 var(--editorial-serif,serif)

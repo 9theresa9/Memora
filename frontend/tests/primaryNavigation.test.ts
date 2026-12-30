@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {primaryTabs,primarySectionIndex,primarySectionMotion} from '../src/album/primaryNavigation.ts';
 
-test('the three approved destinations are kept in a single order across desktop and mobile',()=>{
- assert.deepEqual(primaryTabs.map(item=>[item.label,item.href]),[['书册','#/'],['经历与相册','#/entries'],['年度回望','#/review']]);
- for(const [kind,index] of Object.entries({home:0,chapter:0,chapterEditor:0,timeline:0,entries:1,entry:1,entryEditor:1,review:2,settings:-1,trash:-1,topics:-1,fragments:-1,compare:-1}))assert.equal(primarySectionIndex(kind),index,kind);
+test('the four primary destinations are kept in a single order across desktop and mobile',()=>{
+ assert.deepEqual(primaryTabs.map(item=>[item.label,item.href]),[['书册','#/'],['时间轴','#/timeline'],['经历与相册','#/entries'],['年度回望','#/review']]);
+ for(const [kind,index] of Object.entries({home:0,chapter:0,chapterEditor:0,timeline:1,entries:2,entry:2,entryEditor:2,review:3,settings:-1,trash:-1,topics:-1,fragments:-1,compare:-1}))assert.equal(primarySectionIndex(kind),index,kind);
 });
 test('every pair of primary destinations has the correct reversible direction',()=>{
- const routes=['home','entries','review'];
+ const routes=['home','timeline','entries','review'];
  assert.equal(primarySectionMotion('home','timeline'),'forward');
  assert.equal(primarySectionMotion('timeline','home'),'backward');
  for(let i=0;i<routes.length;i++)for(let j=0;j<routes.length;j++)

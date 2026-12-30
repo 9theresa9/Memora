@@ -249,17 +249,25 @@ export class ApiClient {
   recoverServerDraft(id:string,revision:number):Promise<ServerDraft> {return this.postJson(`/api/drafts/${pathId(id)}/recover`,{revision});}
   discardServerDraft(id:string,revision:number):Promise<void> {return this.postEmpty(`/api/drafts/${pathId(id)}/discard`,{revision});}
 
-  home(): Promise<Home> { return this.readJson('/api/home'); }
+  home(cards=false): Promise<Home> { return this.readJson(cards?'/api/home?view=cards':'/api/home'); }
   stages(): Promise<Stage[]> { return this.readJson('/api/stages'); }
   stage(id: string): Promise<StageDetail> { return this.readJson(`/api/stages/${pathId(id)}`); }
-  entries(filters: EntryFilters = {}): Promise<EntryPage> {
+  entries(filters: EntryFilters = {},cards=false): Promise<EntryPage> {
     const query = new URLSearchParams();
+    if(cards)query.set('view','cards');
     // List known fields only: never accept an owner, arbitrary path, or fetch option.
     for (const key of ['q', 'year', 'category', 'stageId', 'highlight', 'trash', 'page'] as const) {
       const value = filters[key];
       if (value !== undefined && value !== null) query.set(key, String(value));
     }
     return this.readJson(`/api/entries${query.size ? `?${query}` : ''}`);
+  }
+  async setHighlight(id:string,version:number,highlight:boolean) {
+    const result=await this.postJson<Pick<Entry,'id'|'version'|'highlight'>>(
+      '/api/entries/'+pathId(id)+'/highlight',{version,highlight});
+    if(result?.id!==id||result.version!==version+1||result.highlight!==highlight)
+      throw new ApiError(502,'无法确认珍藏结果，请重新读取这一页。');
+    return result;
   }
   entry(id: string, trash = false): Promise<EntryDetail> {
     return this.readJson(`/api/entries/${pathId(id)}?trash=${trash}`);
