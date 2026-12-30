@@ -1,0 +1,64 @@
+name: Android native
+on:
+  push:
+    branches: [android]
+  pull_request:
+    branches: [android]
+permissions:
+  contents: read
+concurrency:
+  group: android-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Start isolated Android 35 emulator
+        run: |
+          set -euo pipefail
+          if ! test -w /dev/kvm; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-35;google_apis;x86_64"
+          "$sdk/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "emulator" "$image"
+          echo no | "$sdk/avdmanager" create avd --name JournalPhone --package "$image" --device pixel_5
+          "$ANDROID_HOME/platform-tools/adb" start-server
+          nohup "$ANDROID_HOME/emulator/emulator" @JournalPhone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 2 -memory 2048 >"$RUNNER_TEMP/emulator.log" 2>&1 </dev/null &
+      - name: Build ordinary APKs and run model tests
+        working-directory: android
+        run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest
+      - name: Build repository Spring service
+        run: mvn -B -ntp -Dmaven.test.skip=true package
+      - name: Run Compose interactions and isolated HTTPS checks
+        run: bash ios/ci/with-backend.sh bash android/ci/device.sh
+      - name: Collect offline demo captures only
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/OfflineUI"
+          if adb get-state 2>/dev/null | grep -q device; then
+            for name in cover contents timeline album lightbox year; do
+              file="cache/offline-$name.png"
+              if adb shell run-as cn.jianzhang test -s "$file"; then
+                adb exec-out run-as cn.jianzhang cat "$file" >"$RUNNER_TEMP/OfflineUI/$name.png"
+              fi
+            done
+          fi
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: android-offline-ui
+          path: ${{ runner.temp }}/OfflineUI
+          if-no-files-found: warn
+          retention-days: 1
