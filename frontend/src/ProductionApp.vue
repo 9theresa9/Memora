@@ -128,6 +128,17 @@ const pendingPrimary=ref<Route|null>(null);
 const primaryIndex=computed(()=>primarySectionIndex(pendingPrimary.value?.kind||route.value.kind));
 const routeTheme=computed(()=>primaryRouteTheme(route.value.kind));
 function routeMotionEnabled(){return typeof window.matchMedia!=='function'||!window.matchMedia('(prefers-reduced-motion: reduce)').matches;}
+// A timer can expire before the first composited frame on a busy device.
+// Follow only the finite entrance effects, never scroll-driven decorations.
+function enterRoute(element:Element,done:()=>void){
+ if(!sectionMotion.value||privateViewLocked.value||!routeMotionEnabled()){done();return;}
+ if(!element.getAnimations){window.setTimeout(done,560);return;}
+ const effects=element.getAnimations({subtree:true}).filter(animation=>
+  'animationName' in animation&&/^(archive-(?:cover-volume|left-leaf-open|right-leaf-open|reading-arrive|photo-fan|photo-focus)|chapter-board-open|annual-folio-(?:open|digit))$/.test(String(animation.animationName))
+ );
+ if(!effects.length){window.setTimeout(done,440);return;}
+ void Promise.allSettled(effects.map(effect=>effect.finished)).then(done);
+}
 function markLeavingRoute(element:Element){
  const html=element as HTMLElement;html.inert=true;html.setAttribute('aria-hidden','true');html.classList.add('archive-route-leaving');
 }
@@ -870,7 +881,7 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDraftWatch();stopSafe
     <section v-if="resolvedConversion&&state.conversion" class="memory-recovery j-notice" aria-label="已整理片段的结果核对"><h2>这条片段已关联到一段经历</h2><p>请核对已生成经历。当前表单内容仍在内存中：{{state.conversion.form.title||'未填写标题'}}，{{state.conversion.form.feelings||'未填写当时感受'}}。</p><a :href="`#/entries/${resolvedConversion.fragment.convertedEntryId}${resolvedConversion.fragment.convertedEntryUnavailable?'?trash=true':''}`" target="_blank" rel="noopener" class="j-text-link">在新标签页核对已生成经历</a><button class="j-text-button" :disabled="busy||recoveryBusy" @click="acknowledgeConversion">确认关联，结束本次整理</button></section>
     <div class="archive-route-stage" :data-motion="sectionMotion" :data-pending="!!pendingPrimary">
     <div v-if="loading" class="j-loading archive-page-loader" role="status"><span class="archive-loading-book" aria-hidden="true"><i></i><i></i><i></i></span>正在翻开这一页…</div>
-    <Transition :name="'archive-'+routeTheme" :css="!!sectionMotion&&!privateViewLocked&&routeMotionEnabled()" :duration="{enter:routeTheme==='time'?480:routeTheme==='book'?560:440,leave:routeTheme==='book'?240:0}" @before-leave="markLeavingRoute">
+    <Transition :name="'archive-'+routeTheme" :css="!!sectionMotion&&!privateViewLocked&&routeMotionEnabled()" :duration="routeTheme==='book'?240:0" @enter="enterRoute" @before-leave="markLeavingRoute">
     <div v-if="!loading" :key="route.kind==='review'&&state.review?'review-'+state.review.year:route.kind" class="archive-route-body" :data-section-motion="sectionMotion" :data-route-theme="routeTheme" :data-scene="route.kind">
     <a v-if="route.kind!=='home'&&route.kind!=='chapter'&&!(route.kind==='timeline'&&state.page?.items.length)" href="#/" class="archive-page-bookmark"><AlbumIcon name="book"/><span>返回目录</span></a>
     <template v-if="route.kind==='home'&&state.home">
