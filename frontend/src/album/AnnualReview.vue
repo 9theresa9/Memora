@@ -34,7 +34,8 @@ const otherMemories=computed(()=>{
  const highlighted=new Set(highlights.value.map(item=>item.entry.id));
  return chronological(props.entries.filter(item=>!item.entry.deleted&&!highlighted.has(item.entry.id)&&belongsToYear(item)));
 });
-const coverMemory=computed(()=>highlights.value.find(item=>overviewIds.value.has(item.entry.id))||highlights.value[0]||otherMemories.value[0]);
+// The cover looks back from the latest selected moment. The cards start with the earliest.
+const coverMemory=computed(()=>highlights.value.filter(item=>overviewIds.value.has(item.entry.id)).at(-1)||highlights.value.at(-1)||otherMemories.value.at(-1));
 const coverPhoto=computed(()=>{
  const photo=coverMemory.value?.photos[0];
  return props.active&&photo&&!failed.value.includes(photo.id)?photo:null;
@@ -100,7 +101,7 @@ onBeforeUnmount(()=>{disposed=true;});
      </nav>
      <template v-if="coverMemory">
       <span class="annual-cover-date">{{coverMemory.entry.dateLabel}} · {{coverMemory.entry.stageTitle||coverMemory.entry.categoryLabel}}</span>
-      <h2 class="annual-cover-title">{{coverMemory.entry.title}}</h2>
+      <p class="annual-cover-title">{{coverMemory.entry.title}}</p>
       <p class="annual-cover-excerpt">{{coverExcerpt}}</p>
      </template>
      <template v-else><h2>这一年，留给自己的书页。</h2><p>{{review.total?'继续翻阅你写下的日子。':'第一段经历尚待写下。'}}</p></template>

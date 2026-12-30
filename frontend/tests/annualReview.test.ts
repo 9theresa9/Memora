@@ -16,6 +16,7 @@ test('annual story has a real year heading, selection, a reading index and autho
  assert.match(source,/review\.categoryCounts/);
  const cover=source.slice(source.indexOf('<header class="annual-year-hero">'),source.indexOf('</header>'));
  assert.match(cover,/coverExcerpt/);
+ assert.match(cover,/<p class="annual-cover-title">/,'each memory has just one heading in the reading order');
  assert.match(source,/coverMemory\.value\?\.entry\.body/);
  assert.doesNotMatch(cover,/review\.(categoryCounts|highlights|stageCount)|annual-cover-colophon/);
  assert.match(source,/<details[^>]+annual-index/);
