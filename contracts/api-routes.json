@@ -16,6 +16,7 @@
   "GET /api/session",
   "GET /api/stages",
   "GET /api/stages/{id}",
+  "GET /api/suggestions",
   "GET /api/topics",
   "GET /api/topics/{id}",
   "POST /api/drafts/{id}",
