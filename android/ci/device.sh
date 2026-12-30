@@ -23,6 +23,16 @@ JIANZHANG_ANDROID_FIXTURE="$fixture" ./gradlew --console=plain :app:assembleDebu
 # Release the compiler heap before the emulator begins software rendering.
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
     ./gradlew --stop
+    # Drop only the scratch directory allocated in this job. Android 35
+    # can reserve at least 6 GiB regardless of the requested data size.
+    python3 - <<'PYTHON'
+import os, pathlib, shutil
+root = pathlib.Path(os.environ["RUNNER_TEMP"]).resolve()
+home = pathlib.Path(os.environ["GRADLE_USER_HOME"]).resolve()
+if home.parent != root or not home.name.startswith("journal-gradle."):
+    raise RuntimeError("expected a job-local Gradle home")
+shutil.rmtree(home)
+PYTHON
     bash ci/phone.sh
 fi
 timeout 180 adb wait-for-device
