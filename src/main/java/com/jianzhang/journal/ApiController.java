@@ -36,9 +36,9 @@ public class ApiController {
     }
     @GetMapping("/session") Map<String,String> session(Principal principal) { return Map.of("username", principal.getName()); }
 
-    @GetMapping("/home") Home home(Principal principal) {
+    @GetMapping("/home") Home home(Principal principal,@RequestParam(defaultValue="") String view) {
         String owner = principal.getName();
-        return new Home(archive.stages(owner), archive.recentEntries(owner),
+        return new Home(archive.stages(owner), archive.recentEntries(owner,"cards".equals(view)),
             archive.latestReflection(owner).orElse(null),archive.anniversaries(owner));
     }
     @GetMapping("/suggestions") List<Shortcut> suggestions(Principal principal,@RequestParam(defaultValue="") String q,
@@ -51,15 +51,17 @@ public class ApiController {
     @GetMapping("/entries") Page entries(Principal principal, @RequestParam(defaultValue="") String q,
         @RequestParam(required=false) Integer year, @RequestParam(defaultValue="") String category,
         @RequestParam(defaultValue="") String stageId, @RequestParam(defaultValue="false") boolean highlight,
-        @RequestParam(defaultValue="false") boolean trash, @RequestParam(defaultValue="0") int page) {
+        @RequestParam(defaultValue="false") boolean trash, @RequestParam(defaultValue="0") int page,
+        @RequestParam(defaultValue="") String view) {
+        boolean cards="cards".equals(view);
         String owner = principal.getName();
         int boundedPage = Math.max(0, Math.min(page, 100000));
-        List<Entry> rows = archive.entries(owner, q, year, category, stageId, highlight, trash, boundedPage);
+        List<Entry> rows = archive.entries(owner, q, year, category, stageId, highlight, trash, boundedPage,cards);
         List<Entry> visible = rows.stream().limit(20).toList();
-        return new Page(details(owner,visible),boundedPage,rows.size()>20);
+        return new Page(details(owner,visible,cards),boundedPage,rows.size()>20);
     }
-    private List<EntryDetail> details(String owner,List<Entry> visible){
-        Map<String,ArchiveService.EntryAssociations> associations = archive.entryAssociations(owner, visible);
+    private List<EntryDetail> details(String owner,List<Entry> visible,boolean cards){
+        Map<String,ArchiveService.EntryAssociations> associations = archive.entryAssociations(owner,visible,cards);
         return visible.stream().map(entry -> {
             ArchiveService.EntryAssociations details = associations.get(entry.id());
             return new EntryDetail(entry, details.photos(), details.reflections(), details.removedPhotos());
@@ -101,6 +103,13 @@ public class ApiController {
         return entryDetail(owner, archive.entry(owner, id, false));
     }
 
+    public record HighlightRequest(@NotNull @Min(0) Long version,@NotNull Boolean highlight) {}
+    public record Highlight(String id,long version,boolean highlight) {}
+    @PostMapping(value="/entries/{id}/highlight",consumes=MediaType.APPLICATION_JSON_VALUE)
+    Highlight highlight(@PathVariable String id,@Valid @RequestBody HighlightRequest form,Principal principal){
+        archive.setHighlight(principal.getName(),id,form.version(),form.highlight());
+        return new Highlight(id,form.version()+1,form.highlight());
+    }
     @PostMapping(value="/entries/{id}/trash", consumes=MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void trash(@PathVariable String id, @Valid @RequestBody VersionRequest form, Principal principal) {
@@ -137,7 +146,7 @@ public class ApiController {
             .forEach(entry->pages.put(entry.id(),entry));
         summary.entries().stream().filter(entry->!pages.containsKey(entry.id())).limit(3)
             .forEach(entry->pages.put(entry.id(),entry));
-        return new Folio(summary,details(owner,List.copyOf(pages.values())));
+        return new Folio(summary,details(owner,List.copyOf(pages.values()),false));
     }
     @PostMapping("/export") ResponseEntity<StreamingResponseBody> export(Principal principal) {
         String owner = principal.getName();

@@ -1,7 +1,6 @@
 package com.jianzhang.journal;
 
 import com.jianzhang.journal.archive.port.ArchiveReadRepository.Shortcut;
-import java.time.LocalDate;
 
 import com.jianzhang.journal.shared.adapter.jdbc.DatabaseTime;
 
@@ -42,20 +41,26 @@ public class ArchiveService {
         if(q.isBlank()&&day==null)return List.of();
         return reads.suggestions(owner,q.strip(),day);
     }
-    List<Entry> recentEntries(String owner){return reads.findRecentEntries(owner);}
+    List<Entry> recentEntries(String owner,boolean cards){return reads.findRecentEntries(owner,cards);}
     List<MemoryModels.TopicEntry> topicEntries(String owner,String topicId){
         return reads.findTopicEntries(owner,topicId).stream()
             .map(link->new MemoryModels.TopicEntry(link.entryId(),link.entry()==null,link.entry())).toList();
     }
     public List<Entry> entries(String owner,String q,Integer year,String category,String stageId,boolean highlight,boolean trash,int page){
+        return entries(owner,q,year,category,stageId,highlight,trash,page,false);
+    }
+    List<Entry> entries(String owner,String q,Integer year,String category,String stageId,boolean highlight,boolean trash,int page,boolean cards){
         if(q!=null&&!q.isBlank()){if(q.length()>200)throw new ArchiveProblem(400,"搜索词请控制在 200 字以内。");}
         if(year!=null){if(year<1||year>9999)throw new ArchiveProblem(400,"年份需要在 1 到 9999 之间。");}
         if(category!=null&&!category.isBlank())validateOption(category,CATEGORIES);
         if(stageId!=null&&!stageId.isBlank())stage(owner,stageId);
-        return reads.findEntries(owner,new EntrySearch(q,year,category,stageId,highlight,trash,page));
+        return reads.findEntries(owner,new EntrySearch(q,year,category,stageId,highlight,trash,page),cards);
     }
     record EntryAssociations(List<Photo> photos,List<Reflection> reflections,List<Photo> removedPhotos) {}
     Map<String,EntryAssociations> entryAssociations(String owner,List<Entry> entries){
+        return entryAssociations(owner,entries,false);
+    }
+    Map<String,EntryAssociations> entryAssociations(String owner,List<Entry> entries,boolean cards){
         if(entries.isEmpty())return Map.of();
         Map<String,EntryAssociations> result=new HashMap<>();
         List<Object> params=new ArrayList<>();params.add(owner);
@@ -66,10 +71,11 @@ public class ArchiveService {
         String placeholders=String.join(",",Collections.nCopies(entries.size(),"?"));
         // Only the displayed page's metadata is read; photo bytes stay out of list queries.
         db.query("SELECT p.entry_id,p.id,p.deleted_at,p.content_type FROM photos p JOIN entries e ON e.id=p.entry_id "
-            +"WHERE e.owner=? AND p.entry_id IN ("+placeholders+") ORDER BY p.created_at,p.id",r->{
+            +"WHERE e.owner=? AND p.entry_id IN ("+placeholders+") "+(cards?"AND p.deleted_at IS NULL AND e.deleted_at IS NULL ":"")+"ORDER BY p.created_at,p.id",r->{
                 EntryAssociations associations=result.get(r.getString("entry_id"));
                 (r.getObject("deleted_at")==null?associations.photos():associations.removedPhotos()).add(new Photo(r.getString("id"),r.getString("content_type")));
             },params.toArray());
+        if(cards)return result;
         db.query("SELECT r.entry_id,r.id,r.body,r.created_at FROM reflections r JOIN entries e ON e.id=r.entry_id AND e.owner=r.owner "
             +"WHERE r.owner=? AND r.entry_id IN ("+placeholders+") ORDER BY r.created_at,r.id",r->{
                 result.get(r.getString("entry_id")).reflections().add(new Reflection(r.getString("id"),r.getString("body"),DatabaseTime.date(r,"created_at")));
@@ -109,6 +115,20 @@ public class ArchiveService {
         for(MultipartFile file:clean){PhotoStorage.Asset photo=assets.save(file);db.update("INSERT INTO photos(id,entry_id,content_type,asset_id) VALUES(?,?,?,?)",UUID.randomUUID().toString(),id,photo.contentType(),photo.id());}
         reviewCache.invalidateAfterCommit();
         return id;
+    }
+    @Transactional
+    public void setHighlight(String owner,String id,long version,boolean highlight){
+        int changed=db.update("""
+            UPDATE entries SET highlight=?,version=version+1,updated_at=CURRENT_TIMESTAMP(6)
+            WHERE owner=? AND id=? AND version=? AND deleted_at IS NULL
+            """,highlight,owner,id,version);
+        if(changed!=1){
+            // Only failed conditional updates need to distinguish a stale version from a hidden row.
+            boolean visible=Boolean.TRUE.equals(db.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM entries WHERE owner=? AND id=? AND deleted_at IS NULL)",Boolean.class,owner,id));
+            throw visible?ArchiveProblem.conflict():ArchiveProblem.missing();
+        }
+        reviewCache.invalidateAfterCommit();
     }
     @Transactional
     public void changeTrash(String owner,String id,long version,boolean trash){
