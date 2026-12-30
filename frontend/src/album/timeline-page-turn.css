@@ -191,16 +191,25 @@
   grid-template-rows:auto minmax(0,1fr);
   margin-top:10px;
  }
- .timeline-book .timeline-book-index {padding:10px 12px 8px;}
- .timeline-book .timeline-index-head {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center;}
- .timeline-book .timeline-index-head .timeline-bookmark {grid-column:1/-1;margin-bottom:2px;}
- .timeline-book .timeline-index-head h2 {margin:0 0 4px;font-size:19px;}
- .timeline-book .timeline-index-head p {margin:0 0 4px;font-size:11px;text-align:end;}
- .timeline-book .timeline-leaf-list {flex:0 0 auto;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;overscroll-behavior-y:auto;gap:6px;padding:0 4px 4px;margin:0 -3px;}
+ .timeline-book .timeline-book-index {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  padding:4px 12px 8px;
+ }
+ .timeline-book .timeline-index-head :is(h2,p),.timeline-book .timeline-index-foot>span {display:none;}
+ .timeline-book .timeline-index-head .timeline-bookmark {margin:0;min-height:44px;font-size:13px;padding-inline:4px;}
+ .timeline-book .timeline-leaf-list {
+  grid-column:1/-1;
+  grid-row:2;
+  overflow-x:auto;overflow-y:hidden;
+  overscroll-behavior:contain auto;
+  padding:4px 0;
+ }
  .timeline-book .timeline-leaf-list li {flex:0 0 126px;}
  .timeline-book .timeline-leaf-list button {min-height:58px;padding:6px 8px;}
- .timeline-book .timeline-index-foot {display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;padding-top:5px;font-size:11px;}
- .timeline-book .timeline-index-foot .j-text-link {min-height:32px;display:inline-flex;align-items:center;}
+ .timeline-book .timeline-index-foot {display:flex;grid-column:2;grid-row:1;padding:0;margin:0;}
+ .timeline-book .timeline-index-foot .j-text-link {min-height:44px;display:inline-flex;align-items:center;font-size:13px;}
  .timeline-book .timeline-page-sheet .timeline-readable-leaf {padding:16px 17px 18px;}
  .timeline-book .timeline-readable-leaf h2 {font-size:clamp(23px,6vw,31px);margin:12px 0 5px;}
  .timeline-book .timeline-leaf-heading {padding-bottom:8px;}

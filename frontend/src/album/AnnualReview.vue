@@ -35,6 +35,15 @@ const otherMemories=computed(()=>{
  return chronological(props.entries.filter(item=>!item.entry.deleted&&!highlighted.has(item.entry.id)&&belongsToYear(item)));
 });
 const coverMemory=computed(()=>highlights.value.find(item=>overviewIds.value.has(item.entry.id))||highlights.value[0]||otherMemories.value[0]);
+const coverPhoto=computed(()=>{
+ const photo=coverMemory.value?.photos[0];
+ return props.active&&photo&&!failed.value.includes(photo.id)?photo:null;
+});
+const coverExcerpt=computed(()=>{
+ const body=coverMemory.value?.entry.body||'';
+ // Keep the original words and avoid cutting an emoji surrogate pair.
+ return body.length<=160?body:body.slice(0,160).replace(/[\uD800-\uDBFF]$/,'')+'…';
+});
 const memoryGroups=computed(()=>[
  {key:'highlights',title:'珍藏的那几页',caption:'你亲手珍藏的记录，按发生时间翻阅。',items:highlights.value},
  {key:'memories',title:'日子之间',caption:'那些留下文字和照片的寻常片刻。',items:otherMemories.value}
@@ -79,25 +88,27 @@ onBeforeUnmount(()=>{disposed=true;});
 <template>
  <div ref="folio" class="annual-review" role="region" aria-label="年度回望">
   <header class="annual-year-hero">
-   <div class="annual-hero-top">
-    <div class="annual-eyebrow"><span class="annual-eyebrow-mark" aria-hidden="true"></span>简章 · 年度回望</div>
-    <nav class="annual-year-switch" aria-label="选择回望年份">
-     <button type="button" :disabled="!active||yearIndex>=years.length-1" aria-label="更早的年份" @click="changeYear(years[yearIndex+1])">‹</button>
-     <label><span class="annual-visually-hidden">回望年份</span><select :value="review.year" :disabled="!active" @change="changeYear(Number(($event.target as HTMLSelectElement).value))"><option v-for="year in years" :key="year" :value="year">{{year}} 年</option></select></label>
-     <button type="button" :disabled="!active||yearIndex<=0" aria-label="更新的年份" @click="changeYear(years[yearIndex-1])">›</button>
-    </nav>
-   </div>
-   <div class="annual-folio-cover">
-    <h1 ref="yearHeading" tabindex="-1" class="annual-year-digits" :aria-label="String(review.year)"><span v-for="(digit,i) in String(review.year)" :key="i" aria-hidden="true">{{digit}}</span></h1>
+   <div class="annual-folio-cover" :class="{'with-photo':coverPhoto}">
     <div class="annual-hero-caption">
-     <template v-if="coverMemory"><span class="annual-cover-date">{{coverMemory.entry.dateLabel}}</span><p class="annual-cover-title">{{coverMemory.entry.title}}</p><p>{{coverMemory.entry.stageTitle||coverMemory.entry.categoryLabel}}</p></template>
+     <nav class="annual-year-switch" aria-label="选择回望年份">
+      <button type="button" :disabled="!active||yearIndex>=years.length-1" aria-label="更早的年份" @click="changeYear(years[yearIndex+1])">‹</button>
+      <div class="annual-year-choice">
+       <h1 ref="yearHeading" tabindex="-1" class="annual-year-digits" :aria-label="String(review.year)"><span v-for="(digit,i) in String(review.year)" :key="i" aria-hidden="true">{{digit}}</span></h1>
+       <label><span class="annual-visually-hidden">回望年份</span><select :value="review.year" :disabled="!active" @change="changeYear(Number(($event.target as HTMLSelectElement).value))"><option v-for="year in years" :key="year" :value="year">{{year}} 年</option></select></label>
+      </div>
+      <button type="button" :disabled="!active||yearIndex<=0" aria-label="更新的年份" @click="changeYear(years[yearIndex-1])">›</button>
+     </nav>
+     <template v-if="coverMemory">
+      <span class="annual-cover-date">{{coverMemory.entry.dateLabel}} · {{coverMemory.entry.stageTitle||coverMemory.entry.categoryLabel}}</span>
+      <h2 class="annual-cover-title">{{coverMemory.entry.title}}</h2>
+      <p class="annual-cover-excerpt">{{coverExcerpt}}</p>
+     </template>
      <template v-else><h2>这一年，留给自己的书页。</h2><p>{{review.total?'继续翻阅你写下的日子。':'第一段经历尚待写下。'}}</p></template>
+     <button v-if="storyPages.length" class="j-text-button open-story" type="button" :disabled="!active||hydrating" @click="page=0;story?.showModal()">逐页回望 · {{storyPages.length}} 段</button>
     </div>
+    <img v-if="coverPhoto" class="annual-cover-photo" :src="photoUrl(coverPhoto.id)" alt="" decoding="async" @error="onPhotoError(coverPhoto.id)">
    </div>
-   <p class="annual-cover-colophon"><span>{{review.total}} 段经历</span><span>{{review.highlights}} 个珍藏时刻</span><span>{{review.stageCount}} 个人生章节</span></p>
   </header>
-
-  <button v-if="storyPages.length" class="j-text-button open-story" type="button" :disabled="!active||hydrating" @click="page=0;story?.showModal()">逐页回望 · {{storyPages.length}} 段</button>
   <dialog ref="story" class="year-story" aria-label="逐页回望" @keydown.left.prevent="advance(-1)" @keydown.right.prevent="advance(1)" @close="page=0">
    <header><strong>{{review.year}} · {{page+1}} / {{storyPages.length}}</strong><button class="j-text-button" type="button" @click="story?.close()">合上</button></header>
    <article v-if="active&&memory" :key="memory.entry.id" tabindex="0" aria-live="polite">
@@ -146,9 +157,13 @@ onBeforeUnmount(()=>{disposed=true;});
   </section>
 
   <footer class="annual-chapter annual-epilogue">
-   <div v-if="review.categoryCounts.length" class="annual-index-note" aria-label="年度收录索引">
-    <span>收录索引</span><ul><li v-for="item in review.categoryCounts" :key="item.label">{{item.label}} <span>{{item.count}}</span></li></ul>
-   </div>
+   <details v-if="review.total" class="annual-index">
+    <summary>收录索引</summary>
+    <p class="annual-cover-colophon"><span>{{review.total}} 段经历</span><span>{{review.highlights}} 个珍藏时刻</span><span>{{review.stageCount}} 个人生章节</span></p>
+    <div v-if="review.categoryCounts.length" class="annual-index-note">
+     <ul><li v-for="item in review.categoryCounts" :key="item.label">{{item.label}} <span>{{item.count}}</span></li></ul>
+    </div>
+   </details>
    <span class="annual-section-label">{{review.year}} · 年度回望</span>
    <a class="annual-all-link" :href="`#/entries?year=${review.year}`">翻阅这一年的每一页 <span aria-hidden="true">↗</span></a>
    <p class="annual-end-mark" aria-hidden="true">— 简章 —</p>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed,nextTick,onBeforeUnmount,ref,watch} from 'vue';
 import {horizontalSwipe} from '../album/swipe';
+import {movePhoto,type Pose} from './photoTransform';
 import type {Photo} from '../services/api';
 
 const props=withDefaults(defineProps<{photos:Photo[];removedPhotos:Photo[];busy:boolean;readonly?:boolean;active?:boolean}>(),{active:true});
@@ -42,48 +43,104 @@ function closePreview(restoreFocus=true){
  if(restoreFocus&&canShow.value&&trigger?.isConnected)trigger.focus({preventScroll:true});
 }
 function handleClosed(){if(!dialog.value?.open&&previewId.value!==null)closePreview();}
-const zoom=ref(1),panX=ref(0),panY=ref(0);
+const stage=ref<HTMLElement>();
+const initial=():Pose=>({scale:1,x:0,y:0});
+const pose=ref(initial());
+const zoom=computed(()=>pose.value.scale);
 const slide=horizontalSwipe(stepPreview);
-let start:Touch|undefined,lastTap=0,baseX=0,baseY=0,span=0,scale=1;
-function resetPhoto(){zoom.value=1;panX.value=panY.value=lastTap=0;start=undefined;span=0;}
-function toggleZoom(){if(zoom.value>1)resetPhoto();else zoom.value=2;}
-function gap(a:Touch,b:Touch){return Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY));}
-function clamp(value:number,size:number){
- const bound=(zoom.value-1)*size/2;
- return Math.max(-bound,Math.min(bound,value));
+type Point={x:number;y:number};
+type Gesture={point:Point;span:number;pose:Pose;multi:boolean;dragged:boolean};
+let gesture:Gesture|undefined,mouse:Pick<Gesture,'pose'|'point'>|undefined;
+let lastTap:{time:number;point:Point}|undefined;
+let lastTouch=0;
+function resetPhoto(){
+ pose.value=initial();
+ gesture=mouse=lastTap=undefined;
+ slide.touchcancel();
+}
+function local(el:HTMLElement,x:number,y:number){
+ const box=el.getBoundingClientRect();
+ return {x:x-box.left-box.width/2,y:y-box.top-box.height/2};
+}
+function transform(base:Pose,from:Point,to:Point,scale:number){
+ const el=stage.value;
+ if(!el)return;
+ const img=el.querySelector<HTMLImageElement>('.is-ready')||el.querySelector('img');
+ const width=el.clientWidth,height=el.clientHeight;
+ if(!width||!height)return;
+ const imageRatio=img?.naturalWidth&&img.naturalHeight?img.naturalWidth/img.naturalHeight:width/height;
+ pose.value=movePhoto({width,height,imageRatio},base,from,to,scale);
+}
+function toggleZoom(point:Point={x:0,y:0}){
+ if(zoom.value>1)resetPhoto();
+ else transform(pose.value,point,point,2);
+}
+watch(stage,(el,_,cleanup)=>{
+ if(!el||typeof ResizeObserver==='undefined')return;
+ const observer=new ResizeObserver(()=>{
+  if(zoom.value>1)transform(pose.value,pose.value,pose.value,zoom.value);
+ });
+ observer.observe(el);
+ cleanup(()=>observer.disconnect());
+});
+function touches(e:TouchEvent){
+ const a=e.touches[0],b=e.touches[1]||a;
+ return {
+  point:local(e.currentTarget as HTMLElement,(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2),
+  span:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))
+ };
+}
+function begin(e:TouchEvent,multi:boolean){
+ slide.touchcancel();
+ gesture={...touches(e),pose:pose.value,multi,dragged:false};
+ if(!multi&&zoom.value===1)slide.touchstart(e);
+ else lastTap=undefined;
 }
 const swipe={
- touchstart(e:TouchEvent){
-  const [a,b]=Array.from(e.touches);
-  slide.touchcancel();
-  if(!a)return;
-  start=a;baseX=panX.value;baseY=panY.value;scale=zoom.value;
-  span=b?gap(a,b):0;
-  if(!span&&scale===1)slide.touchstart(e);
- },
+ touchstart(e:TouchEvent){begin(e,e.touches.length>1);},
  touchmove(e:TouchEvent){
-  if(!start)return;
-  const [a,b]=Array.from(e.touches);
-  const stage=e.currentTarget as HTMLElement;
-  if(!a)return;
-  if(b&&span)zoom.value=Math.max(1,Math.min(4,scale*gap(a,b)/span));
-  if(span||scale>1){
-   panX.value=clamp(baseX+(span?0:a.clientX-start.clientX),stage.clientWidth);
-   panY.value=clamp(baseY+(span?0:a.clientY-start.clientY),stage.clientHeight);
+  if(!gesture||!e.touches.length)return;
+  const {point,span}=touches(e),base=gesture;
+  if(Math.hypot(point.x-base.point.x,point.y-base.point.y)>=10)base.dragged=true;
+  if(base.multi||base.pose.scale>1){
+   transform(base.pose,base.point,point,base.pose.scale*span/base.span);
   }else slide.touchmove(e);
  },
- touchcancel(){start=undefined;slide.touchcancel();},
+ touchcancel(){gesture=lastTap=undefined;slide.touchcancel();},
  touchend(e:TouchEvent){
-  const from=start,to=e.changedTouches[0];start=undefined;
-  if(!from||!to||span||e.touches.length)return;
-  const dx=to.clientX-from.clientX,dy=to.clientY-from.clientY;
-  if(Math.hypot(dx,dy)<10){
-   if(lastTap&&e.timeStamp-lastTap<300){toggleZoom();lastTap=0;}
-   else lastTap=e.timeStamp;
-  }else if(scale===1&&dy>90&&dy>2*Math.abs(dx))closePreview();
-  else if(scale===1)slide.touchend(e);
+  lastTouch=Date.now();
+  const base=gesture,end=e.changedTouches[0];
+  gesture=undefined;
+  if(!base||!end)return;
+  if(e.touches.length){begin(e,true);return;}
+  if(base.multi)return;
+  const point=local(e.currentTarget as HTMLElement,end.clientX,end.clientY);
+  const dx=point.x-base.point.x,dy=point.y-base.point.y;
+  if(!base.dragged&&Math.hypot(dx,dy)<10){
+   if(lastTap&&e.timeStamp-lastTap.time<300&&Math.hypot(lastTap.point.x-point.x,lastTap.point.y-point.y)<32){
+    toggleZoom(point);lastTap=undefined;
+   }else lastTap={time:e.timeStamp,point};
+   return;
+  }
+  lastTap=undefined;
+  if(base.pose.scale===1&&dy>90&&dy>2*Math.abs(dx))closePreview();
+  else if(base.pose.scale===1)slide.touchend(e);
  }
 };
+function mouseZoom(e:MouseEvent){
+ if(Date.now()-lastTouch>500)toggleZoom(local(e.currentTarget as HTMLElement,e.clientX,e.clientY));
+}
+function panStart(e:PointerEvent){
+ if(e.pointerType!=='mouse'||e.button!==0||zoom.value<=1)return;
+ const el=e.currentTarget as HTMLElement;
+ el.setPointerCapture(e.pointerId);
+ mouse={pose:pose.value,point:{x:e.clientX,y:e.clientY}};
+}
+function endPan(){mouse=undefined;}
+function pan(e:PointerEvent){
+ if(mouse&&e.pointerType==='mouse'&&e.buttons===1)
+  transform(mouse.pose,mouse.point,{x:e.clientX,y:e.clientY},mouse.pose.scale);
+}
 const direction=ref(1);
 function stepPreview(delta:-1|1){
  direction.value=delta;
@@ -92,6 +149,19 @@ function stepPreview(delta:-1|1){
  if(next)choosePreview(next.id);
 }
 function handlePreviewKey(event:KeyboardEvent){
+ if(event.ctrlKey||event.metaKey||event.altKey)return;
+ if(['+','=','-','0'].includes(event.key)){
+  event.preventDefault();
+  transform(pose.value,pose.value,pose.value,event.key==='0'?1:zoom.value+(event.key==='-'?-.5:.5));
+  return;
+ }
+ if(zoom.value>1&&event.key.startsWith('Arrow')){
+  event.preventDefault();
+  const x=event.key==='ArrowLeft'?60:event.key==='ArrowRight'?-60:0;
+  const y=event.key==='ArrowUp'?60:event.key==='ArrowDown'?-60:0;
+  transform(pose.value,{x:0,y:0},{x,y},zoom.value);
+  return;
+ }
  if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
   event.preventDefault();stepPreview(event.key==='ArrowLeft'?-1:1);
  }
@@ -137,10 +207,12 @@ onBeforeUnmount(()=>closePreview(false));
    <div v-if="canShow&&selectedPhoto" class="photo-viewer-inner">
     <div class="photo-viewer-heading">
      <div><span>记忆里的画面</span><strong aria-live="polite">{{previewIndex+1}} / {{photos.length}}</strong></div>
-     <button type="button" class="photo-viewer-control" :aria-label="zoom>1?'还原照片':'放大照片'" @click="toggleZoom">{{zoom>1?'−':'＋'}}</button>
+     <button type="button" class="photo-viewer-control" :aria-label="zoom>1?'还原照片':'放大照片'" @click="toggleZoom()">{{zoom>1?'−':'＋'}}</button>
      <button type="button" class="photo-viewer-control photo-viewer-close" aria-label="关闭照片查看器" autofocus @click="closePreview()"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     </div>
-    <div :key="selectedPhoto.id" class="photo-viewer-stage" v-on="swipe" :style="{'--offset':direction*28+'px','--image-scale':zoom,'--pan-x':panX+'px','--pan-y':panY+'px'}">
+    <div ref="stage" :key="selectedPhoto.id" class="photo-viewer-stage" v-on="swipe"
+      :class="{'is-zoomed':zoom>1}" @dblclick="mouseZoom" @dragstart.prevent
+      @pointerdown="panStart" @pointermove="pan" @lostpointercapture="endPan" :style="{'--offset':direction*28+'px','--image-scale':zoom,'--pan-x':pose.x+'px','--pan-y':pose.y+'px'}">
      <img v-if="!previewThumbnailFailed" :src="photoUrl(selectedPhoto.id)+'?thumbnail=true'" :alt="`第 ${previewIndex+1} 张照片`" :aria-hidden="originalReady" class="photo-viewer-thumb" :data-photo-id="selectedPhoto.id" decoding="async" @error="markPreviewThumbnailFailed">
      <img v-if="!isHeic(selectedPhoto)&&!originalFailed" :src="photoUrl(selectedPhoto.id)" :alt="`第 ${previewIndex+1} 张照片`" class="photo-viewer-full" :class="{'is-ready':originalReady}" :aria-hidden="!originalReady" :data-photo-id="selectedPhoto.id" decoding="async" @load="markOriginalReady" @error="markOriginalFailed">
      <p v-if="previewThumbnailFailed&&(originalFailed||isHeic(selectedPhoto))" class="photo-viewer-error" role="status">这张照片暂时无法读取。</p>
@@ -184,6 +256,9 @@ onBeforeUnmount(()=>closePreview(false));
 .photo-viewer-heading div {display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-size:14px}
 .photo-viewer-heading strong {font-family:Georgia,serif;font-weight:400;font-size:20px;color:#c0d9df}
 .photo-viewer-stage {position:relative;min-height:0;min-width:0;overflow:hidden;display:grid;place-items:center;background:#10212c;border-radius:10px}
+.photo-viewer-stage {cursor:zoom-in;user-select:none;-webkit-user-select:none}
+.photo-viewer-stage.is-zoomed {cursor:grab}
+.photo-viewer-stage.is-zoomed:active {cursor:grabbing}
 .photo-viewer-stage img {transform:translate3d(var(--pan-x),var(--pan-y),0) scale(var(--image-scale));position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .photo-viewer-full {opacity:0}
 .photo-viewer-full.is-ready {opacity:1}
@@ -209,7 +284,7 @@ onBeforeUnmount(()=>closePreview(false));
 @media(max-width:760px){
  .photo-contact-grid.j-photo-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 }
-@media(max-width:480px){
+@media(max-width:480px), (max-height:480px) and (pointer:coarse){
  .photo-viewer {width:100vw;height:100dvh;border:0;border-radius:0}
  .photo-viewer-inner {padding:max(12px,env(safe-area-inset-top)) max(13px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(13px,env(safe-area-inset-left));gap:9px}
  .photo-viewer-heading div {font-size:12px;gap:7px}

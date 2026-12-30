@@ -1,5 +1,4 @@
-/* An annual folio, rather than a dashboard. Real photos and the words retained
-   in each entry are the story; counts live in the cover and end-note margins. */
+/* The cover uses one entry and its own photo. Counts stay in the optional index. */
 .annual-review {
  --annual-ink:#263f49;--annual-muted:#586e76;--annual-paper:#fffdf7;--annual-blue:#245c75;--annual-rule:#d5ddd6;
  display:grid;gap:clamp(32px,5vw,64px);width:100%;min-width:0;max-width:100%;padding:0 0 30px;color:var(--annual-ink);
@@ -12,22 +11,26 @@
  color:var(--annual-ink);border:1px solid #d2dfda;box-shadow:0 22px 48px #27495d16,inset 5px 0 #7397a325;
 }
 .annual-year-hero::before {content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:repeating-linear-gradient(0deg,#345e6f05 0 1px,transparent 1px 7px);mask-image:linear-gradient(90deg,#0003,transparent 65%);}
-.annual-hero-top {display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;}
-.annual-eyebrow {display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600;letter-spacing:.12em;color:var(--annual-muted);}
-.annual-eyebrow-mark {width:8px;height:8px;border-radius:50%;background:#4b8291;box-shadow:0 0 0 5px #4b829111;}
-.annual-year-switch {display:flex;align-items:center;gap:3px;background:#fffdf4b3;border:1px solid #bdcbc9;border-radius:999px;padding:3px;color:var(--annual-ink);max-width:100%;}
+.annual-year-switch {display:flex;width:fit-content;margin-bottom:20px;align-items:center;gap:3px;background:#fffdf4b3;border:1px solid #bdcbc9;border-radius:999px;padding:3px;color:var(--annual-ink);max-width:100%;}
 .annual-year-switch button,.annual-review .annual-year-switch select {color:inherit;min-height:44px;background:none;border:0;cursor:pointer;font:inherit;font-size:14px;}
 .annual-year-switch button {min-width:44px;font-size:25px;line-height:1;border-radius:50%;}
 .annual-year-switch button:disabled,.annual-year-switch select:disabled {opacity:.45;cursor:default;}
-.annual-year-switch select {padding:0 4px 0 8px;max-width:112px;font-variant-numeric:tabular-nums;}
-.annual-year-switch select option {color:#243d4d;background:#f4f8f7;}
-.annual-folio-cover {display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);align-items:end;gap:clamp(22px,5vw,68px);}
-.annual-review .annual-year-digits {display:flex;margin:0;letter-spacing:-.065em;line-height:.92;font-family:Georgia,"Times New Roman",serif;font-size:clamp(68px,13vw,180px);font-weight:400;font-variant-numeric:lining-nums tabular-nums;color:#315968;white-space:nowrap;padding-right:.07em;min-width:0;outline-offset:8px;}
+.annual-year-choice {position:relative;display:flex;align-items:center;gap:8px;padding-inline:10px;min-height:44px;}
+.annual-year-choice::after {content:"";width:6px;height:6px;border-right:1.5px solid;border-bottom:1.5px solid;transform:translateY(-2px) rotate(45deg);}
+.annual-year-choice:focus-within {outline:2px solid var(--annual-ink);outline-offset:1px;border-radius:8px;}
+.annual-year-choice label,.annual-review .annual-year-choice select {position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;}
+.annual-folio-cover {display:grid;align-items:center;gap:clamp(20px,4vw,56px);}
+.annual-folio-cover.with-photo {grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);}
+.annual-review .annual-year-digits {display:flex;margin:0;font:400 26px/1 Georgia,serif;font-variant-numeric:tabular-nums;color:var(--annual-ink);}
 .annual-year-digits span {display:block;}
-.annual-hero-caption {min-width:0;border-left:1px solid #a7bdbb;padding:6px 0 6px clamp(18px,3.4vw,46px);}
+.annual-hero-caption {min-width:0;overflow-wrap:anywhere;}
+.annual-cover-photo {display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border:6px solid #fffdf9;box-shadow:0 4px 14px #29444d1c;}
+.annual-index summary {cursor:pointer;padding-block:12px;}
+.annual-index .annual-cover-colophon {justify-content:center;padding-bottom:12px;}
 .annual-cover-date {font-size:13px;color:#85664b;letter-spacing:.07em;}
 .annual-review .annual-hero-caption .annual-cover-title,.annual-review .annual-hero-caption h2 {font-family:var(--j-serif,serif);font-size:clamp(23px,3.7vw,42px);font-weight:400;line-height:1.35;margin:10px 0;color:var(--annual-ink);overflow-wrap:anywhere;}
-.annual-hero-caption p:not(.annual-cover-title) {font-size:14px;color:var(--annual-muted);margin:8px 0 0;overflow-wrap:anywhere;}
+.annual-cover-excerpt {font:16px/1.85 var(--j-serif,serif);margin:8px 0 12px;max-width:52ch;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;}
+.annual-hero-caption .open-story {min-height:44px;}
 .annual-cover-colophon {display:flex;align-items:center;flex-wrap:wrap;gap:8px 22px;margin:0;padding-top:17px;border-top:1px solid #bbc9c4;color:var(--annual-muted);font-size:13px;font-variant-numeric:tabular-nums;}
 .annual-cover-colophon span+span::before {content:"·";display:inline-block;margin-right:15px;color:#93a6a4;}
 .annual-chapter {min-width:0;}
@@ -96,11 +99,9 @@
 @media(max-width:680px) {
  .annual-review {gap:30px;}
  .annual-review .annual-year-hero {padding:24px 18px;}
- .annual-hero-top {justify-content:center;gap:12px;}
- .annual-eyebrow {width:100%;justify-content:center;}
- .annual-folio-cover {grid-template-columns:minmax(0,1fr);gap:17px;text-align:center;}
- .annual-review .annual-year-digits {justify-content:center;font-size:clamp(67px,20vw,125px);}
- .annual-hero-caption {border-left:0;border-top:1px solid #b3c5bf;padding:14px 0 0;}
+ .annual-folio-cover.with-photo {grid-template-columns:minmax(0,1fr);gap:12px;}
+ .annual-year-switch {margin-inline:auto;margin-bottom:16px;}
+ .annual-cover-photo {aspect-ratio:16/9;}
  .annual-cover-colophon {justify-content:center;font-size:12px;gap:7px 12px;}
  .annual-cover-colophon span+span::before {margin-right:8px;}
  .annual-memory-grid {grid-template-columns:minmax(0,1fr);}

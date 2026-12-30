@@ -13,7 +13,7 @@ function onError(id:string){if(!props.active)return;if(!failed.value.includes(id
  <ol class="album-grid album-contact-sheet">
   <li v-for="item in items" :key="item.entry.id" :class="{'album-no-image':!item.photos.length||item.entry.deleted}">
    <article>
-    <a :href="entryLink(item)" class="album-grid-reading">
+    <a :href="entryLink(item)" :data-album-entry="item.entry.id" class="album-grid-reading">
      <figure v-if="active&&item.photos.length&&!item.entry.deleted"><img v-if="!failed.includes(item.photos[0].id)" :src="photoUrl(item.photos[0].id)" :alt="`${item.entry.title}的第一张照片`" loading="lazy" fetchpriority="low" decoding="async" @error="onError(item.photos[0].id)"><p v-else class="j-photo-unavailable">这张照片暂时无法读取，请打开经历核对。</p><figcaption>已保存照片 {{item.photos.length}} 张</figcaption></figure>
      <div class="album-grid-copy"><span class="album-story-date">{{item.entry.dateLabel}}</span><h2>{{item.entry.title}}</h2><p>{{item.entry.body}}</p><span class="album-grid-stage">{{item.entry.stageTitle||item.entry.categoryLabel}}</span></div>
     </a>

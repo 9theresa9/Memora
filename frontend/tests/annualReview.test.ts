@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {parse,compileScript,compileTemplate} from '@vue/compiler-sfc';
 import postcss from 'postcss';
 const path=new URL('../src/album/AnnualReview.vue',import.meta.url);
-test('annual story has a real year heading, selection, metrics and authorized memory photos',()=>{
+test('annual story has a real year heading, selection, a reading index and authorized memory photos',()=>{
  const source=readFileSync(path,'utf8');
  const {descriptor,errors}=parse(source,{filename:path.pathname});
  assert.deepEqual(errors,[]);
@@ -14,6 +14,11 @@ test('annual story has a real year heading, selection, metrics and authorized me
  assert.match(source,/<figure v-if="active&&[^"]*photos/);
  assert.match(source,/review\.entries/);
  assert.match(source,/review\.categoryCounts/);
+ const cover=source.slice(source.indexOf('<header class="annual-year-hero">'),source.indexOf('</header>'));
+ assert.match(cover,/coverExcerpt/);
+ assert.match(source,/coverMemory\.value\?\.entry\.body/);
+ assert.doesNotMatch(cover,/review\.(categoryCounts|highlights|stageCount)|annual-cover-colophon/);
+ assert.match(source,/<details[^>]+annual-index/);
  assert.match(source,/data-reading-card/);
  assert.match(source,/item\.entry\.feelings/);
  assert.match(source,/latestReflection/);
