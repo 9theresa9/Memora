@@ -51,10 +51,22 @@ adb reverse tcp:18443 tcp:18443
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 free -h
-adb shell am instrument -w cn.jianzhang.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/results.txt" || {
-    free -h
-    adb devices
-    if test -s "$RUNNER_TEMP/emulator.pid"; then ps -p "$(cat "$RUNNER_TEMP/emulator.pid")" || true; fi
-    exit 1
+run_suite() {
+    local suite="$1" count="$2"
+    echo "Device suite $suite"
+    if ! adb shell am instrument -w -e class "cn.jianzhang.$suite" \
+        cn.jianzhang.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/$suite.txt"; then
+        free -h
+        adb devices
+        if test -s "$RUNNER_TEMP/emulator.pid"; then ps -p "$(cat "$RUNNER_TEMP/emulator.pid")" || true; fi
+        return 1
+    fi
+    grep -Fqx "OK ($count)" <(tr -d '\r' <"$RUNNER_TEMP/$suite.txt")
 }
-grep -E '^OK \(12 tests\)' "$RUNNER_TEMP/results.txt"
+# Separate processes keep each suite independent. Report every failed suite.
+status=0
+run_suite ApiTest "2 tests" || status=1
+run_suite ServerLoginTest "1 test" || status=1
+run_suite WritingTest "5 tests" || status=1
+run_suite ReadingTest "4 tests" || status=1
+exit "$status"

@@ -25,7 +25,7 @@ emulator="$ANDROID_HOME/emulator/emulator"
 df -h "$HOME"
 log="$RUNNER_TEMP/emulator.log"
 nohup "$emulator" -avd JournalPhone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
-  -gpu swiftshader -camera-back none -camera-front none -cores 2 -memory 2048 -partition-size 2048 \
+  -gpu swiftshader -feature -Vulkan -camera-back none -camera-front none -cores 2 -memory 2048 -partition-size 2048 \
   >"$log" 2>&1 </dev/null &
 pid=$!
 echo "$pid" > "$RUNNER_TEMP/emulator.pid"

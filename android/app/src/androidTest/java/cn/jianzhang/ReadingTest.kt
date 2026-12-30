@@ -1,7 +1,6 @@
 package cn.jianzhang
 
 import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -16,7 +15,8 @@ class ReadingTest {
     private fun shot(name:String) {
         ui.waitForIdle()
         val cache=InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
-        val bitmap=ui.onRoot().captureToImage().asAndroidBitmap()
+        // Capture the actual frame through the system compositor, including system insets.
+        val bitmap=checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
         File(cache,"offline-$name.png").outputStream().use {
             check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))
         }
