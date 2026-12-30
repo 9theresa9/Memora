@@ -15,7 +15,7 @@ const details=titles.map((title,i)=>({entry:{id:'qa-entry-'+i,stageId:'qa-stage'
 details[2].photos.push({id:'qa-photo-2-extra'});
 const annual2025={...details[0],entry:{...details[0].entry,id:'qa-entry-2025',title:'2025 年的合成记忆',dateLabel:'2025 年 5 月',occurredOn:'2025-05-01'}};
 const annual2025Later={...details[1],entry:{...details[1].entry,id:'qa-entry-2025-later',title:'2025 年后来留下的照片',dateLabel:'2025 年 11 月',occurredOn:'2025-11-01',highlight:false}};
-const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.jpg')?'image/jpeg':file.endsWith('.png')?'image/png':'text/html';
+const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.webp')?'image/webp':file.endsWith('.jpg')?'image/jpeg':file.endsWith('.png')?'image/png':'text/html';
 (async()=>{
  await mkdir(out,{recursive:true});
  const adaptive=process.argv.includes('--adaptive');
@@ -34,7 +34,8 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
   if(url.pathname==='/logout'&&route.request().method()==='POST'){sessionValid=false;return route.fulfill({status:204});}
   if(url.pathname==='/api/session'){if(holdSession)await holdSession;return sessionValid?json({username:'synthetic-qa'}):json({message:'Session expired'},401);}
   if(url.pathname==='/api/csrf')return json({token:'synthetic-only',headerName:'X-CSRF-TOKEN'});
-  if(url.pathname==='/api/home')return json({stages,recentEntries:details.slice(0,3).map(x=>x.entry),latestReflection:{body:details[0].reflections[1].body,createdAt:'2026-10-08',targetTitle:titles[0],targetPath:'/entries/qa-entry-0'}});
+  if(url.pathname==='/api/suggestions')return json([{id:'qa-entry-0',title:titles[0],date:'2026-10-01'}]);
+  if(url.pathname==='/api/home')return json({anniversaries:[{id:'qa-entry-0',title:titles[0],date:'2022-10-01'}],stages,recentEntries:details.slice(0,3).map(x=>x.entry),latestReflection:{body:details[0].reflections[1].body,createdAt:'2026-10-08',targetTitle:titles[0],targetPath:'/entries/qa-entry-0'}});
   if(url.pathname==='/api/stages')return json(stages);
   if(url.pathname.startsWith('/api/stages/'))return json({stage:stages[0],entries:details.map(x=>x.entry),reflections:details[0].reflections});
   if(url.pathname==='/api/entries'){if(Number(url.searchParams.get('year'))===holdYear&&holdYear){heldYearRequests++;await new Promise(resolve=>releaseYear=resolve);}if(failEntries)return json({message:'Synthetic read failed'},503);const pageNo=Number(url.searchParams.get('page')||0),items=url.searchParams.get('q')==='no-results'?[]:pageNo?[details[5]]:url.searchParams.get('year')==='2025'?(removeAnnualLater?[annual2025]:[annual2025,annual2025Later]):url.searchParams.get('year')==='2026'?details.filter(x=>x.entry.occurredOn):details;return json({items,page:pageNo,hasNext:!pageNo&&items.length>0});}
@@ -47,7 +48,7 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
   if(url.pathname==='/api/backups/history')return json({items:[],page:0,hasNext:false});
   if(url.pathname==='/api/review'){const year=Number(url.searchParams.get('year')||2026);return json(year===2025?{year,total:removeAnnualLater?1:2,highlights:1,stageCount:1,years:[2026,2025],categoryCounts:[{label:'日常生活',count:removeAnnualLater?1:2}],entries:[annual2025.entry]}:{year,total:27,highlights:5,stageCount:2,years:[2026,2025],categoryCounts:[{label:'日常生活',count:14},{label:'旅行与远方',count:8},{label:'学习与成长',count:5}],entries:details.slice(0,3).map(x=>x.entry)});}
   if(url.pathname.startsWith('/api/fragments'))return json([]);if(url.pathname==='/api/topics')return json([]);
-  if(url.pathname.startsWith('/media/'))return route.fulfill({status:200,contentType:'image/jpeg',body:await readFile(path.join(root,'frontend/public/album-'+(['ocean','desk','train'][Number(url.pathname.slice(-1))]||'ocean')+'.jpg'))});
+  if(url.pathname.startsWith('/media/'))return route.fulfill({status:200,contentType:'image/webp',body:await readFile(path.join(root,'frontend/public/assets/art-v1/'+(['ocean','desk','train'][Number(url.pathname.slice(-1))]||'ocean')+'-sm.webp'))});
   const relative=url.pathname.replace(/^\/app\//,'');assert.ok(!relative.includes('..'));const file=path.join(root,'frontend/dist',!relative||relative==='app'?'index.html':relative);try{return route.fulfill({status:200,contentType:mime(file),body:await readFile(file)});}catch{return route.fulfill({status:404,body:'Not found'});}
  });
  const ready=async()=>{await page.bringToFront();await page.locator('.j-private-region').waitFor({state:'visible'});await page.waitForTimeout(90);};

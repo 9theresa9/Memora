@@ -1,0 +1,54 @@
+#!/bin/bash
+# Atomic release for the local TLS upstream. Only use with backward-compatible schemas.
+# Usage: sudo deploy/release-local target/personal-journal-2.0.0.jar "$(git rev-parse HEAD)"
+set -euo pipefail
+[[ $# == 2 && -f $1 && $2 =~ ^[0-9a-f]{40}$ ]] || exit 2
+app=/opt/jianzhang
+exec 9>/run/lock/jianzhang-release
+flock -n 9
+stage=$(mktemp -d "$app/.release.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+install -m 644 "$1" "$stage/next.jar"
+printf '%s\n' "$2" >"$stage/REVISION"
+chmod 644 "$stage/REVISION"
+python3 - "$stage" <<'PY'
+import pathlib,sys,zipfile
+stage=pathlib.Path(sys.argv[1])
+with zipfile.ZipFile(stage/'next.jar') as jar:
+    if jar.testzip() is not None:
+        raise ValueError('Invalid jar')
+    index=jar.read('BOOT-INF/classes/static/app/index.html')
+    if b'/app/assets/' not in index:
+        raise ValueError('Missing frontend')
+    (stage/'index.html').write_bytes(index)
+PY
+probe(){
+ local upstream=https://127.0.0.1:8443
+ local options=(-fsS --max-time 4 --cacert /etc/nginx/jianzhang-upstream.crt)
+ for attempt in {1..50}; do
+  if curl "${options[@]}" "$upstream/healthz" 2>/dev/null | grep -qx ok &&
+     curl "${options[@]}" "$upstream/app/" >"$stage/page" &&
+     { [[ $1 == rollback ]] || cmp -s "$stage/index.html" "$stage/page"; }; then
+    return 0
+  fi
+  sleep 2
+ done
+ return 1
+}
+systemctl is-active --quiet jianzhang
+ln "$app/app.jar" "$stage/previous.jar"
+rollback(){
+ trap - ERR INT TERM
+ echo "Release failed, reverting application" >&2
+ mv -fT "$stage/previous.jar" "$app/app.jar"
+ systemctl restart jianzhang
+ probe rollback
+ exit 1
+}
+mv -fT "$stage/next.jar" "$app/app.jar"
+trap rollback ERR INT TERM
+systemctl restart jianzhang
+probe release
+mv -fT "$stage/REVISION" "$app/REVISION"
+trap - ERR INT TERM
+echo "Jianzhang ready at $2"

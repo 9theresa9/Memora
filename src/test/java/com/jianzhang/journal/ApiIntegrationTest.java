@@ -47,7 +47,7 @@ class ApiIntegrationTest {
             .andExpect(jsonPath("$.token", not(emptyString())))
             .andExpect(jsonPath("$.headerName", is("X-CSRF-TOKEN")))
             .andExpect(header().string("Cache-Control", "no-store"));
-        for (String path : List.of("/api/session", "/api/home", "/api/entries", "/api/stages", "/api/review")) {
+        for (String path : List.of("/api/session", "/api/home", "/api/entries", "/api/stages", "/api/review", "/api/suggestions")) {
             mvc.perform(get(path)).andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.message", not(emptyString())))
@@ -286,6 +286,29 @@ class ApiIntegrationTest {
     private org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder entryPost(String path, String key) {
         var request = multipart(path).param("body", "Synthetic API body").param("submissionKey", key).param("category", "DAILY");
         request.with(user(owner)).header("X-Archive-Account", owner).with(csrf()); return request;
+    }
+    @Test void folioAndShortcutsStayPrivateAndExcludeTrash() throws Exception {
+        var date=java.time.LocalDate.now().minusYears(4);
+        Forms.EntryForm form=new Forms.EntryForm();
+        form.setTitle("Book 100%");
+        form.setBody("Private text");
+        form.setPrecision("DAY");
+        form.setOccurredOn(date);
+        form.setHighlight(true);
+        String id=service.saveEntry(owner,null,form,null);
+        String year=String.valueOf(date.getYear());
+        mvc.perform(get("/api/review").param("year",year).param("include","folio").with(user(owner)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.year",is(date.getYear())))
+            .andExpect(jsonPath("$.details[0].entry.id",is(id))).andExpect(jsonPath("$.entries[0].id",is(id)));
+        mvc.perform(get("/api/home").with(user(owner))).andExpect(jsonPath("$.anniversaries[0].id",is(id)));
+        mvc.perform(get("/api/suggestions").param("q","100%").param("day",date.toString()).with(user(owner)))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(jsonPath("$[0].id",is(id))).andExpect(jsonPath("$[0].body").doesNotExist());
+        mvc.perform(get("/api/suggestions").param("q","100%").with(user("other-"+owner))).andExpect(jsonPath("$",hasSize(0)));
+        mvc.perform(get("/api/suggestions").param("day",date.plusDays(1).toString()).with(user(owner))).andExpect(jsonPath("$",hasSize(0)));
+        service.changeTrash(owner,id,0,true);
+        mvc.perform(get("/api/suggestions").param("q","Book").with(user(owner))).andExpect(jsonPath("$",hasSize(0)));
+        mvc.perform(get("/api/home").with(user(owner))).andExpect(jsonPath("$.anniversaries",hasSize(0)));
     }
     private String entryFixture(String fixtureOwner) {
         Forms.EntryForm form = new Forms.EntryForm(); form.setBody("Synthetic fixture"); form.setPrecision("UNKNOWN");

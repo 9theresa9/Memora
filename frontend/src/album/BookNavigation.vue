@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import {api,ApiError,type Shortcut} from '../services/api';
 import AlbumIcon from './AlbumIcon.vue';
 import {primaryTabs} from './primaryNavigation';
 import {routeHash} from '../production/state';
 
 const props=defineProps<{index:number; current:string; blocked:boolean}>();
-const emit=defineEmits<{navigate:[hash:string]}>();
+const emit=defineEmits<{navigate:[hash:string];unavailable:[]}>();
 const dialog=ref<HTMLDialogElement>();
 const field=ref<HTMLInputElement>();
 const query=ref('');
@@ -20,11 +21,41 @@ const actions=[
  {label:'整理与备份',href:'#/settings',icon:'more'},
  {label:'回收站',href:'#/trash',icon:'list'}
 ];
+const day=ref('');
+const matches=ref<Shortcut[]>([]);
+const feedback=ref('');
+watch([query,day,()=>props.blocked,()=>props.current],([text,date,blocked],_,cleanup)=>{
+ selected.value=0;
+ matches.value=[];
+ feedback.value='';
+ if(blocked||!dialog.value?.open||(!text.trim()&&!date))return;
+ const request=new AbortController();
+ const timer=setTimeout(async()=>{
+  feedback.value='正在查找…';
+  try{
+   const items=await api.suggestions(text.trim(),date,request.signal);
+   if(request.signal.aborted||!dialog.value?.open)return;
+   matches.value=items;
+   feedback.value=items.length?'':'没有找到符合条件的经历';
+  }catch(error){
+   if(request.signal.aborted)return;
+   if(error instanceof ApiError&&[401,403].includes(error.status))emit('unavailable');
+   else feedback.value='暂时无法读取经历，请稍后重试。';
+  }
+ },240);
+ cleanup(()=>{clearTimeout(timer);request.abort();});
+},{flush:'sync'});
+function parts(text:string){
+ const q=query.value.trim(),i=text.toLowerCase().indexOf(q.toLowerCase());
+ return !q||i<0?[text]:[text.slice(0,i),text.slice(i,i+q.length),text.slice(i+q.length)];
+}
 const results=computed(()=>{
  const q=query.value.trim();
+ const records=matches.value.map(item=>({label:item.title||'无标题',icon:'book',href:'#/entries/'+item.id}));
+ if(day.value)return records;
  if(!q)return actions;
  return [...actions.filter(item=>item.label.includes(q)),
-  {label:'搜索经历「'+q+'」',href:routeHash('entries',{q}),icon:'search'}];
+  {label:'搜索经历「'+q+'」',href:routeHash('entries',{q}),icon:'search'},...records];
 });
 function fitKeyboard(){
  const viewport=window.visualViewport;
@@ -47,12 +78,13 @@ function shortcut(event:KeyboardEvent){
 }
 function move(delta:number){
  const size=results.value.length;
+ if(!size)return;
  selected.value=(selected.value+delta+size)%size;
  void nextTick(()=>dialog.value?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest'}));
 }
 function choose(index:number){
  const item=results.value[index];
- if(!item||props.blocked)return;
+ if(!dialog.value?.open||!item||props.blocked)return;
  dialog.value?.close();
  emit('navigate',item.href);
 }
@@ -66,7 +98,7 @@ function onKey(event:KeyboardEvent){
   choose(selected.value);
  }
 }
-watch(query,()=>{selected.value=0;});
+
 watch(()=>[props.blocked,props.current],()=>dialog.value?.close(),{flush:'sync'});
 onMounted(()=>{
  window.addEventListener('keydown',shortcut);
@@ -93,17 +125,18 @@ onBeforeUnmount(()=>{
    <a v-if="!current.startsWith('#/write')" href="#/write" aria-label="写一段新经历"><AlbumIcon name="write"/>写一页</a>
   </div>
  </header>
- <dialog ref="dialog" class="book-finder" aria-label="搜索与快速跳转" @click.self="dialog?.close()" @close="query=''">
+ <dialog ref="dialog" class="book-finder" aria-label="搜索与快速跳转" @click.self="dialog?.close()" @close="query='';day=''">
   <div class="finder-field">
    <AlbumIcon name="search"/>
    <input ref="field" v-model="query" type="search" maxlength="200" autofocus autocomplete="off" enterkeyhint="search"
     role="combobox" aria-label="搜索经历或跳转到页面" placeholder="搜索经历或跳转到页面" aria-controls="book-options"
-    aria-expanded="true" aria-autocomplete="list" :aria-activedescendant="'jump-'+selected" @keydown="onKey">
+    aria-expanded="true" aria-autocomplete="list" :aria-activedescendant="results.length?'jump-'+selected:undefined" @keydown="onKey">
    <button type="button" aria-label="关闭搜索" @click="dialog?.close()"><AlbumIcon name="close"/></button>
   </div>
+  <div class="finder-date"><label>指定日期 <input v-model="day" type="date" max="9999-12-31"></label><button v-if="day" type="button" @click="day=''">清除</button><small role="status">{{feedback}}</small></div>
   <ul id="book-options" role="listbox" aria-label="快捷操作">
    <li v-for="(item,i) in results" :id="'jump-'+i" :key="item.href" role="option" :aria-selected="i===selected"
-    @pointermove="selected=i" @click="choose(i)"><AlbumIcon :name="item.icon"/><span>{{item.label}}</span><span aria-hidden="true">↵</span></li>
+    @pointermove="selected=i" @click="choose(i)"><AlbumIcon :name="item.icon"/><span><template v-for="(part,n) in parts(item.label)" :key="n"><mark v-if="n===1">{{part}}</mark><template v-else>{{part}}</template></template></span><span aria-hidden="true">↵</span></li>
   </ul>
  </dialog>
 </template>

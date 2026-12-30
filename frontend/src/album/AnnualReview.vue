@@ -39,6 +39,14 @@ const memoryGroups=computed(()=>[
  {key:'highlights',title:'珍藏的那几页',caption:'你亲手珍藏的记录，按发生时间翻阅。',items:highlights.value},
  {key:'memories',title:'日子之间',caption:'那些留下文字和照片的寻常片刻。',items:otherMemories.value}
 ].filter(group=>group.items.length));
+const story=ref<HTMLDialogElement>();
+const page=ref(0);
+const storyPages=computed(()=>chronological([...highlights.value,...otherMemories.value]));
+const memory=computed(()=>storyPages.value[page.value]);
+function advance(delta:number){
+ page.value=Math.max(0,Math.min(storyPages.value.length-1,page.value+delta));
+}
+watch(()=>[props.active,props.review.year],()=>story.value?.close(),{flush:'sync'});
 function changeYear(year:number){
  if(props.active&&Number.isInteger(year)&&years.value.includes(year)&&year!==props.review.year)emit('year',year);
 }
@@ -89,6 +97,17 @@ onBeforeUnmount(()=>{disposed=true;});
    <p class="annual-cover-colophon"><span>{{review.total}} 段经历</span><span>{{review.highlights}} 个珍藏时刻</span><span>{{review.stageCount}} 个人生章节</span></p>
   </header>
 
+  <button v-if="storyPages.length" class="j-text-button open-story" type="button" :disabled="!active||hydrating" @click="page=0;story?.showModal()">逐页回望 · {{storyPages.length}} 段</button>
+  <dialog ref="story" class="year-story" aria-label="逐页回望" @keydown.left.prevent="advance(-1)" @keydown.right.prevent="advance(1)" @close="page=0">
+   <header><strong>{{review.year}} · {{page+1}} / {{storyPages.length}}</strong><button class="j-text-button" type="button" @click="story?.close()">合上</button></header>
+   <article v-if="active&&memory" :key="memory.entry.id" tabindex="0" aria-live="polite">
+    <img v-if="memory.photos[0]&&!failed.includes(memory.photos[0].id)" :src="photoUrl(memory.photos[0].id)" loading="lazy" alt="这一页的照片" @error="onPhotoError(memory.photos[0].id)">
+    <time>{{memory.entry.dateLabel}}</time>
+    <h2>{{memory.entry.title}}</h2><p>{{memory.entry.body}}</p>
+    <blockquote v-if="latestReflection(memory)">{{latestReflection(memory)}}</blockquote>
+   </article>
+   <footer><button type="button" class="j-text-button" :disabled="page===0" @click="advance(-1)">上一篇</button><button type="button" class="j-text-button" :disabled="page>=storyPages.length-1" @click="advance(1)">下一篇</button></footer>
+  </dialog>
   <section class="annual-chapter annual-memories" aria-labelledby="annual-memories-title">
    <div class="annual-section-head">
     <div><h2 id="annual-memories-title">翻阅这一年</h2><p>只取自你留下的经历与照片。</p></div>

@@ -47,7 +47,7 @@ test('cinematic entrance animates one closed book around its own spine before ex
 test('the cover choreographs real decorative memories and responds to direct cover interaction',()=>{
  const s=app(),c=css();
  assert.match(s,/class="archive-memory-montage"/);
- assert.match(s,/album-desk\.jpg/);assert.match(s,/album-train\.jpg/);
+ assert.ok(s.includes("art('desk',true)")&&s.includes("art('train',true)")&&s.includes("'.webp'"));
  assert.match(s,/@pointermove\.passive="trackCoverPointer"/);
  assert.match(s,/class="archive-live-depth"/);
  assert.match(s,/class="archive-cover-touch-target"[^>]*@click="openLogin"/);

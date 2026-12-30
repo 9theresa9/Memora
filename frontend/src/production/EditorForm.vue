@@ -1,10 +1,31 @@
 <script setup lang="ts">
-import {computed, ref} from 'vue';
+import {computed, ref, watch} from 'vue';
 import type {Stage} from '../services/api';
 import type {Draft} from './state';
 import {categories,precisions,changeDatePrecision,choosePhotoFiles} from './state';
-const props=defineProps<{draft:Draft;stages:Stage[];busy:boolean;fields:Record<string,string>}>();
+const props=defineProps<{draft:Draft;autosave?:string;blocked?:boolean;stages:Stage[];busy:boolean;fields:Record<string,string>}>();
 const emit=defineEmits<{save:[];cancel:[]}>();
+watch(()=>props.blocked,blocked=>{if(blocked)closePaper();},{flush:'sync'});
+const paper=ref<HTMLDialogElement>();
+const manuscript=ref<HTMLTextAreaElement>();
+function fitPaper(){
+ const viewport=window.visualViewport;
+ if(!viewport||!paper.value)return;
+ paper.value.style.setProperty('--paper-height',viewport.height+'px');
+ paper.value.style.setProperty('--paper-top',viewport.offsetTop+'px');
+}
+function closePaper(){
+ window.visualViewport?.removeEventListener('resize',fitPaper);
+ window.visualViewport?.removeEventListener('scroll',fitPaper);
+ paper.value?.close();
+}
+function write(){
+ paper.value?.showModal();
+ fitPaper();
+ window.visualViewport?.addEventListener('resize',fitPaper);
+ window.visualViewport?.addEventListener('scroll',fitPaper);
+ manuscript.value?.focus();
+}
 const fileError=ref('');
 const chapterReview=computed(()=>props.draft.kind==='chapter'&&!!props.draft.id&&!!props.draft.attempt);
 const cancelTarget=computed(()=>props.draft.id?`#/${props.draft.kind==='entry'?'entries':'chapters'}/${props.draft.id}`:props.draft.kind==='entry'?'#/entries':'#/');
@@ -38,6 +59,12 @@ function submit(){if(!props.busy)emit('save');}
     <template v-if="draft.kind==='entry'">
      <div class="album-editor-layout">
       <div class="album-editor-writing">
+      <button type="button" class="j-text-button focus-write" @click="write">专注写作</button>
+      <dialog ref="paper" class="writing-room" aria-label="专注写作" @close="closePaper" @vue:before-unmount="closePaper">
+       <header><strong>{{draft.form.title||'写下这一页'}}</strong><button class="j-text-button" type="button" @click="closePaper">完成</button></header>
+       <textarea ref="manuscript" aria-label="专注写作正文" v-model="draft.form.body" maxlength="100000" placeholder="慢慢写，留住此刻…"></textarea>
+       <footer><span>{{draft.form.body.length}} 字</span><span role="status">{{autosave==='saved'?'文字草稿已暂存':autosave==='saving'?'正在暂存…':autosave==='waiting'?'待暂存':autosave==='error'||autosave==='conflict'?'暂存失败，请返回处理':'完成后请返回保存'}}</span></footer>
+      </dialog>
      <div class="j-field j-title-field"><label for="entry-title">给这段经历起个名字 <span>可留空</span></label><input id="entry-title" v-model="draft.form.title" maxlength="120" placeholder="那一天，发生了什么？" :aria-invalid="!!fields.title"><p v-if="fields.title" class="j-field-error">{{fields.title}}</p></div>
      <div class="j-field"><label for="entry-body">发生的事 <span>必填</span></label><textarea id="entry-body" v-model="draft.form.body" rows="5" maxlength="100000" required placeholder="从一个记得的场景开始……" :aria-invalid="!!fields.body"></textarea><p class="j-hint">{{draft.form.body.length.toLocaleString()}} / 100,000 字</p><p v-if="fields.body" class="j-field-error">{{fields.body}}</p></div>
      <div class="j-field"><label for="entry-feelings">当时的感受</label><textarea id="entry-feelings" v-model="draft.form.feelings" rows="4" maxlength="30000" placeholder="那时的心情、想法，或还说不清的感受。"></textarea></div>

@@ -77,3 +77,23 @@ test('cleanup never deletes a draft if the retry response does not match its imm
 test('privacy interruption of discard reopens its binding without scheduling while locked',async()=>{
  let release!:(value:any)=>void;let delay=false;const h=harness({saveServerDraft:async(id:string,write:any)=>delay?await new Promise(resolve=>{release=()=>resolve(record(write,id));}):record(write,id)});h.manager.setAccount('alice');const draft=createFragmentDraft();draft.form.body='one';h.manager.observe(draft,true,true);await h.tick();const visible=h.state.items[0];delay=true;draft.form.body='two';h.manager.observe(draft,true,true);const saving=h.tick();const discarding=h.manager.discard(visible);h.manager.observe(draft,false,true);release({});await saving;assert.equal(await discarding,false);assert.equal(h.scheduled.size,0);delay=false;draft.form.body='three';h.manager.observe(draft,true,true);assert.equal(h.scheduled.size,1);await h.tick();await assert.doesNotReject(h.manager.checkpoint(draft,captureMemoryAttempt(draft)));h.manager.dispose();
 });
+
+test('a long manuscript is checked only after the last change and clean text is never persisted',async()=>{
+ const h=harness(),draft=createEntryDraft();
+ h.manager.setAccount('alice');
+ let comparisons=0;
+ const changed=()=>{comparisons++;return draft.form.body.length>0;};
+ draft.form.body='章'.repeat(50000);
+ for(let i=0;i<30;i++){
+  draft.form.body+='节';
+  h.manager.observe(draft,true,changed);
+ }
+ assert.equal(comparisons,0);
+ await h.tick();
+ assert.equal(comparisons,1);
+ assert.equal(h.writes.length,1);
+ h.manager.observe(createEntryDraft(),true,()=>false);
+ await h.tick();
+ assert.equal(h.writes.length,1);
+ h.manager.dispose();
+});

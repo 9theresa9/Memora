@@ -59,8 +59,10 @@ export interface TopicDetail { topic: Topic; entries: TopicReference[] }
 export interface TopicForm { title: string; description: string; entryIds: string[]; version: number; submissionKey: string }
 export interface StageDetail { stage: Stage; entries: Entry[]; reflections: Reflection[] }
 export interface EntryPage { items: EntryDetail[]; page: number; hasNext: boolean }
-export interface Home { stages: Stage[]; recentEntries: Entry[]; latestReflection: ReflectionPreview | null }
+export interface Shortcut {id:string;title:string;date:string|null}
+export interface Home { anniversaries?:Shortcut[]; stages: Stage[]; recentEntries: Entry[]; latestReflection: ReflectionPreview | null }
 export interface Review {
+  details?:EntryDetail[];
   year: number;
   years: number[];
   total: number;
@@ -110,7 +112,7 @@ export interface SecuritySessions {items:SecuritySession[];processLocal:true}
 export interface SessionRevocation {revoked:number;loggedOut:boolean}
 export interface SecurityEvent {type:'LOGIN'|'LOGIN_THROTTLED'|'LOGOUT'|'SESSION_REVOKED'|'OTHER_SESSIONS_REVOKED'|'EXPORT_GENERATED';result:'SUCCESS'|'FAILURE';occurredAt:string}
 export interface SecurityEventsPage {items:SecurityEvent[];page:number;hasNext:boolean;retentionDays:90;maxEvents:1000}
-export interface BackupStatus {systemBackup:{status:'UNCONFIGURED';verification:'UNVERIFIED';scheduled:false;offsite:false};contentExport:{kind:'OWNER_CONTENT_EXPORT';includesCredentials:false;restorable:false}}
+export interface BackupStatus {photoBytes?:number;systemBackup:{status:'UNCONFIGURED';verification:'UNVERIFIED';scheduled:false;offsite:false};contentExport:{kind:'OWNER_CONTENT_EXPORT';includesCredentials:false;restorable:false}}
 export interface ExportGeneration {id:string;kind:'OWNER_CONTENT_EXPORT';result:'GENERATED';generatedAt:string;bytes:number}
 export interface BackupHistory {items:ExportGeneration[];page:number;hasNext:boolean}
 export type ServerDraftKind='entry'|'fragment'|'topic';
@@ -262,10 +264,17 @@ export class ApiClient {
   entry(id: string, trash = false): Promise<EntryDetail> {
     return this.readJson(`/api/entries/${pathId(id)}?trash=${trash}`);
   }
-  review(year?: number): Promise<Review> {
-    return this.readJson(`/api/review${year === undefined ? '' : `?${new URLSearchParams({ year: String(year) })}`}`);
+  suggestions(q:string,day:string,signal:AbortSignal):Promise<Shortcut[]> {
+    const query=new URLSearchParams({q});
+    if(day)query.set('day',day);
+    return this.readJson('/api/suggestions?'+query,{signal});
   }
-
+  review(year?: number,folio=false): Promise<Review> {
+    const query=new URLSearchParams();
+    if(year!==undefined)query.set('year',String(year));
+    if(folio)query.set('include','folio');
+    return this.readJson('/api/review'+(query.size?'?'+query:''));
+  }
   fragments(trash = false): Promise<FragmentDetail[]> { return this.readJson(`/api/fragments?trash=${trash}`); }
   fragment(id: string, trash = false): Promise<FragmentDetail> { return this.readJson(`/api/fragments/${pathId(id)}?trash=${trash}`); }
   async saveFragment(form: FragmentForm, id?: string, files: readonly File[] = []): Promise<FragmentDetail> {

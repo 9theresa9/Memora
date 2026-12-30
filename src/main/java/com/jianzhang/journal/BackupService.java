@@ -33,6 +33,16 @@ public class BackupService {
             (r,n)->new Generation(r.getString(1),"OWNER_CONTENT_EXPORT","GENERATED",DatabaseTime.instant(r,2),r.getLong(3)),owner,page*20);
         return new History(rows.stream().limit(20).toList(),page,rows.size()>20);
     }
+    long photoBytes(String owner){
+        return db.queryForObject("""
+            SELECT COALESCE(SUM(COALESCE(a.byte_length,owned.inline_bytes,0)+COALESCE(a.thumbnail_length,0)),0)
+            FROM (
+                SELECT p.asset_id,OCTET_LENGTH(p.image_data) inline_bytes FROM photos p JOIN entries e ON p.entry_id=e.id WHERE e.owner=?
+                UNION ALL
+                SELECT p.asset_id,OCTET_LENGTH(p.image_data) FROM fragment_photos p JOIN fragments f ON p.fragment_id=f.id WHERE f.owner=?
+            ) owned LEFT JOIN photo_assets a ON a.id=owned.asset_id
+            """,Long.class,owner,owner);
+    }
     private boolean lockOwner(String owner) {
         return !db.query("SELECT username FROM users WHERE username=? FOR UPDATE",(r,n)->r.getString(1),owner).isEmpty();
     }

@@ -14,6 +14,11 @@ server {
 }
 server {
     listen 443 ssl;
+    gzip on;
+    gzip_types text/javascript application/javascript text/css;
+    gzip_comp_level 6;
+    gzip_vary on;
+    gzip_proxied any;
     server_name journal.example.com;
     ssl_certificate /etc/letsencrypt/live/journal.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/journal.example.com/privkey.pem;

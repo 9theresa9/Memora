@@ -31,7 +31,7 @@ git diff origin/develop...origin/common -- API.md
 git diff origin/develop...origin/common -- contracts/
 ```
 
-第二条 diff 就是单一接口文档的审阅视图。各端 README 只链接这份文档，测试读取同一组 JSON。Java 的 44 条路由从 contracts/api-routes.json 装入测试类路径，和 Spring 实际注册清单比对。photo-roundtrip.json 含公开合成 PNG、重复文件字段、类型、预期数量和片段正文。前端验证 ApiClient 的 FormData，Java 通过 MockMvc 查验原件，独立 Python 和 Swift 客户端各自走 HTTPS。样例只进测试目标。不得提交真实照片、账号、Cookie 或密钥。
+第二条 diff 就是单一接口文档的审阅视图。各端 README 只链接这份文档，测试读取同一组 JSON。Java 的 45 条路由从 contracts/api-routes.json 装入测试类路径，和 Spring 实际注册清单比对。photo-roundtrip.json 含公开合成 PNG、重复文件字段、类型、预期数量和片段正文。前端验证 ApiClient 的 FormData，Java 通过 MockMvc 查验原件，独立 Python 和 Swift 客户端各自走 HTTPS。样例只进测试目标。不得提交真实照片、账号、Cookie 或密钥。
 
 ## 同步及冲突处理
 

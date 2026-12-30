@@ -54,10 +54,17 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await page.fill('#password','demo');
  await click('.archive-login-form button');
  await checkPage('home','.album-cover-open');
+ await click('.home-ribbons button:nth-of-type(2)');
+ await find('.archive-contents-cover img[src*="train"]').waitFor();
+ await find('.home-ribbons a').waitFor();
  await page.keyboard.press('Control+k');
  await find('.book-finder[open]').waitFor();
  await page.keyboard.press('ArrowDown');
  assert.equal(await find('.finder-field input').getAttribute('aria-activedescendant'),'jump-1');
+ await find('.finder-field input').fill('海边');
+ await find('.finder-date input').fill('2026-10-01');
+ await find('#book-options mark').waitFor();
+ assert.equal(await find('#book-options mark').textContent(),'海边');
  await page.keyboard.press('Escape');
  if(mobile)await find('.album-cover-open').tap();
  else await click('.album-cover-open');
@@ -65,6 +72,22 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await motion('chapter-board-open');
  await swipe('.timeline-book-leaves',8,180);
  await swipe('.timeline-book-leaves',250,100,110);
+ assert.equal(await find('.timeline-page-counter').innerText(),'01 / 06');
+ await find('.timeline-book-leaves').evaluate(async node=>{
+  const fire=(type,x)=>{
+   const event=new Event(type,{bubbles:true});
+   const point={identifier:1,clientX:x,clientY:110};
+   Object.assign(event,{touches:[point],changedTouches:[point]});
+   node.dispatchEvent(event);
+  };
+  fire('touchstart',238);
+  fire('touchmove',142);
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const sheet=node.querySelector('.is-dragging .is-turning');
+  if(!sheet||getComputedStyle(sheet).animationPlayState!=='paused'||getComputedStyle(sheet).transform==='none')throw Error('Sheet did not follow drag');
+  fire('touchcancel',142);
+ });
+ await page.locator('.is-flipping').waitFor({state:'detached'});
  assert.equal(await find('.timeline-page-counter').innerText(),'01 / 06');
  await swipe('.timeline-book-leaves',264,80);
  await page.waitForFunction(()=>document.querySelector('.timeline-page-counter').textContent.includes('02'));
@@ -75,11 +98,25 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await checkPage('entry','.photo-preview-trigger');
  await motion('read-in');
  await click('.photo-preview-trigger');
+ await find('.photo-viewer-stage').evaluate(node=>{
+  for(const [type,span] of [['touchstart',50],['touchmove',105],['touchend',0]]){
+   const event=new Event(type,{bubbles:true});
+   const pair=[100,100+span].map((clientX,identifier)=>({identifier,clientX,clientY:150}));
+   Object.assign(event,{touches:span?pair:[],changedTouches:pair});
+   node.dispatchEvent(event);
+  }
+ });
+ await click('[aria-label="还原照片"]');
+ await click('[aria-label="放大照片"]');
+ await swipe('.photo-viewer-stage',252,72);
+ await find('.photo-viewer-stage img[data-photo-id="qa-photo-2"]').waitFor();
+ await click('[aria-label="还原照片"]');
  await swipe('.photo-viewer-stage',252,72);
  await find('.photo-viewer-stage img[data-photo-id="qa-photo-2-extra"]').waitFor();
  await page.keyboard.press('ArrowLeft');
  await find('.photo-viewer-stage img[data-photo-id="qa-photo-2"]').waitFor();
- await click('.photo-viewer-close');
+ await swipe('.photo-viewer-stage',140,140,115);
+ await page.locator('.photo-viewer[open]').waitFor({state:'detached'});
  await click('.album-reading-tools button');
  assert.equal(await page.locator('.book-mast').count(),0);
  await click('.album-reading-tools button');
@@ -98,6 +135,10 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await checkPage('review','.annual-review');
  await motion('annual-folio-open');
  await motion('annual-folio-digit');
+ await click('.open-story');
+ await click('.year-story footer button:last-child');
+ assert.match(await find('.year-story header').innerText(),/2 \//);
+ await click('.year-story header button');
  await find('.annual-year-switch select').selectOption('2025');
  await page.waitForFunction(()=>document.querySelector('.archive-route-body:not(.archive-route-leaving) .annual-year-digits')?.textContent.trim()==='2025');
  await jump('海边');
@@ -148,7 +189,10 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
   );
   assert.deepEqual(tooSmall,[],'Touch editing controls must keep a 16px minimum font');
  }
- await page.fill('#entry-body','只有本页的合成正文');
+ await click('.focus-write');
+ await page.fill('.writing-room textarea','只有本页的合成正文');
+ await click('.writing-room header button');
+ assert.equal(await find('#entry-body').inputValue(),'只有本页的合成正文');
  await find('#date-precision').selectOption('YEAR');
  await page.fill('#entry-date','2024');
  await find('.j-upload').evaluate(node=>{

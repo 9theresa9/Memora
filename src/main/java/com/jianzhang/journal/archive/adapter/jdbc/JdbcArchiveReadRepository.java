@@ -36,13 +36,30 @@ public class JdbcArchiveReadRepository implements ArchiveReadRepository {
             """,(r,n)->new TopicLink(r.getString("linked_id"),r.getString("id")==null?null:mapEntry(r)),owner,topicId);
     }
     private static final String NEWEST=" ORDER BY e.occurred_on DESC,e.created_at DESC,e.id";
+    private static void matchKeywords(String q,StringBuilder sql,List<Object> params){
+        if(q!=null&&!q.isBlank()) {sql.append(" AND (LOWER(e.title) LIKE ? ESCAPE '!' OR LOWER(e.body) LIKE ? ESCAPE '!' OR LOWER(e.feelings) LIKE ? ESCAPE '!' OR LOWER(e.tags) LIKE ? ESCAPE '!' OR LOWER(e.place) LIKE ? ESCAPE '!')");String s="%"+q.toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%";for(int i=0;i<5;i++)params.add(s);}
+    }
+    private static final String SHORTCUTS="SELECT e.id,e.title,e.occurred_on FROM entries e WHERE e.owner=? AND e.deleted_at IS NULL";
+    private static final RowMapper<Shortcut> SHORTCUT=(r,i)->new Shortcut(r.getString(1),r.getString(2),r.getObject(3,LocalDate.class));
+    public List<Shortcut> anniversaries(String owner,LocalDate today){
+        return db.query(SHORTCUTS+" AND e.date_precision='DAY' AND e.occurred_on<? AND MONTH(e.occurred_on)=? AND DAYOFMONTH(e.occurred_on)=?"+NEWEST+" LIMIT 3",
+            SHORTCUT,owner,today.withDayOfYear(1),today.getMonthValue(),today.getDayOfMonth());
+    }
+    public List<Shortcut> suggestions(String owner,String keyword,LocalDate date){
+        var sql=new StringBuilder(SHORTCUTS);
+        List<Object> params=new ArrayList<>();
+        params.add(owner);
+        if(date!=null){sql.append(" AND e.date_precision='DAY' AND e.occurred_on=?");params.add(date);}
+        matchKeywords(keyword,sql,params);
+        return db.query(sql+NEWEST+" LIMIT 5",SHORTCUT,params.toArray());
+    }
     public List<Entry> findRecentEntries(String owner){
         return db.query(ENTRIES+"WHERE e.owner=? AND e.deleted_at IS NULL"+NEWEST+" LIMIT 3",ENTRY,owner);
     }
     public List<Entry> findEntries(String owner,EntrySearch search){
         String q=search.q();Integer year=search.year();String category=search.category(),stageId=search.stageId();boolean highlight=search.highlight(),trash=search.trash();int page=search.page();
         StringBuilder sql=new StringBuilder(ENTRIES+"WHERE e.owner=? AND e.deleted_at IS "+(trash?"NOT ":"")+"NULL");List<Object> params=new ArrayList<>();params.add(owner);
-        if(q!=null&&!q.isBlank()) {sql.append(" AND (LOWER(e.title) LIKE ? ESCAPE '!' OR LOWER(e.body) LIKE ? ESCAPE '!' OR LOWER(e.feelings) LIKE ? ESCAPE '!' OR LOWER(e.tags) LIKE ? ESCAPE '!' OR LOWER(e.place) LIKE ? ESCAPE '!')");String s="%"+q.toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%";for(int i=0;i<5;i++)params.add(s);}
+        matchKeywords(q,sql,params);
         if(year!=null){
             sql.append(" AND e.occurred_on BETWEEN ? AND ?");
             params.add(LocalDate.of(year,1,1));params.add(LocalDate.of(year,12,31));

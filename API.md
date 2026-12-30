@@ -100,7 +100,8 @@ Count { label:string, count:long }
 EntryDetail { entry:Entry, photos:Photo[], reflections:Reflection[], removedPhotos:Photo[] }
 StageDetail { stage:Stage, entries:Entry[], reflections:Reflection[] }
 EntryPage { items:EntryDetail[], page:int, hasNext:boolean }
-Home { stages:Stage[], recentEntries:Entry[], latestReflection:ReflectionPreview|null }
+Shortcut { id:string, title:string, date:date|null }
+Home { stages:Stage[], recentEntries:Entry[], latestReflection:ReflectionPreview|null, anniversaries:Shortcut[] }
 Review { year:int, years:int[], total:long, highlights:long, stageCount:long,
          categoryCounts:Count[], entries:Entry[] }
 ```
@@ -164,8 +165,9 @@ ExportHistory { items:ExportGeneration[], page:int, hasNext:boolean }
 | POST `/login` | application/x-www-form-urlencoded：username、password；CSRF | Accept JSON：200 `{username}`；HTML：重定向 `/app/` | username trim，账号匹配区分大小写；错误401，限流429 |
 | POST `/logout` | CSRF；Accept JSON时加X-Archive-Account | JSON 204；HTML重定向 `/login?logout` | session失效，删JSESSIONID；不能跨账号误登出 |
 | GET `/api/session` | 无 | 200 `{username}` | authenticated |
-| GET `/api/home` | 无 | Home | 本人；不返回回收经历的最新感悟 |
-| GET `/api/review` | 可选year，1..9999 | Review | 缺year用服务器LocalDate.now年份；years降序，选年若无记录也加入 |
+| GET `/api/home` | 无 | Home | 往年今日按服务器日期取最多 3 条精确到日的本人经历，排除回收站 |
+| GET `/api/suggestions` | 可选 q（最多 200 字）、day（YYYY-MM-DD） | Shortcut[] | 两项均空时返回空数组，组合查询按日期降序最多 5 条，排除回收站和其他账号 |
+| GET `/api/review` | 可选 year（1..9999）及 include=folio | Review，folio 额外返回 details:EntryDetail[]（最近 6 条及最多 3 条其他珍藏） | 缺year用服务器LocalDate.now年份；years降序，选年若无记录也加入 |
 
 登录账号创建规则不是login JSON schema：离线创建才要求账号3–80位 `[a-zA-Z0-9_.-]`、密码14字符至72UTF-8字节。登录只能验证已存在账户，没有注册API。
 
@@ -418,6 +420,7 @@ GET `/api/backups/status` →200：
 
 ```json
 {
+  "photoBytes":0,
   "systemBackup":{"status":"UNCONFIGURED","verification":"UNVERIFIED","scheduled":false,"offsite":false},
   "contentExport":{"kind":"OWNER_CONTENT_EXPORT","includesCredentials":false,"restorable":false}
 }

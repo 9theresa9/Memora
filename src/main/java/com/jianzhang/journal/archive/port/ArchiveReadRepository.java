@@ -14,6 +14,9 @@ public interface ArchiveReadRepository {
     List<Entry> findEntries(String owner,EntrySearch search);
     record TopicLink(String entryId,Entry entry) {}
     List<TopicLink> findTopicEntries(String owner,String topicId);
+    record Shortcut(String id,String title,java.time.LocalDate date) {}
+    List<Shortcut> anniversaries(String owner,java.time.LocalDate today);
+    List<Shortcut> suggestions(String owner,String keyword,java.time.LocalDate date);
     List<Entry> findRecentEntries(String owner);
     List<Entry> findStageEntries(String owner,String id);
 }

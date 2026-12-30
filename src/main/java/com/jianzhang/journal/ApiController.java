@@ -1,5 +1,8 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.archive.port.ArchiveReadRepository.Shortcut;
+import java.time.LocalDate;
+
 import static com.jianzhang.journal.archive.domain.ArchiveModels.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -22,7 +25,7 @@ public class ApiController {
     public record EntryDetail(Entry entry, List<Photo> photos, List<Reflection> reflections, List<Photo> removedPhotos) {}
     public record StageDetail(Stage stage, List<Entry> entries, List<Reflection> reflections) {}
     public record Page(List<EntryDetail> items, int page, boolean hasNext) {}
-    public record Home(List<Stage> stages, List<Entry> recentEntries, ReflectionPreview latestReflection) {}
+    public record Home(List<Stage> stages, List<Entry> recentEntries, ReflectionPreview latestReflection,List<Shortcut> anniversaries) {}
     public record Review(int year, List<Integer> years, long total, long highlights, long stageCount,
                          List<Count> categoryCounts, List<Entry> entries) {}
     public record ReflectionRequest(@NotBlank @Size(max=50000) String body, @NotBlank @Size(max=36) String submissionKey) {}
@@ -36,7 +39,11 @@ public class ApiController {
     @GetMapping("/home") Home home(Principal principal) {
         String owner = principal.getName();
         return new Home(archive.stages(owner), archive.recentEntries(owner),
-            archive.latestReflection(owner).orElse(null));
+            archive.latestReflection(owner).orElse(null),archive.anniversaries(owner));
+    }
+    @GetMapping("/suggestions") List<Shortcut> suggestions(Principal principal,@RequestParam(defaultValue="") String q,
+        @RequestParam(required=false) LocalDate day){
+        return archive.suggestions(principal.getName(),q,day);
     }
     @GetMapping("/stages") List<Stage> stages(Principal principal) { return archive.stages(principal.getName()); }
     @GetMapping("/stages/{id}") StageDetail stage(@PathVariable String id, Principal principal) { return stageDetail(principal.getName(), id); }
@@ -49,11 +56,14 @@ public class ApiController {
         int boundedPage = Math.max(0, Math.min(page, 100000));
         List<Entry> rows = archive.entries(owner, q, year, category, stageId, highlight, trash, boundedPage);
         List<Entry> visible = rows.stream().limit(20).toList();
+        return new Page(details(owner,visible),boundedPage,rows.size()>20);
+    }
+    private List<EntryDetail> details(String owner,List<Entry> visible){
         Map<String,ArchiveService.EntryAssociations> associations = archive.entryAssociations(owner, visible);
-        return new Page(visible.stream().map(entry -> {
+        return visible.stream().map(entry -> {
             ArchiveService.EntryAssociations details = associations.get(entry.id());
             return new EntryDetail(entry, details.photos(), details.reflections(), details.removedPhotos());
-        }).toList(), boundedPage, rows.size() > 20);
+        }).toList();
     }
     @GetMapping("/entries/{id}") EntryDetail entry(@PathVariable String id, @RequestParam(defaultValue="false") boolean trash,
         Principal principal) {
@@ -115,6 +125,19 @@ public class ApiController {
         var result = archive.annualReview(principal.getName(), year);
         return new Review(result.year(), result.years(), result.total(), result.highlights(),
             result.stageCount(), result.categoryCounts(), result.entries());
+    }
+    record Folio(@com.fasterxml.jackson.annotation.JsonUnwrapped Review summary,List<EntryDetail> details) {}
+    @GetMapping(value="/review",params="include=folio")
+    Folio folio(@RequestParam(required=false) Integer year, Principal principal){
+        String owner=principal.getName();
+        Review summary=review(year,principal);
+        if(summary.total()==0)return new Folio(summary,List.of());
+        Map<String,Entry> pages=new LinkedHashMap<>();
+        archive.entries(owner,"",summary.year(),"","",false,false,0).stream().limit(6)
+            .forEach(entry->pages.put(entry.id(),entry));
+        summary.entries().stream().filter(entry->!pages.containsKey(entry.id())).limit(3)
+            .forEach(entry->pages.put(entry.id(),entry));
+        return new Folio(summary,details(owner,List.copyOf(pages.values())));
     }
     @PostMapping("/export") ResponseEntity<StreamingResponseBody> export(Principal principal) {
         String owner = principal.getName();

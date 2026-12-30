@@ -85,6 +85,12 @@
  78% {transform:rotateY(-95deg) translateZ(1px);}
  to {transform:rotateY(-180deg) translateZ(1px);}
 }
+.timeline-leaf-window :is(.timeline-page-sheet.is-turning,.timeline-cast-shadow) {
+ animation-delay:var(--turn-offset,0ms);
+}
+.timeline-leaf-window.is-dragging :is(.timeline-page-sheet.is-turning,.timeline-cast-shadow) {
+ animation-play-state:paused;
+}
 @keyframes timeline-paper-shadow {
  0%,100% {opacity:0;transform:scaleX(.1);}
  18% {opacity:.75;transform:scaleX(.95);}

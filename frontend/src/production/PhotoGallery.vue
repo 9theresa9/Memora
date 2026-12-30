@@ -26,7 +26,7 @@ function onError(id:string){
  failed.value.push(id);emit('unavailable');
 }
 function choosePreview(id:string){
- previewId.value=id;originalReady.value=false;originalFailed.value=false;previewThumbnailFailed.value=false;
+ resetPhoto();previewId.value=id;originalReady.value=false;originalFailed.value=false;previewThumbnailFailed.value=false;
 }
 async function openPreview(id:string,event:MouseEvent){
  if(!canShow.value||!props.photos.some(photo=>photo.id===id)||failed.value.includes(id))return;
@@ -38,11 +38,52 @@ async function openPreview(id:string,event:MouseEvent){
 function closePreview(restoreFocus=true){
  const trigger=opener;opener=null;
  if(dialog.value?.open)dialog.value.close();
- previewId.value=null;
+ resetPhoto();previewId.value=null;
  if(restoreFocus&&canShow.value&&trigger?.isConnected)trigger.focus({preventScroll:true});
 }
 function handleClosed(){if(!dialog.value?.open&&previewId.value!==null)closePreview();}
-const swipe=horizontalSwipe(stepPreview);
+const zoom=ref(1),panX=ref(0),panY=ref(0);
+const slide=horizontalSwipe(stepPreview);
+let start:Touch|undefined,lastTap=0,baseX=0,baseY=0,span=0,scale=1;
+function resetPhoto(){zoom.value=1;panX.value=panY.value=lastTap=0;start=undefined;span=0;}
+function toggleZoom(){if(zoom.value>1)resetPhoto();else zoom.value=2;}
+function gap(a:Touch,b:Touch){return Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY));}
+function clamp(value:number,size:number){
+ const bound=(zoom.value-1)*size/2;
+ return Math.max(-bound,Math.min(bound,value));
+}
+const swipe={
+ touchstart(e:TouchEvent){
+  const [a,b]=Array.from(e.touches);
+  slide.touchcancel();
+  if(!a)return;
+  start=a;baseX=panX.value;baseY=panY.value;scale=zoom.value;
+  span=b?gap(a,b):0;
+  if(!span&&scale===1)slide.touchstart(e);
+ },
+ touchmove(e:TouchEvent){
+  if(!start)return;
+  const [a,b]=Array.from(e.touches);
+  const stage=e.currentTarget as HTMLElement;
+  if(!a)return;
+  if(b&&span)zoom.value=Math.max(1,Math.min(4,scale*gap(a,b)/span));
+  if(span||scale>1){
+   panX.value=clamp(baseX+(span?0:a.clientX-start.clientX),stage.clientWidth);
+   panY.value=clamp(baseY+(span?0:a.clientY-start.clientY),stage.clientHeight);
+  }else slide.touchmove(e);
+ },
+ touchcancel(){start=undefined;slide.touchcancel();},
+ touchend(e:TouchEvent){
+  const from=start,to=e.changedTouches[0];start=undefined;
+  if(!from||!to||span||e.touches.length)return;
+  const dx=to.clientX-from.clientX,dy=to.clientY-from.clientY;
+  if(Math.hypot(dx,dy)<10){
+   if(lastTap&&e.timeStamp-lastTap<300){toggleZoom();lastTap=0;}
+   else lastTap=e.timeStamp;
+  }else if(scale===1&&dy>90&&dy>2*Math.abs(dx))closePreview();
+  else if(scale===1)slide.touchend(e);
+ }
+};
 const direction=ref(1);
 function stepPreview(delta:-1|1){
  direction.value=delta;
@@ -96,9 +137,10 @@ onBeforeUnmount(()=>closePreview(false));
    <div v-if="canShow&&selectedPhoto" class="photo-viewer-inner">
     <div class="photo-viewer-heading">
      <div><span>记忆里的画面</span><strong aria-live="polite">{{previewIndex+1}} / {{photos.length}}</strong></div>
+     <button type="button" class="photo-viewer-control" :aria-label="zoom>1?'还原照片':'放大照片'" @click="toggleZoom">{{zoom>1?'−':'＋'}}</button>
      <button type="button" class="photo-viewer-control photo-viewer-close" aria-label="关闭照片查看器" autofocus @click="closePreview()"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     </div>
-    <div :key="selectedPhoto.id" class="photo-viewer-stage" v-on="swipe" :style="{'--offset':direction*28+'px'}">
+    <div :key="selectedPhoto.id" class="photo-viewer-stage" v-on="swipe" :style="{'--offset':direction*28+'px','--image-scale':zoom,'--pan-x':panX+'px','--pan-y':panY+'px'}">
      <img v-if="!previewThumbnailFailed" :src="photoUrl(selectedPhoto.id)+'?thumbnail=true'" :alt="`第 ${previewIndex+1} 张照片`" :aria-hidden="originalReady" class="photo-viewer-thumb" :data-photo-id="selectedPhoto.id" decoding="async" @error="markPreviewThumbnailFailed">
      <img v-if="!isHeic(selectedPhoto)&&!originalFailed" :src="photoUrl(selectedPhoto.id)" :alt="`第 ${previewIndex+1} 张照片`" class="photo-viewer-full" :class="{'is-ready':originalReady}" :aria-hidden="!originalReady" :data-photo-id="selectedPhoto.id" decoding="async" @load="markOriginalReady" @error="markOriginalFailed">
      <p v-if="previewThumbnailFailed&&(originalFailed||isHeic(selectedPhoto))" class="photo-viewer-error" role="status">这张照片暂时无法读取。</p>
@@ -142,7 +184,7 @@ onBeforeUnmount(()=>closePreview(false));
 .photo-viewer-heading div {display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-size:14px}
 .photo-viewer-heading strong {font-family:Georgia,serif;font-weight:400;font-size:20px;color:#c0d9df}
 .photo-viewer-stage {position:relative;min-height:0;min-width:0;overflow:hidden;display:grid;place-items:center;background:#10212c;border-radius:10px}
-.photo-viewer-stage img {position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.photo-viewer-stage img {transform:translate3d(var(--pan-x),var(--pan-y),0) scale(var(--image-scale));position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .photo-viewer-full {opacity:0}
 .photo-viewer-full.is-ready {opacity:1}
 .photo-viewer-error {font-size:14px;color:#e8dfd1;padding:16px;text-align:center}

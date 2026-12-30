@@ -1,5 +1,8 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.archive.port.ArchiveReadRepository.Shortcut;
+import java.time.LocalDate;
+
 import com.jianzhang.journal.shared.adapter.jdbc.DatabaseTime;
 
 import com.jianzhang.journal.media.port.PhotoStorage;
@@ -33,6 +36,12 @@ public class ArchiveService {
     public List<Stage> stages(String owner){return reads.findStages(owner);}
     public Stage stage(String owner,String id){return reads.findStage(owner,id).orElseThrow(ArchiveProblem::missing);}
     public Entry entry(String owner,String id,boolean includeTrash){return reads.findEntry(owner,id,includeTrash).orElseThrow(ArchiveProblem::missing);}
+    List<Shortcut> anniversaries(String owner){return reads.anniversaries(owner,LocalDate.now());}
+    List<Shortcut> suggestions(String owner,String q,LocalDate day){
+        if(q.length()>200)throw new ArchiveProblem(400,"搜索内容过长。");
+        if(q.isBlank()&&day==null)return List.of();
+        return reads.suggestions(owner,q.strip(),day);
+    }
     List<Entry> recentEntries(String owner){return reads.findRecentEntries(owner);}
     List<MemoryModels.TopicEntry> topicEntries(String owner,String topicId){
         return reads.findTopicEntries(owner,topicId).stream()

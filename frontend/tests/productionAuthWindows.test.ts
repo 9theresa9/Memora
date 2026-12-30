@@ -341,3 +341,25 @@ test('actual timeline and annual templates route nested-anchor clicks and restor
   stateFns.clearPrivateState(app.state,false);assert.equal(app.reviewRestoreId.value,'');assert.equal(app.entryOrigin.value,null);
  }finally{view.unmount();app.unmount();Object.defineProperty(globalThis,'Element',{configurable:true,value:previousElement});}
 });
+
+test('a foreground visibility and focus burst shares only the current in-flight account check',async()=>{
+ let calls=0;
+ const app=makeApp({session:async()=>{calls++;return {username:'alice'};}});
+ await app.mount();
+ const initial=calls;
+ app.document.visibilityState='hidden';
+ app.document.dispatch('visibilitychange');
+ app.window.dispatch('blur');
+ app.document.visibilityState='visible';
+ app.document.dispatch('visibilitychange');
+ app.window.dispatch('focus');
+ assert.equal(calls,initial+1);
+ assert.equal(app.privacyLocked.value,true);
+ await flush();
+ assert.equal(app.privacyLocked.value,false);
+ app.window.dispatch('blur');
+ app.window.dispatch('focus');
+ assert.equal(calls,initial+2);
+ await flush();
+ app.unmount();
+});
