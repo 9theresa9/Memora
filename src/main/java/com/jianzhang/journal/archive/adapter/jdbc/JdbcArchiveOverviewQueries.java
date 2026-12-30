@@ -3,6 +3,7 @@ package com.jianzhang.journal.archive.adapter.jdbc;
 import static com.jianzhang.journal.archive.domain.ArchiveModels.*;
 import com.jianzhang.journal.archive.port.ArchiveOverviewQueries;
 import com.jianzhang.journal.shared.adapter.jdbc.DatabaseTime;
+import java.time.LocalDate;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -29,18 +30,19 @@ public class JdbcArchiveOverviewQueries implements ArchiveOverviewQueries {
     }
     public long count(String owner,String what){return switch(what){case "reflections"->db.queryForObject("SELECT COUNT(*) FROM reflections WHERE owner=?",Long.class,owner);case "highlights"->db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL AND highlight=TRUE",Long.class,owner);default->db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL",Long.class,owner);};}
     public List<Integer> years(String owner){return db.query("SELECT DISTINCT EXTRACT(YEAR FROM occurred_on) y FROM entries WHERE owner=? AND occurred_on IS NOT NULL AND deleted_at IS NULL ORDER BY y DESC",(r,n)->r.getInt(1),owner);}
-    public long yearCount(String owner,int year,boolean highlights){return db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL AND EXTRACT(YEAR FROM occurred_on)=?"+(highlights?" AND highlight=TRUE":""),Long.class,owner,year);}
-    public long yearStages(String owner,int year){return db.queryForObject("SELECT COUNT(DISTINCT stage_id) FROM entries WHERE owner=? AND deleted_at IS NULL AND EXTRACT(YEAR FROM occurred_on)=?",Long.class,owner,year);}
-    public List<Count> categoryCounts(String owner,int year){
-        // Keep SQL equality (including the column's collation), even for legacy category values.
-        String columns=String.join(",",Collections.nCopies(CATEGORIES.size(),"COUNT(CASE WHEN category=? THEN 1 END)"));
+    public YearStats yearStats(String owner,int year){
+        // Count categories with SQL equality so the database collation still applies.
+        String categories=String.join(",",Collections.nCopies(CATEGORIES.size(),"COUNT(CASE WHEN category=? THEN 1 END)"));
         List<Object> args=new ArrayList<>(CATEGORIES.stream().map(Option::value).toList());
-        args.add(owner);args.add(year);
-        return db.queryForObject("SELECT "+columns+" FROM entries WHERE owner=? AND deleted_at IS NULL AND EXTRACT(YEAR FROM occurred_on)=?",
-            (row,n)->{
-                List<Count> counts=new ArrayList<>(CATEGORIES.size());
-                for(int i=0;i<CATEGORIES.size();i++) counts.add(new Count(CATEGORIES.get(i).label(),row.getLong(i+1)));
-                return List.copyOf(counts);
-            },args.toArray());
+        args.add(owner);
+        args.add(LocalDate.of(year,1,1));
+        args.add(LocalDate.of(year,12,31));
+        String sql="SELECT COUNT(*),COUNT(CASE WHEN highlight THEN 1 END),COUNT(DISTINCT stage_id),"+categories
+            +" FROM entries WHERE owner=? AND deleted_at IS NULL AND occurred_on BETWEEN ? AND ?";
+        return db.queryForObject(sql,(row,n)->{
+            List<Count> counts=new ArrayList<>(CATEGORIES.size());
+            for(int i=0;i<CATEGORIES.size();i++) counts.add(new Count(CATEGORIES.get(i).label(),row.getLong(i+4)));
+            return new YearStats(row.getLong(1),row.getLong(2),row.getLong(3),List.copyOf(counts));
+        },args.toArray());
     }
 }

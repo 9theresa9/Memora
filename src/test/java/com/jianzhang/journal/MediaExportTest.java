@@ -30,22 +30,22 @@ class MediaExportTest {
         return new MockMultipartFile("files","../../secret.png","image/png",out.toByteArray());
     }
     @Test void photosAreSanitizedAndOwnerPrivate() throws Exception {
-        var result=mvc.perform(multipart("/entries").file(image()).with(user("media-test-owner")).with(csrf()).param("title","Synthetic media test").param("body","Fictional fixture").param("precision","UNKNOWN").param("category","DAILY").param("submissionKey",UUID.randomUUID().toString())).andExpect(status().is3xxRedirection()).andReturn();
-        String url=result.getResponse().getRedirectedUrl(); String id=url.substring(url.lastIndexOf('/')+1);
+        var result=mvc.perform(multipart("/api/entries").file(image()).with(user("media-test-owner")).header("X-Archive-Account","media-test-owner").with(csrf()).param("title","Synthetic media test").param("body","Fictional fixture").param("precision","UNKNOWN").param("category","DAILY").param("submissionKey",UUID.randomUUID().toString())).andExpect(status().isOk()).andReturn();
+        String id=new tools.jackson.databind.json.JsonMapper().readTree(result.getResponse().getContentAsString()).at("/entry/id").asText();
         String photo=jdbc.queryForObject("select id from photos where entry_id=?",String.class,id);
         byte[] bytes=mvc.perform(get("/media/"+photo).with(user("media-test-owner"))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsByteArray();
         assertThat(ImageIO.read(new ByteArrayInputStream(bytes)).getWidth()).isEqualTo(12);
         mvc.perform(get("/media/"+photo).with(user("other-media-owner"))).andExpect(status().isNotFound());
         mvc.perform(get("/media/"+photo)).andExpect(status().is3xxRedirection());
     }
-    @Test void invalidImagePreservesDraftWithoutCreatingEntry() throws Exception {
+    @Test void invalidImageDoesNotEchoPrivateTextOrCreateEntry() throws Exception {
         String token=UUID.randomUUID().toString();
-        mvc.perform(multipart("/entries").file(new MockMultipartFile("files","fake.png","image/png","not an image".getBytes())).with(user("media-test-owner")).with(csrf()).param("title","Saved in form only").param("body","Preserve my words").param("precision","UNKNOWN").param("category","DAILY").param("submissionKey",token)).andExpect(status().isBadRequest()).andExpect(content().string(org.hamcrest.Matchers.containsString("Preserve my words")));
+        mvc.perform(multipart("/api/entries").file(new MockMultipartFile("files","fake.png","image/png","not an image".getBytes())).with(user("media-test-owner")).header("X-Archive-Account","media-test-owner").with(csrf()).param("title","Saved in form only").param("body","Preserve my words").param("precision","UNKNOWN").param("category","DAILY").param("submissionKey",token)).andExpect(status().isBadRequest()).andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Preserve my words"))));
         assertThat(jdbc.queryForObject("select count(*) from entries where submission_key=?",Integer.class,token)).isZero();
     }
     @Test void zipExportContainsOnlyOwnerDataAndNoPasswordHashes() throws Exception {
-        mvc.perform(multipart("/entries").with(user("export-test-owner")).with(csrf()).param("title","Only my synthetic data").param("body","Export fixture").param("precision","UNKNOWN").param("category","DAILY").param("submissionKey",UUID.randomUUID().toString())).andExpect(status().is3xxRedirection());
-        MvcResult result=mvc.perform(post("/export").with(user("export-test-owner")).with(csrf())).andReturn();
+        mvc.perform(multipart("/api/entries").with(user("export-test-owner")).header("X-Archive-Account","export-test-owner").with(csrf()).param("title","Only my synthetic data").param("body","Export fixture").param("precision","UNKNOWN").param("category","DAILY").param("submissionKey",UUID.randomUUID().toString())).andExpect(status().isOk());
+        MvcResult result=mvc.perform(post("/api/export").with(user("export-test-owner")).header("X-Archive-Account","export-test-owner").with(csrf())).andReturn();
         if(result.getRequest().isAsyncStarted()) result=mvc.perform(asyncDispatch(result)).andReturn();
         assertThat(result.getResponse().getStatus()).isEqualTo(200);
         Map<String,String> files=new HashMap<>();

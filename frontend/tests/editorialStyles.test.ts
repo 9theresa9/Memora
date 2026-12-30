@@ -4,14 +4,12 @@ import {readFileSync, existsSync} from 'node:fs';
 import postcss from 'postcss';
 const file = new URL('../src/album/editorial.css', import.meta.url);
 const source = () => readFileSync(file,'utf8');
-test('the production and local-only preview entry points use the same editorial design layer last', () => {
-  for(const app of ['ProductionApp.vue','PreviewApp.vue']) {
-    const code = readFileSync(new URL('../src/'+app, import.meta.url),'utf8');
+test('the production app loads the editorial design layer last', () => {
+    const code=readFileSync(new URL('../src/ProductionApp.vue',import.meta.url),'utf8');
     assert.match(code,/import '\.\/album\/editorial\.css';/);
     assert.match(code,/class="j-app [^"]*editorial-app/);
     const cssImports = [...code.matchAll(/import '[^']+\.css';/g)].map(i=>i[0]);
     assert.match(cssImports.at(-1)||'',/editorial\.css/);
-  }
 });
 test('the editorial system has accessible tokenized controls and opt-in progressive motion', () => {
   assert.ok(existsSync(file), 'editorial stylesheet is installed');
@@ -66,15 +64,8 @@ test('book opening is a progressive effect on real pages, not a remount of the p
   assert.match(region, /:hidden="privateViewLocked\|\|openingBook"/);
   assert.match(region, /:inert="privacyLocked\|\|openingBook\|\|!!pendingPrimary"/);
   assert.doesNotMatch(region, /:key=/);
-  const legacy = readFileSync(new URL('../../src/main/resources/templates/login.html',import.meta.url),'utf8');
-  // The compatibility form is reachable only by an explicit no-script URL.
-  const controller=readFileSync(new URL('../../src/main/java/com/jianzhang/journal/JournalController.java',import.meta.url),'utf8');
-  assert.match(controller, /@GetMapping\(value="\/login",params="basic"\) String basicLogin/);
-  assert.match(controller, /@GetMapping\(value="\/login",params="!basic"\) RedirectView login/);
-  assert.match(legacy, /type="password"/);
-  assert.match(legacy, /th:href="@\{\/app\/\}"/);
   const shell=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-  assert.match(shell, /<noscript>%ARCHIVE_NOSCRIPT%<\/noscript>/);
+  assert.match(shell, /<noscript>请启用 JavaScript 后使用简章。<\/noscript>/);
 });
 
 

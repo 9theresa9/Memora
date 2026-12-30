@@ -35,7 +35,7 @@ public class ApiController {
 
     @GetMapping("/home") Home home(Principal principal) {
         String owner = principal.getName();
-        return new Home(archive.stages(owner), archive.entries(owner, null, null, null, null, false, false, 0).stream().limit(3).toList(),
+        return new Home(archive.stages(owner), archive.recentEntries(owner),
             archive.latestReflection(owner).orElse(null));
     }
     @GetMapping("/stages") List<Stage> stages(Principal principal) { return archive.stages(principal.getName()); }
@@ -127,6 +127,7 @@ public class ApiController {
         return new StageDetail(archive.stage(owner, id), archive.stageEntries(owner, id), archive.reflections(owner, id, null));
     }
     private EntryDetail entryDetail(String owner, Entry entry) {
-        return new EntryDetail(entry, archive.photos(owner, entry.id()), archive.reflections(owner, null, entry.id()), archive.removedPhotos(owner,entry.id()));
+        var details=archive.entryAssociations(owner,List.of(entry)).get(entry.id());
+        return new EntryDetail(entry,details.photos(),details.reflections(),details.removedPhotos());
     }
 }

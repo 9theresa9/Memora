@@ -1,4 +1,4 @@
-# 简章 API、HTML 表单与管理员 CLI 契约
+# 简章 API 与管理员 CLI 契约
 
 [分支流程](docs/branches.md) · [Spring 路由清单](contracts/api-routes.json) · [跨端合成样例](contracts/photo-roundtrip.json)
 
@@ -6,7 +6,7 @@
 
 本文件是 common 维护的唯一接口说明。实现基线为 develop 的 `7ce2185` 和 iOS 的 `09d7e4e`。本次只校准现有行为与测试数据，未改变线上协议。原始重构与测试记录见 [迁移目录](docs/migration/) 和 [历史版本](https://github.com/9theresa9/personal-journal/blob/7ce2185ffa4a41df5cb1099d2c1786fe1ce468f7/API.md)。
 
-- Java 21 接口服务、Vue 生产应用及 SwiftUI HTTPS 客户端各自实现传输和本地模型。演示数据不连接私人 API。
+- Java 21 接口服务、Vue 生产应用及 SwiftUI HTTPS 客户端各自实现传输和本地模型。
 - 共享 JSON 是语言无关的测试输入与预期，不包含生产账号、照片或凭据。遇到不兼容变更时，先明确兼容窗口和字段迁移，再分别验证消费者。
 - 没有公开注册、阶段删除、感悟编辑或永久清理接口。管理员 CLI 不作为普通账户能力。
 
@@ -18,7 +18,7 @@
 - 服务器会话默认 Cookie 名 `JSESSIONID`，HttpOnly、Secure、SameSite=Lax、30 分钟超时。仅明确 loopback dev profile 可关闭 Secure。后续两个项目如共 host/path，必须统一变更 Cookie 配置、logout 删除逻辑和测试，不能只改单处。
 - `/api/csrf`、登录页、健康检查和 app 静态 shell 可匿名；读取 shell 不代表已经授权私人数据。
 - 私有资源身份来自认证 Principal；请求中的 `owner` 不能选择账号。阶段/经历/感悟/片段/专题/草稿/图片/导出都按账号隔离；外账号 ID 通常返回 404。
-- 所有变更请求需 Spring CSRF。先 GET `/api/csrf` 取得 `token` 和 `headerName`，把返回头名与 token 加到 POST；登录成功、退出后应重新取 token。旧 HTML 表单使用 CSRF hidden input。
+- 所有变更请求需 Spring CSRF。先 GET `/api/csrf` 取得 `token` 和 `headerName`，把返回头名与 token 加到 POST；登录成功、退出后应重新取 token。
 - 所有 `/api/**` POST 和请求 JSON 的 `/logout` 另需 `X-Archive-Account: <已确认的username>`。这是账号切换前置条件，不替代认证/owner 校验。`/login` 不需要该头。
 - API 返回 `Content-Type: application/json`；图片按 F4 返回实际媒体类型；导出是 ZIP。`/login`、`/logout` 设置 `Accept: application/json` 才使用 JSON/204 语义，否则走 HTML 重定向。
 - 私有响应和媒体有 `Cache-Control: no-store`；媒体另有 `X-Content-Type-Options: nosniff`。
@@ -44,7 +44,7 @@
 |---|---|
 | 200 | 当前创建/更新/查询成功，创建并不返回201 |
 | 204 | 指定无内容操作成功（见接口表） |
-| 302/3xx | HTML 登录/退出/表单成功重定向；API JSON客户端不得把登录HTML当业务成功 |
+| 302/3xx | 浏览器登录或退出重定向；API JSON客户端不得把登录HTML当业务成功 |
 | 400 | 参数、枚举、日期、UUID key、字段、缺version/expected account等无效 |
 | 401 | 未登录、过期、用户名密码错误或账号切换 |
 | 403 | CSRF无效或访问禁止；CSRF先于expected-account执行，不能保证此时返回账号错误code |
@@ -161,7 +161,7 @@ ExportHistory { items:ExportGeneration[], page:int, hasNext:boolean }
 |---|---|---|---|
 | GET `/healthz` | 无 | 200 text `ok` | public，仅进程liveness，非DB readiness |
 | GET `/api/csrf` | 无 | 200 `{token:string,headerName:string}` | public；当前默认headerName为X-CSRF-TOKEN，客户端应读返回值 |
-| POST `/login` | application/x-www-form-urlencoded：username、password；CSRF | Accept JSON：200 `{username}`；HTML：重定向 `/` | username trim，账号匹配区分大小写；错误401，限流429 |
+| POST `/login` | application/x-www-form-urlencoded：username、password；CSRF | Accept JSON：200 `{username}`；HTML：重定向 `/app/` | username trim，账号匹配区分大小写；错误401，限流429 |
 | POST `/logout` | CSRF；Accept JSON时加X-Archive-Account | JSON 204；HTML重定向 `/login?logout` | session失效，删JSESSIONID；不能跨账号误登出 |
 | GET `/api/session` | 无 | 200 `{username}` | authenticated |
 | GET `/api/home` | 无 | Home | 本人；不返回回收经历的最新感悟 |
@@ -234,7 +234,7 @@ POST `/api/entries`、POST `/api/entries/{id}`；multipart/form-data。每个文
 | 字段 | 必选/默认 | 约束/语义 |
 |---|---|---|
 | stageId | 可选空 | <=36；空表示未归阶段；非空需本人阶段 |
-| title | 可选空 | <=120；空白规范为“未命名的经历”；旧HTML UI会要求标题但API允许空 |
+| title | 可选空 | <=120；空白规范为“未命名的经历” |
 | body | 必选 | 非空白，<=100000 |
 | feelings | 可选空 | <=30000 |
 | occurredOn | 日期条件必选 | ISO完整日期；precision=UNKNOWN时存null；其他须1..9999有效日期 |
@@ -427,48 +427,9 @@ GET `/api/backups/status` →200：
 
 证据：`SecurityCenterController.java:17–38`；`SecurityCenterSessions.java:22–109`；`SecurityEvents.java:38–62`；`BackupController.java:12–19`；`BackupService.java:19–45`；`ExportService.java:31–68`。
 
-## J. Thymeleaf HTML 回退接口（与JSON API分开）
+## J. 浏览器入口
 
-HTML入口由`JournalController`提供；认证失败通常重定向 `/login`。成功变更通常302 redirect，失败渲染原表单/错误页并设置对应status。除login/healthz外均认证。POST用CSRF，但不要求`X-Archive-Account`（除Accept JSON的logout特殊路径）。不要给这些路径强行套JSON协议。
-
-### J1. GET 页面
-
-| 路径 | 参数/用途 |
-|---|---|
-| `/login` | 公开登录页；error/logout query仅展示提示 |
-| `/` | 本人阶段/最近经历/最新感悟首页 |
-| `/stages/new` | 新阶段表单，生成submissionKey |
-| `/stages/{id}/edit` | 现阶段表单，携version |
-| `/stages/{id}` | 阶段详情、前20经历、感悟 |
-| `/entries` | q/year/category/stageId/highlight/page，语义同API有效列表 |
-| `/trash` | 相同筛选，语义为回收列表 |
-| `/entries/new` | 可选stageId须本人；表单日期默认服务器今天 |
-| `/entries/{id}/edit` | 有效经历编辑表单 |
-| `/entries/{id}` | 有效经历、照片、感悟 |
-| `/entries/{id}/trash` | 回收确认页面，GET本身不删除 |
-| `/review` | 可选year，1..9999 |
-| `/settings` | 整理与内容导出说明 |
-
-### J2. POST 表单
-
-| 路径 | 内容/字段 | 成功重定向 |
-|---|---|---|
-| `/stages`、`/stages/{id}` | URL form，Stage字段、version/key hidden、CSRF | `/stages/{savedId}` |
-| `/entries`、`/entries/{id}` | multipart，Entry字段、files、version/key hidden、CSRF | `/entries/{savedId}` |
-| `/stages/{id}/reflections` | body、submissionKey、CSRF | `/stages/{id}` |
-| `/entries/{id}/reflections` | body、submissionKey、CSRF | `/entries/{id}` |
-| `/entries/{id}/trash` | version、CSRF | `/entries` |
-| `/entries/{id}/restore` | version、CSRF | `/entries/{id}` |
-| `/entries/{id}/photos/{photoId}/remove` | version、CSRF | `/entries/{id}` |
-| `/entries/{id}/photos/{photoId}/restore` | version、CSRF | `/entries/{id}` |
-| `/export` | CSRF | 200 ZIP；非重定向 |
-| `/logout` | CSRF | `/login?logout` |
-
-表单验证长度/业务规则与对应服务相同，但旧`Forms`有自动生成key和默认version=0；HTTP API用显式provided标记避免遗漏值变成新请求。重构必须保留API更严格的条件，不能让web表单默认值渗透到JSON API。
-
-旧HTML经历编辑保存失败可保留文本，已选照片需重新选择；它不等价于Vue所有服务器草稿/跨tab隐私体验。片段/专题/安全中心的主要生产交互通过Vue+API，不能虚构对应旧HTML表单接口。
-
-图片仍用GET `/media/{id}`；该路径是媒体，不是HTML页面。完整入口证据：`JournalController.java:21–66`、templates。
+GET `/` 与 GET `/login` 均重定向到 `/app/`。登录失败或退出时只转发固定状态 `?login=error` 或 `?login=logout`。旧版服务端表单已移除。照片接口仍为 `/media/{id}`，需要登录并校验归属。
 
 ## K. SPA与静态资源边界
 
@@ -476,10 +437,8 @@ HTML入口由`JournalController`提供；认证失败通常重定向 `/login`。
 - 以下GET返回同一生产app index shell：`/app/`、`/app/timeline`、`/app/entries`、`/app/write`、`/app/trash`、`/app/review`、`/app/settings`、`/app/fragments`、`/app/topics`、`/app/topics/{id}`、`/app/compare`、`/app/chapters/new`、`/app/chapters/{id}`、`/app/chapters/{id}/edit`、`/app/entries/{id}`。
 - 上述路径id限定`[a-zA-Z0-9-]+`只是shell匹配，不是业务数据授权。前端同时支持`#/...`导航，hash不发到服务器。
 - `/app/assets/**`等真实构建资源由静态资源机制提供；未知页面/缺失asset不能任意fallback为index。`/error`是框架错误处理，不是稳定业务JSON接口。
-- `/journal.css`、`/journal.js`、`/home.css`及其内容hash版、`/sky-cover.jpg`、`/favicon.svg`等可匿名的通用样式/装饰资源不含私人用户内容。生产照片目录没有静态route。
-- 没有Service Worker离线同步/浏览器持久化私人档案协议。演示dist-demo不可打包成生产fallback。
-
-证据：`SpaController.java:8–14`；`SecurityConfiguration.java:33,59–61`；`frontend/src/production/state.ts:parseRoute`；`frontend/vite.config.ts`。
+- Vite 生成的 `/app/assets/` 文件可缓存。私有 API、照片和会话响应使用 `no-store`。照片目录不对外提供静态访问。
+- 浏览器不持久化私人档案，也不提供离线同步。
 
 ## L. 管理员CLI（不是HTTP API）
 

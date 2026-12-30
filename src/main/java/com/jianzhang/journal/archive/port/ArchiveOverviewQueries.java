@@ -12,7 +12,6 @@ public interface ArchiveOverviewQueries {
     Optional<ReflectionPreview> latestReflection(String owner);
     long count(String owner,String what);
     List<Integer> years(String owner);
-    long yearCount(String owner,int year,boolean highlights);
-    long yearStages(String owner,int year);
-    List<Count> categoryCounts(String owner,int year);
+    record YearStats(long total,long highlights,long stageCount,List<Count> categoryCounts) {}
+    YearStats yearStats(String owner,int year);
 }

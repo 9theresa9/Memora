@@ -3,12 +3,8 @@ WORKDIR /frontend
 COPY frontend/package*.json ./
 RUN npm ci
 COPY contracts/ /contracts/
-# Vue regression tests also inspect the legacy login flow in the server sources.
-COPY src/main/resources/templates/login.html src/main/resources/templates/home.html /src/main/resources/templates/
-COPY src/main/resources/static/journal.js /src/main/resources/static/
-COPY src/main/java/com/jianzhang/journal/JournalController.java /src/main/java/com/jianzhang/journal/
 COPY frontend/ ./
-RUN npm test && npm run build && npm run build:demo
+RUN npm test && npm run build
 
 FROM maven:3.9.16-eclipse-temurin-21 AS build
 WORKDIR /build

@@ -48,11 +48,3 @@ test('writing paper keeps the existing form data and submission and places conte
  assert.match(styles,/\.editorial-app \.writing-paper-editor \.j-page-heading\s*\{[^}]*padding:/);
  assert.match(styles,/\.editorial-app \.draft-recovery\.draft-recovery-compact\s*\{[^}]*padding:/);
 });
-
-test('isolated demo mirrors the paper layout without enabling private photo writes or hiding its temporary-only warning',()=>{
- const preview=readFileSync(new URL('../src/demo/components/EditorForm.vue',import.meta.url),'utf8');
- assert.match(preview,/writing-paper-editor/);
- assert.ok(preview.indexOf('id="entry-body"')<preview.indexOf('class="album-editor-metadata"'));
- assert.match(preview,/请勿填写真实私密信息/);
- assert.match(preview,/type="file"[^>]+disabled/);
-});

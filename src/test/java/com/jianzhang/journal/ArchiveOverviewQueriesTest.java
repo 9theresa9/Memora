@@ -62,14 +62,16 @@ class ArchiveOverviewQueriesTest {
         entry(other,null,2024,"TRAVEL",true);reflection(owner,chapter,null,"Synthetic reflection",LocalDateTime.of(2026,1,1,0,0));
         assertThat(reads.count(owner,"entries")).isEqualTo(4);assertThat(reads.count(owner,"unknown")).isEqualTo(4);
         assertThat(reads.count(owner,"highlights")).isEqualTo(2);assertThat(reads.count(owner,"reflections")).isEqualTo(1);
-        assertThat(reads.years(owner)).containsExactly(2026,2025);assertThat(reads.yearCount(owner,2026,false)).isEqualTo(2);
-        assertThat(reads.yearCount(owner,2026,true)).isEqualTo(1);assertThat(reads.yearStages(owner,2026)).isEqualTo(1);
-        assertThat(reads.categoryCounts(owner,2026)).extracting(Count::label).containsExactlyElementsOf(CATEGORIES.stream().map(Option::label).toList());
-        assertThat(reads.categoryCounts(owner,2026)).extracting(Count::count).containsExactly(1L,0L,0L,0L,1L,0L);
-        assertThat(reads.years(owner())).isEmpty();assertThat(reads.yearCount(owner(),2026,false)).isZero();
+        assertThat(reads.years(owner)).containsExactly(2026,2025);
+        var stats=reads.yearStats(owner,2026);
+        assertThat(stats.total()).isEqualTo(2);
+        assertThat(stats.highlights()).isEqualTo(1);assertThat(stats.stageCount()).isEqualTo(1);
+        assertThat(stats.categoryCounts()).extracting(Count::label).containsExactlyElementsOf(CATEGORIES.stream().map(Option::label).toList());
+        assertThat(stats.categoryCounts()).extracting(Count::count).containsExactly(1L,0L,0L,0L,1L,0L);
+        assertThat(reads.years(owner())).isEmpty();assertThat(reads.yearStats(owner(),2026).total()).isZero();
     }
 
-    @Test void categoryCountsUseOneQueryAndRetainDatabaseComparisonRules(){
+    @Test void annualCountsUseOneQueryAndRetainDatabaseComparisonRules(){
         String owner=owner();
         String legacy=entry(owner,null,2026,"WORK",false);
         db.update("UPDATE entries SET category=? WHERE owner=? AND id=?","work",owner,legacy);
@@ -87,7 +89,7 @@ class ArchiveOverviewQueriesTest {
             var expected=CATEGORIES.stream().map(c->new Count(c.label(),
                 db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=? AND deleted_at IS NULL AND EXTRACT(YEAR FROM occurred_on)=? AND category=?",
                     Long.class,owner,year,c.value()))).toList();
-            assertThat(overview.categoryCounts(owner,year)).containsExactlyElementsOf(expected);
+            assertThat(overview.yearStats(owner,year).categoryCounts()).containsExactlyElementsOf(expected);
             assertThat(calls).hasSize(1);
         }
     }

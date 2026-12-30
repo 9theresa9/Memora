@@ -22,10 +22,7 @@ class AnnualReviewTest {
             "DAILY", "", "", "", true, 0, false, "", "");
         var counts = List.of(new Count("日常生活", 3));
         when(overview.years("owner")).thenReturn(List.of(2022, 2025));
-        when(overview.yearCount("owner", 2024, false)).thenReturn(26L);
-        when(overview.yearCount("owner", 2024, true)).thenReturn(21L);
-        when(overview.yearStages("owner", 2024)).thenReturn(2L);
-        when(overview.categoryCounts("owner", 2024)).thenReturn(counts);
+        when(overview.yearStats("owner",2024)).thenReturn(new ArchiveOverviewQueries.YearStats(26,21,2,counts));
         var search = new EntrySearch(null, 2024, null, null, true, false, 0);
         when(reads.findEntries("owner", search)).thenReturn(Collections.nCopies(21, entry));
 
@@ -51,6 +48,7 @@ class AnnualReviewTest {
     @Test void defaultsToCurrentYearWithoutDuplicatingIt() {
         int current = LocalDate.now().getYear();
         when(overview.years("owner")).thenReturn(List.of(current));
+        when(overview.yearStats("owner",current)).thenReturn(new ArchiveOverviewQueries.YearStats(0,0,0,List.of()));
         var result = result("owner", null);
         assertEquals(current, result.year());
         assertEquals(List.of(current), result.years());

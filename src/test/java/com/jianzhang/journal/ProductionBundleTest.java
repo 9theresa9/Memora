@@ -12,7 +12,7 @@ class ProductionBundleTest {
         String html=entry.getContentAsString(StandardCharsets.UTF_8);
         assertTrue(html.contains("name=\"archive-mode\" content=\"production\""),"Package the production frontend, not the demo");
         assertTrue(html.contains("src=\"/app/assets/"),"Use same-origin /app/ assets");
-        assertTrue(html.contains("<noscript>"),"Explain the JavaScript requirement and legacy fallback");
+        assertTrue(html.contains("<noscript>"),"Explain the JavaScript requirement");
         assertFalse(html.contains("示例预览"));
         var script=java.util.regex.Pattern.compile("src=\"(/app/assets/[^\"]+\\.js)\"").matcher(html);
         assertTrue(script.find());

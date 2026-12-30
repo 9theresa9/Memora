@@ -41,24 +41,14 @@ test('a refreshed entry updates the detail and only matching records in loaded v
  assert.equal(state.chapter,refreshed);
 });
 
-test('private and demo entry lists render through the same component',async()=>{
+test('the production entry list uses EntryCollection',async()=>{
  const {readFileSync}=await import('node:fs');
- for(const app of ['ProductionApp','PreviewApp']){
-  const source=readFileSync(new URL('../src/'+app+'.vue',import.meta.url),'utf8');
-  assert.match(source,/import EntryCollection from '.\/production\/EntryCollection\.vue'/);
-  assert.match(source,/<EntryCollection\b/);
- }
-});
-
-test('shared reflection composer clearly distinguishes public demo from private saving',async()=>{
- const {readFileSync}=await import('node:fs');
- const read=(p:string)=>readFileSync(new URL('../src/'+p,import.meta.url),'utf8');
- assert.match(read('PreviewApp.vue'),/<EntryCollection demo\b/);
- assert.match(read('PreviewApp.vue'),/<ReflectionSection demo\b/);
- assert.match(read('production/EntryCollection.vue'),/<ReflectionSection[^>]+:demo="demo"/);
- const composer=read('production/ReflectionSection.vue');
- assert.ok(composer.includes('本次演示将追加'));
+ const source=readFileSync(new URL('../src/ProductionApp.vue',import.meta.url),'utf8');
+ assert.match(source,/import EntryCollection from '.\/production\/EntryCollection\.vue'/);
+ assert.match(source,/<EntryCollection\b/);
+ const composer=readFileSync(new URL('../src/production/ReflectionSection.vue',import.meta.url),'utf8');
  assert.ok(composer.includes('保存后将追加'));
+ assert.ok(!composer.includes('本次演示'));
 });
 
 test('timeline reading style stays scoped and adds no animation or external assets',async()=>{

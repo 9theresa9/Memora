@@ -184,24 +184,6 @@ test('album view and focus-reading are page-local presentation state that cannot
  app.collectionMode.value='list';app.focusedReading.value=true;app.clearLoaded();assert.equal(app.focusedReading.value,false);assert.equal(app.collectionMode.value,'list');app.state.username=null;assert.equal(app.collectionMode.value,'album');app.unmount();
 });
 
-test('successful legacy login landing page revalidates another visible window without focus events',async()=>{
- const hub=channelHub();let session='alice';let delayed=false,release!:(value:unknown)=>void;
- const app=makeApp({session:async()=>delayed?await new Promise(resolve=>{release=resolve;}):{username:session}},hub.Channel);
- await app.mount();
- app.state.draft=stateFns.createEntryDraft();app.state.draft.form.body='old private text';
- const legacyHome=readFileSync(new URL('../../src/main/resources/templates/home.html',import.meta.url),'utf8');
- const legacyScript=readFileSync(new URL('../../src/main/resources/static/journal.js',import.meta.url),'utf8');
- session='bob';delayed=true;
- const legacyWindow={...events(),BroadcastChannel:hub.Channel};
- const legacyDocument={body:{hasAttribute:(attr:string)=>legacyHome.includes(' '+attr+'>')},querySelectorAll:()=>[],querySelector:()=>null,getElementById:()=>null};
- new Function('window','document',legacyScript)(legacyWindow,legacyDocument);
- assert.equal(app.privacyLocked.value,true,'the old visible window must lock immediately after the legacy landing page loads');
- assert.deepEqual(hub.messages,['recheck'],'send only a fixed signal, not an owner or cookie');
- release({username:'bob'});await flush();
- assert.equal(app.state.username,null);assert.equal(app.state.draft,null);
- app.unmount();
-});
-
 test('successful anonymous sign-in displays the opening book until both data and motion settle',async()=>{
  let finishAuth!:(v:any)=>void,finishHome!:(v:any)=>void,finishMotion!:()=>void;
  const app=makeApp({session:async()=>{throw new ApiError(401,'Anonymous');},login:()=>new Promise(resolve=>{finishAuth=resolve;}),home:()=>new Promise(resolve=>{finishHome=resolve;})},undefined,{matchMedia:()=>({matches:false}),setTimeout:(cb:()=>void)=>{finishMotion=cb;return 1;}});

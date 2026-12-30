@@ -30,19 +30,19 @@ public class SecurityConfiguration {
     @Bean LoginThrottle loginThrottle(SecurityEvents events){return new LoginThrottle(Clock.systemUTC(), events);}
     @Bean @org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication
     SecurityFilterChain security(HttpSecurity http,LoginThrottle throttle,SecurityCenterSessions sessions,SecurityEvents events)throws Exception{
-        http.authorizeHttpRequests(a->a.requestMatchers("/login","/journal.css","/journal.js","/home.css","/journal-*.css","/journal-*.js","/home-*.css","/sky-cover.jpg","/sky-cover-*.jpg","/favicon.svg","/favicon-*.svg","/healthz","/error","/api/csrf","/app","/app/**").permitAll().anyRequest().authenticated())
-            .formLogin(f->f.loginPage("/login").defaultSuccessUrl("/",true)
+        http.authorizeHttpRequests(a->a.requestMatchers("/","/login","/healthz","/error","/api/csrf","/app","/app/**").permitAll().anyRequest().authenticated())
+            .formLogin(f->f.loginPage("/login")
                 .successHandler((request,response,auth)->{
                     throttle.clear(request);
                     sessions.login(auth.getName(), request.getSession());
                     events.record(auth.getName(), SecurityEvents.Type.LOGIN, SecurityEvents.Result.SUCCESS);
                     if(ApiSupport.wantsJson(request)) ApiSupport.writeJson(response,200,Map.of("username",auth.getName()));
-                    else response.sendRedirect(request.getContextPath()+"/");
+                    else response.sendRedirect(request.getContextPath()+"/app/");
                 })
                 .failureHandler((request,response,error)->{
                     events.record(loginUsername(request), SecurityEvents.Type.LOGIN, SecurityEvents.Result.FAILURE);
                     if(ApiSupport.wantsJson(request)) ApiSupport.error(response,401,"账号或密码不正确，请重新检查。");
-                    else response.sendRedirect(request.getContextPath()+(request.getParameterMap().containsKey("basic")?"/login?basic=1&error":"/login?error"));
+                    else response.sendRedirect(request.getContextPath()+"/login?error");
                 }).permitAll())
             .logout(l->l.logoutSuccessHandler((request,response,auth)->{
                     if(auth != null) events.record(auth.getName(), SecurityEvents.Type.LOGOUT, SecurityEvents.Result.SUCCESS);
@@ -58,7 +58,7 @@ public class SecurityConfiguration {
                 }))
             .headers(h->h.cacheControl(c->c.disable()).contentSecurityPolicy(c->c.policyDirectives("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"))
                 .referrerPolicy(r->r.policy(ReferrerPolicy.NO_REFERRER)).frameOptions(f->f.deny())
-                .addHeaderWriter((req,res)->{if(!req.getServletPath().matches("/(journal|home)(-[a-f0-9]{32})?\\.(css|js)"))res.setHeader("Cache-Control","no-store");res.setHeader("Permissions-Policy","camera=(), microphone=(), geolocation=()");}))
+                .addHeaderWriter((req,res)->{if(!req.getRequestURI().startsWith(req.getContextPath()+"/app/assets/"))res.setHeader("Cache-Control","no-store");res.setHeader("Permissions-Policy","camera=(), microphone=(), geolocation=()");}))
             .addFilterAfter(new SessionObservationFilter(sessions),SecurityContextHolderFilter.class)
             .addFilterBefore(throttle,UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(new ExpectedAccountFilter(),LogoutFilter.class);

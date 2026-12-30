@@ -1,6 +1,6 @@
 # 简章 · Vue 前端
 
-浅蓝色相册式 Vue 3 + TypeScript + Vite 界面，包含明确分开的生产与示例入口。需要 Node.js 24+，依赖由 package-lock.json 固定。
+浅蓝色相册式 Vue 3 + TypeScript + Vite 界面，以 `src/main.ts` 为唯一入口。需要 Node.js 24+，依赖由 package-lock.json 固定。
 
 ## 生产构建与本地开发
 
@@ -13,19 +13,9 @@ npm run dev            # 生产开发界面，访问 /app/
 
 生产开发模式将 `/api`、`/login`、`/logout`、`/media` 代理到 http://127.0.0.1:8080。请先通过原有交互维护命令创建本机账号，再用 dev 配置运行 Java；不需要开放 CORS 或关闭 CSRF。
 
-在仓库根目录运行 `./scripts/build.sh` 会依次构建两种前端、验证生产包不含示例数据、执行 Java 验证，并将生产 dist/ 包入 JAR。运行 JAR 后访问 http://127.0.0.1:8080/app/。生产服务仍须使用 HTTPS、安全 Cookie，不能把 dev 模式用于公网。
+在仓库根目录运行 `./scripts/build.sh` 会构建 Vue 前端、验证生产包不含示例数据、执行 Java 验证，并将生产 dist/ 包入 JAR。运行 JAR 后访问 http://127.0.0.1:8080/app/。生产服务仍须使用 HTTPS、安全 Cookie，不能把 dev 模式用于公网。
 
 Maven 的资源配置读取 frontend/dist/；从干净检出直接运行 Maven 之前必须先执行 npm ci 和 npm run build。ProductionBundleTest 会拒绝缺少生产包或误用示例包的正常验证构建。运行 JAR 不需要 Node。
-
-## 独立演示
-
-```sh
-npm run dev:demo       # 明确选择临时示例
-npm run build:demo     # 独立输出 dist-demo/
-npm run check         # 全部测试、类型检查、两种构建
-```
-
-演示入口 `src/demo.ts` 使用 `src/App.vue` 与 DemoArchiveService。示例仅存在于当前页面内存，刷新会重置；不得用于保存真实私人档案。公开 Sites 应只使用这一输出。生产入口 `src/main.ts` 使用 ProductionApp 和 ApiClient，不引入示例服务；API 失败不会切换模式。
 
 ## 生产功能与边界
 
@@ -33,7 +23,7 @@ npm run check         # 全部测试、类型检查、两种构建
 - 有界首页、章节详情（最早 20 条经历与完整列表入口）、经历筛选与每页 20 条分页
 - 阶段、经历、当时感受的真实保存，日期保留日/月/年/未知精度
 - 人生时间轴与经历关联的追加感悟，原有感悟保留
-- JPEG/PNG 原图私密保留、列表缩略图、确认后移除与显式恢复，沿用服务端 6 张有效照片/每张 8 MiB/2000 万像素限制；HEIC/RAW 不支持，原图 EXIF 可能包含拍摄位置
+- JPEG/PNG 原图私密保留、列表缩略图、确认后移除与显式恢复，沿用服务端 6 张有效照片/每张 8 MiB/2000 万像素限制；HEIC/HEIF 需要服务端解码器，RAW 不支持，原图 EXIF 可能包含拍摄位置
 - 珍藏、回收站与恢复、年度回望、私人 ZIP 内容导出
 - 显式版本冲突、稳定提交键重试、失败保留草稿、离开提醒与读取响应隔离
 
@@ -43,13 +33,12 @@ npm run check         # 全部测试、类型检查、两种构建
 
 - src/ProductionApp.vue、src/production/：生产界面、路由/草稿状态与样式
 - src/services/api.ts：同源生产适配器、Java 对应类型、安全错误处理
-- src/App.vue、src/views/、src/services/archive.ts：独立演示
-- buildModes.ts、vite.config.ts：显式构建模式与同源开发代理
+- vite.config.ts 管理构建路径和同源开发代理
 - tests/：Node 内置测试器的 TypeScript 单元与运输层回归测试
 
 测试覆盖与实际 HTTP/浏览器证据见 [验证记录](../docs/vue-integration-verification.md)。单元测试、类型检查或静态构建不能代替浏览器交互与真实数据库联调。
 
-装饰天空封面为 AI 生成图片，不是用户私人照片，不代表用户经历。无远程字体、统计脚本或外部 AI 调用；依赖及素材保留原有许可说明。
+装饰封面为 AI 生成图片，不是用户私人照片，不代表用户经历。无远程字体、统计脚本或外部 AI 调用；依赖及素材保留原有许可说明。
 
 安全与个人导出记录在原「整理」页中展示；不会将会话时间当成设备身份，也不会把已生成的个人 ZIP 说成经过恢复演练的整站备份。备份加密仅在可信管理员终端使用；界面显示自动/异地备份未配置、系统恢复未验证。见 [安全中心](../docs/security-center.md) 与 [草稿协议](../docs/server-drafts.md)。
 

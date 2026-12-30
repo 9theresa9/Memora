@@ -52,16 +52,14 @@ class ReviewStatsCacheTest {
         var cache=new ReviewStatsCache(new MemoryBackend());
         var overview=mock(ArchiveOverviewQueries.class);var reads=mock(ArchiveReadRepository.class);
         when(overview.years("A")).thenReturn(List.of(2026,2027));
-        when(overview.yearCount("A",2026,false)).thenReturn(1L);
-        when(overview.yearCount("A",2027,false)).thenReturn(2L);
-        when(overview.categoryCounts("A",2026)).thenReturn(List.of());
-        when(overview.categoryCounts("A",2027)).thenReturn(List.of());
+        when(overview.yearStats("A",2026)).thenReturn(new ArchiveOverviewQueries.YearStats(1,0,0,List.of()));
+        when(overview.yearStats("A",2027)).thenReturn(new ArchiveOverviewQueries.YearStats(2,0,0,List.of()));
         var dec=Clock.fixed(Instant.parse("2026-12-31T23:59:00Z"),ZoneOffset.UTC);
         var jan=Clock.fixed(Instant.parse("2027-01-01T00:00:00Z"),ZoneOffset.UTC);
         assertEquals(1,AnnualReview.load("A",null,reads,overview,cache,dec).total());
         assertEquals(1,AnnualReview.load("A",null,reads,overview,cache,dec).total());
         assertEquals(2,AnnualReview.load("A",null,reads,overview,cache,jan).total());
-        verify(overview,times(1)).yearCount("A",2026,false);
+        verify(overview,times(1)).yearStats("A",2026);
         verify(reads,times(2)).findEntries(eq("A"),eq(new ArchiveReadRepository.EntrySearch(null,2026,null,null,true,false,0)));
     }
 }

@@ -27,7 +27,7 @@ class SecurityAndValidationTest {
         mvc.perform(post("/login").servletPath("/login").param("username",username).param("password","synthetic-password-only")).andExpect(status().isForbidden());
         MvcResult logged=mvc.perform(post("/login").servletPath("/login").with(csrf()).param("username",username).param("password","synthetic-password-only")).andExpect(status().is3xxRedirection()).andReturn();
         var session=(org.springframework.mock.web.MockHttpSession)logged.getRequest().getSession(false);assertThat(session).isNotNull();
-        mvc.perform(get("/").session(session)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get("/api/session").session(session)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"));
         mvc.perform(post("/logout").session(session)).andExpect(status().isForbidden());
         mvc.perform(post("/logout").session(session).with(csrf())).andExpect(status().is3xxRedirection());
         assertThat(session.isInvalid()).isTrue();
@@ -37,7 +37,7 @@ class SecurityAndValidationTest {
         for(int i=0;i<8;i++)assertThat(throttle.allow("u:synthetic")).isTrue();assertThat(throttle.allow("u:synthetic")).isFalse();
     }
     @Test void staticAssetsAndHealthArePublicButSignupDoesNotExist()throws Exception{
-        mvc.perform(get("/journal.css")).andExpect(status().isOk());mvc.perform(get("/journal.js")).andExpect(status().isOk());mvc.perform(get("/healthz")).andExpect(content().string("ok"));
+        mvc.perform(get("/healthz")).andExpect(content().string("ok"));
         mvc.perform(get("/signup").with(user("synthetic-owner"))).andExpect(status().isNotFound());
         mvc.perform(get("/login")).andExpect(header().string("Content-Security-Policy",containsString("frame-ancestors 'none'"))).andExpect(header().string("X-Content-Type-Options","nosniff"));
     }
@@ -46,23 +46,21 @@ class SecurityAndValidationTest {
         mvc.perform(get("/login").param("error","")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/app/?login=error"));
         mvc.perform(get("/login").param("logout","")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/app/?login=logout"));
     }
-    @Test void basicLoginFailureKeepsTheAccessibleForm()throws Exception{
-        mvc.perform(post("/login").servletPath("/login").with(csrf()).param("basic","1").param("username","unknown-"+UUID.randomUUID()).param("password","synthetic-password-only"))
-            .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login?basic=1&error"));
-        mvc.perform(get("/login").param("basic","1").param("error","")).andExpect(status().isOk()).andExpect(content().string(containsString("暂时无法登录")));
-    }
-    @Test void stageValidationAndStaleEditPreserveDraft()throws Exception{
-        Forms.StageForm form=new Forms.StageForm();form.setTitle("Synthetic stage");String owner="stage-test-"+UUID.randomUUID(),id=service.saveStage(owner,null,form);
-        mvc.perform(post("/stages/"+id).with(user(owner)).with(csrf()).param("title","Edited stage").param("version","0")).andExpect(status().is3xxRedirection());
-        mvc.perform(post("/stages/"+id).with(user(owner)).with(csrf()).param("title","Preserve this second tab").param("version","0")).andExpect(status().isConflict()).andExpect(content().string(containsString("Preserve this second tab")));
-        mvc.perform(post("/stages").with(user(owner)).with(csrf()).param("title","Invalid years").param("startYear","2020").param("endYear","2010").param("submissionKey",UUID.randomUUID().toString())).andExpect(status().isBadRequest());
+    @Test void onlyTheVueEntryPointIsServed()throws Exception{
+        for(String url:List.of("/","/login?basic=1"))
+            mvc.perform(get(url)).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/app/"));
+        for(String url:List.of("/journal.css","/journal.js","/entries/new","/stages/new"))
+            mvc.perform(get(url).with(user("owner"))).andExpect(status().isNotFound());
+        mvc.perform(post("/login").servletPath("/login").with(csrf()).param("basic","1")
+            .param("username","unknown-"+UUID.randomUUID()).param("password","synthetic-password-only"))
+            .andExpect(redirectedUrl("/login?error"));
     }
     @Test void entryCannotBeAssignedToAnotherOwnersStage()throws Exception{
-        Forms.StageForm form=new Forms.StageForm();form.setTitle("Private synthetic stage");String id=service.saveStage("stage-owner-other",null,form);
-        mvc.perform(multipart("/entries").with(user("attacker-synthetic")).with(csrf()).param("body","Fictional only").param("stageId",id).param("precision","UNKNOWN").param("category","DAILY").param("submissionKey",UUID.randomUUID().toString())).andExpect(status().isNotFound());
-    }
-    @Test void invalidReflectionPreservesItsDraft()throws Exception{
-        Forms.StageForm form=new Forms.StageForm();form.setTitle("Synthetic reflection stage");String id=service.saveStage("reflection-owner",null,form);
-        mvc.perform(post("/stages/"+id+"/reflections").with(user("reflection-owner")).with(csrf()).param("body","Keep the reflection draft").param("submissionKey","bad-token")).andExpect(status().isBadRequest()).andExpect(content().string(containsString("Keep the reflection draft")));
+        Forms.StageForm form=new Forms.StageForm();form.setTitle("Private synthetic stage");
+        String id=service.saveStage("stage-owner-other",null,form);
+        mvc.perform(multipart("/api/entries").with(user("attacker")).header("X-Archive-Account","attacker")
+            .with(csrf()).param("body","Fictional only").param("stageId",id).param("precision","UNKNOWN")
+            .param("category","DAILY").param("submissionKey",UUID.randomUUID().toString()))
+            .andExpect(status().isNotFound());
     }
 }

@@ -2,14 +2,13 @@
 
 一个真正的 Java 网站，围绕「人生阶段 → 经历 → 当时的感受 → 后来的感悟」展开。浅蓝相册与书页式阅读界面，适配手机与电脑。它不是某段关系的专用日记，也不会替你编写人生。
 
-本仓库包含 Java 21 / Spring Boot 私人档案服务，以及 Vue 3 + TypeScript + Vite 的浅蓝色相册式界面。生产 Vue 位于 `/app/`，真实登录、读取和修改均调用同源 Java 服务；原版 Thymeleaf 页面仍在 `/`，可以作为迁移期间的回退入口。源码和 JAR 不代表网站已经部署，仓库不预置账号、私人档案或密码。
+本仓库包含 Java 21 / Spring Boot 私人档案服务，以及 Vue 3 + TypeScript + Vite 的浅蓝色相册式界面。生产 Vue 位于 `/app/`，真实登录、读取和修改均调用同源 Java 服务。根路径和登录入口均跳转到 Vue 界面。源码和 JAR 不代表网站已经部署，仓库不预置账号、私人档案或密码。
 
 跨端协作请看[分支与契约流程](docs/branches.md)、[公共 API](API.md)、[共享测试资源](contracts/)和 [iOS 工程](ios/README.md)。Android 仅预留分支，尚未开发。
 
-## 两种明确分开的前端构建
+## 构建与运行
 
-- 生产：`frontend/` 中 `npm run build` 输出 `dist/`。构建结果随 JAR 放在 `/app/`，只使用服务器真实数据，出错不会切换到示例。
-- 演示：`npm run build:demo` 输出独立的 `dist-demo/`。仅使用带“示例”标记的虚构内容和当前页面内存；不连接私人后端。公开 Sites 演示继续保持这一边界。
+- 在 `frontend/` 下执行 `npm ci && npm run build`，构建结果随 JAR 放在 `/app/`。浏览器需要启用 JavaScript。
 - 运行 JAR 需要 Java 21 和私有 MySQL 8.4 LTS，不需要 Node、Python、Redis、邮件服务或外部 AI API。完整源码构建需要 Node.js 24+、JDK 21 与 Maven 3.9+。
 
 生产前端包含登录、阶段与经历编辑、当时的感受、追加感悟、照片、筛选与分页、珍藏、回收站、年度回望和内容导出。保存遇到错误时保留当前页草稿；经历、片段和专题的文字草稿还会按当前账号暂存到服务器，最后一次保存后保留七天，恢复与丢弃都需明确操作。草稿不保存照片，也不写入浏览器持久存储。会话失效后需登录原账号才能继续草稿。感悟只能追加，照片移除需要确认。详细构建说明见 [前端 README](frontend/README.md)，验收记录见 [生产集成验证](docs/vue-integration-verification.md)。
@@ -32,7 +31,7 @@
 
 ## 技术与隐私边界
 
-Java 21、Spring Boot 4.1.1、Spring MVC、Thymeleaf、Spring Security、JDBC、Flyway 和 MySQL 8.4 LTS。文字、感悟和照片元数据保存在 MySQL 中；新照片原片与小缩略图保存在专用私有持久目录，旧 MEDIUMBLOB 仍兼容读取。使用 InnoDB、utf8mb4、UTC 微秒时间。应用仍按单实例个人站设计。H2 仅保留为明确的 legacy-h2 兼容/回退模式和测试，已有 H2 文件不会被自动迁移或删除。配置、旧数据迁移和恢复步骤见 [MySQL 运维说明](docs/mysql.md)。
+Java 21、Spring Boot 4.1.1、Spring MVC、Spring Security、JDBC、Flyway 和 MySQL 8.4 LTS。文字、感悟和照片元数据保存在 MySQL 中；新照片原片与小缩略图保存在专用私有持久目录，旧 MEDIUMBLOB 仍兼容读取。使用 InnoDB、utf8mb4、UTC 微秒时间。应用仍按单实例个人站设计。H2 仅保留为明确的 legacy-h2 兼容/回退模式和测试，已有 H2 文件不会被自动迁移或删除。配置、旧数据迁移和恢复步骤见 [MySQL 运维说明](docs/mysql.md)。
 
 没有公开注册、默认密码、第三方统计、远程字体、社交分享或公开媒体目录。正文按纯文本转义。每条记录、感悟、照片和导出均按登录账号校验归属；修改需要 POST 和 CSRF。密码使用 BCrypt；登录按账号与来源地址限速（8 次 / 15 分钟，成功登录清除相关计数；计数在进程内，重启会清空）。默认安全 Cookie、HttpOnly、SameSite=Lax、30 分钟会话、CSP，以及私人页面和照片 no-store。
 
@@ -66,7 +65,7 @@ java -jar target/personal-journal-2.0.0.jar --journal.command=create-owner
 java -Xms64m -Xmx512m -jar target/personal-journal-2.0.0.jar --spring.profiles.active=dev
 ```
 
-浏览器打开 http://127.0.0.1:8080/app/ 。原版界面位于 http://127.0.0.1:8080/ 。dev 仍使用 MySQL，仅允许绑定回环地址；它放宽 Cookie Secure 以便本机 HTTP 测试，不能用于公网。生产默认 Secure Cookie，若在非 dev 模式显式关闭会拒绝启动。**公网必须先配置 HTTPS。** 不要因为 HTTP 登录无法保持会话就关闭生产安全 Cookie。
+浏览器打开 http://127.0.0.1:8080/app/ 。dev 仍使用 MySQL，仅允许绑定回环地址；它放宽 Cookie Secure 以便本机 HTTP 测试，不能用于公网。生产默认 Secure Cookie，若在非 dev 模式显式关闭会拒绝启动。**公网必须先配置 HTTPS。** 不要因为 HTTP 登录无法保持会话就关闭生产安全 Cookie。
 
 主要配置：
 
@@ -180,7 +179,7 @@ mvn -B -ntp clean verify
 
 兼容测试使用 H2，MySQL 测试使用真正的 8.4 LTS 和明确的合成账号；没有连接真实档案。MySQL 测试需要显式测试环境变量，未配置时会显示跳过，不能把 H2 通过当作 MySQL 验证。覆盖完整阶段—经历—感悟链路、跨账号隔离、CSRF、认证、限速、安全启动参数、HTML 转义、重复提交、并发重试、过期编辑草稿、筛选分页、照片校验/EXIF 方向/元数据移除、私人媒体、ZIP 和数据库备份恢复。MySQL 运行与测试方式见 [MySQL 运维说明](docs/mysql.md)，本次实测见 [MySQL 验收记录](docs/mysql-verification.md)；早期基线见 docs/verification.md。
 
-两种界面都使用系统字体、可见键盘焦点和至少 44px 的主要操作目标，轻微动效遵循系统「减少动态效果」偏好。Vue 新界面需要 JavaScript；关闭后会显示说明与原界面入口。原版 Thymeleaf 的主体内容和服务器表单仍可在关闭 JavaScript 时使用。动效与可读性说明见 [docs/motion-design.md](docs/motion-design.md)。额外的前端行为测试可用 Node 运行 `node --test src/test/js/*.test.cjs`，CI 已包含此步骤；网站运行无需 Node；Maven 打包前必须先构建生产 Vue（脚本与 CI 已包含此步）。
+Vue 界面使用系统字体，支持键盘操作并遵循系统「减少动态效果」偏好。额外的前端行为测试可用 Node 运行 `node --test src/test/js/*.test.cjs`，CI 已包含此步骤；网站运行无需 Node；Maven 打包前必须先构建生产 Vue（脚本与 CI 已包含此步）。
 
 - 人生阶段不能删除/归档，感悟不能编辑/删除；需要修正时可追加说明
 - 没有全文搜索引擎、网页内容 ZIP 自动导入、照片裁剪、视频、WebP/RAW、账号管理或多人协作
@@ -192,9 +191,9 @@ mvn -B -ntp clean verify
 
 ## 开源依赖
 
-本项目 MIT（见 LICENSE）。Spring、Thymeleaf、Flyway 和 metadata-extractor 采用 Apache-2.0；MySQL Community Server 和 Connector/J 使用其上游 GPLv2/相关例外许可；H2 使用其 EPL/MPL 双许可证，具体以上游发行包许可证为准。运行时与容器镜像保留各自许可证。Spring Boot 管理依赖版本，metadata-extractor 固定 2.21.0。离线备份加密使用 Bouncy Castle bcprov-jdk18on 1.86，保留其上游发行包许可证。
+本项目 MIT（见 LICENSE）。Spring、Flyway 和 metadata-extractor 采用 Apache-2.0；MySQL Community Server 和 Connector/J 使用其上游 GPLv2/相关例外许可；H2 使用其 EPL/MPL 双许可证，具体以上游发行包许可证为准。运行时与容器镜像保留各自许可证。Spring Boot 管理依赖版本，metadata-extractor 固定 2.21.0。离线备份加密使用 Bouncy Castle bcprov-jdk18on 1.86，保留其上游发行包许可证。
 
-Vue 生产与演示的依赖由 `frontend/package-lock.json` 固定；前端依赖与装饰封面说明见 [前端 README](frontend/README.md)。
+Vue 的依赖由 `frontend/package-lock.json` 固定；前端依赖与装饰封面说明见 [前端 README](frontend/README.md)。
 
 官方资料：[Spring Boot](https://docs.spring.io/spring-boot/)、[Spring Security](https://docs.spring.io/spring-security/reference/)、[H2](https://h2database.com/html/main.html)、[metadata-extractor](https://github.com/drewnoakes/metadata-extractor)。Java 版与先前 Python 版数据库不兼容，本版本提供明确的 H2→MySQL 只读副本迁移流程，但不会自动迁移任何真实历史。
 
@@ -217,7 +216,10 @@ Vue 生产与演示的依赖由 `frontend/package-lock.json` 固定；前端依�
 
 磁盘存储仍为默认；可选 S3 后端的配置、迁移边界、Nginx 加固和 Redis 接入条件，见 [基础设施说明](docs/infrastructure-s3.md)。不要在原库上直接切换存储后端。
 
-## 性能优化（开发版）
+## 性能优化
+
+- 片段列表分两次读取片段和照片元数据，专题详情分两次读取专题和按顺序关联的经历。回收站中的经历仅保留不可用标记。
+- 首页只查询最近三条经历。年度回望用一条 SQL 统计总数、珍藏数、阶段数和各类别数量。MySQL V8 迁移更新经历排序索引，增加最近感悟索引。对现有数据库升级前请先备份并预留索引构建空间。
 
 - 已发布照片不可变；磁盘读取不再等待正在上传的文件，仍验证路径、长度与 SHA-256。上传和恢复仍串行校验磁盘容量，目录遍历改为流式，保留原配额和空间预留规则。
 - 相册及片段列表使用低优先级缩略图；详情页首张提前读取，其余延迟加载，原图仍由用户主动打开。

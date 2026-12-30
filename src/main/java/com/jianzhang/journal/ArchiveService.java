@@ -33,6 +33,11 @@ public class ArchiveService {
     public List<Stage> stages(String owner){return reads.findStages(owner);}
     public Stage stage(String owner,String id){return reads.findStage(owner,id).orElseThrow(ArchiveProblem::missing);}
     public Entry entry(String owner,String id,boolean includeTrash){return reads.findEntry(owner,id,includeTrash).orElseThrow(ArchiveProblem::missing);}
+    List<Entry> recentEntries(String owner){return reads.findRecentEntries(owner);}
+    List<MemoryModels.TopicEntry> topicEntries(String owner,String topicId){
+        return reads.findTopicEntries(owner,topicId).stream()
+            .map(link->new MemoryModels.TopicEntry(link.entryId(),link.entry()==null,link.entry())).toList();
+    }
     public List<Entry> entries(String owner,String q,Integer year,String category,String stageId,boolean highlight,boolean trash,int page){
         if(q!=null&&!q.isBlank()){if(q.length()>200)throw new ArchiveProblem(400,"搜索词请控制在 200 字以内。");}
         if(year!=null){if(year<1||year>9999)throw new ArchiveProblem(400,"年份需要在 1 到 9999 之间。");}
@@ -62,7 +67,7 @@ public class ArchiveService {
             },params.toArray());
         return result;
     }
-    public List<Entry> stageEntries(String owner,String id){stage(owner,id);return reads.findStageEntries(owner,id);}
+    public List<Entry> stageEntries(String owner,String id){return reads.findStageEntries(owner,id);}
     public List<Reflection> reflections(String owner,String stageId,String entryId){return overview.reflections(owner,stageId,entryId);}
     public Optional<ReflectionPreview> latestReflection(String owner){return overview.latestReflection(owner);}
     public List<Photo> photos(String owner,String entryId){return photos(owner,entryId,false);}
@@ -124,10 +129,6 @@ public class ArchiveService {
     public PhotoSanitizer.CleanPhoto photo(String owner,String id){return photo(owner,id,false);}
     public PhotoSanitizer.CleanPhoto photo(String owner,String id,boolean thumbnail){return assets.read(owner,id,false,thumbnail);}
     AnnualReview annualReview(String owner,Integer year){return AnnualReview.load(owner,year,reads,overview,reviewCache,java.time.Clock.systemDefaultZone());}
-    public List<Integer> years(String owner){return overview.years(owner);}
-    public long yearCount(String owner,int year,boolean highlights){return overview.yearCount(owner,year,highlights);}
-    public long yearStages(String owner,int year){return overview.yearStages(owner,year);}
-    public List<Count> categoryCounts(String owner,int year){return overview.categoryCounts(owner,year);}
     private void lockEntry(String owner,String id,long version){
         // A locking first read avoids a stale repeatable-read photo-count snapshot after waiting for another writer.
         Long current=db.query("SELECT version FROM entries WHERE owner=? AND id=? FOR UPDATE",(r,n)->r.getLong(1),owner,id).stream().findFirst().orElseThrow(ArchiveProblem::missing);

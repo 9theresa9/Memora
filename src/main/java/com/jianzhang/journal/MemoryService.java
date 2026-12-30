@@ -40,25 +40,38 @@ public class MemoryService {
 
     @Transactional(readOnly=true)
     public List<FragmentDetail> fragments(String owner,boolean trash) {
-        return db.query(FRAGMENTS+"WHERE f.owner=? AND f.deleted_at IS "+(trash?"NOT ":"")+"NULL ORDER BY f.created_at DESC,f.id",FRAGMENT,owner)
-            .stream().map(f->new FragmentDetail(f,photos(owner,f.id()),removedPhotos(owner,f.id()))).toList();
+        String filter="WHERE f.owner=? AND f.deleted_at IS "+(trash?"NOT ":"")+"NULL";
+        var fragments=db.query(FRAGMENTS+filter+" ORDER BY f.created_at DESC,f.id",FRAGMENT,owner);
+        return withPhotos(fragments,filter,owner);
     }
     @Transactional(readOnly=true)
     public FragmentDetail fragmentDetail(String owner,String id,boolean includeTrash) {
-        Fragment fragment=fragment(owner,id,includeTrash,false);
-        return new FragmentDetail(fragment,photos(owner,id),removedPhotos(owner,id));
+        Fragment item=fragment(owner,id,includeTrash,false);
+        return withPhotos(List.of(item),"WHERE f.owner=? AND f.id=?",owner,id).getFirst();
+    }
+
+    // Match the fragment selection inside the same transaction. Never fetch photo bytes for a list.
+    private List<FragmentDetail> withPhotos(List<Fragment> items,String filter,Object... params) {
+        if(items.isEmpty())return List.of();
+        Map<String,FragmentDetail> details=new LinkedHashMap<>();
+        for(Fragment item:items)
+            details.put(item.id(),new FragmentDetail(item,new ArrayList<>(),new ArrayList<>()));
+        db.query("""
+            SELECT p.fragment_id,p.id,p.content_type,p.deleted_at
+            FROM fragment_photos p JOIN fragments f ON f.id=p.fragment_id
+            """+filter+" ORDER BY p.fragment_id,p.created_at,p.id",r->{
+                var item=details.get(r.getString("fragment_id"));
+                if(item==null)return;
+                var photos=r.getObject("deleted_at")==null?item.photos():item.removedPhotos();
+                photos.add(new ArchiveModels.Photo(r.getString("id"),r.getString("content_type")));
+            },params);
+        return List.copyOf(details.values());
     }
     private Fragment fragment(String owner,String id,boolean includeTrash,boolean lock) {
         // Lock only the aggregate row: avoid opening a repeatable-read snapshot in a nested lookup before a lock wait.
         String select=lock?"SELECT f.*, FALSE converted_unavailable FROM fragments f ":FRAGMENTS;
         return db.query(select+"WHERE f.owner=? AND f.id=?"+(includeTrash?"":" AND f.deleted_at IS NULL")+(lock?" FOR UPDATE":""),FRAGMENT,owner,id)
             .stream().findFirst().orElseThrow(ArchiveProblem::missing);
-    }
-    private List<ArchiveModels.Photo> photos(String owner,String id) {return photos(owner,id,false);}
-    private List<ArchiveModels.Photo> removedPhotos(String owner,String id) {return photos(owner,id,true);}
-    private List<ArchiveModels.Photo> photos(String owner,String id,boolean removed) {
-        return db.query("SELECT p.id,p.content_type FROM fragment_photos p JOIN fragments f ON p.fragment_id=f.id WHERE f.owner=? AND f.id=? AND p.deleted_at IS "+(removed?"NOT ":"")+"NULL ORDER BY p.created_at,p.id",
-            (r,n)->new ArchiveModels.Photo(r.getString(1),r.getString(2)),owner,id);
     }
     @Transactional
     public String saveFragment(String owner,String id,FragmentRequest form,List<MultipartFile> files) {
@@ -152,16 +165,7 @@ public class MemoryService {
     @Transactional(readOnly=true)
     public TopicDetail topicDetail(String owner,String id) {
         Topic topic=topic(owner,id,false);
-        List<String> ids=db.query("SELECT entry_id FROM topic_entries WHERE owner=? AND topic_id=? ORDER BY position_index",(r,n)->r.getString(1),owner,id);
-        List<TopicEntry> entries=new ArrayList<>();
-        for(String entryId:ids) {
-            try { entries.add(new TopicEntry(entryId,false,archive.entry(owner,entryId,false))); }
-            catch(ArchiveProblem problem) {
-                if(problem.status()!=404)throw problem;
-                entries.add(new TopicEntry(entryId,true,null));
-            }
-        }
-        return new TopicDetail(topic,List.copyOf(entries));
+        return new TopicDetail(topic,archive.topicEntries(owner,id));
     }
     @Transactional
     public String saveTopic(String owner,String id,TopicRequest form) {

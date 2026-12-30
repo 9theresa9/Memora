@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/** One annual archive read model shared by JSON and server-rendered views. */
+/** Owner-scoped annual review with separately cached statistics. */
 record AnnualReview(int year, List<Integer> years, long total, long highlights, long stageCount,
                     List<Count> categoryCounts, List<Entry> entries) {
     record Stats(List<Integer> years,long total,long highlights,long stageCount,List<Count> categoryCounts) {}
@@ -32,8 +32,7 @@ record AnnualReview(int year, List<Integer> years, long total, long highlights, 
         var years = new ArrayList<>(overview.years(owner));
         if (!years.contains(selected)) years.add(selected);
         years.sort(Comparator.reverseOrder());
-        return new Stats(List.copyOf(years), overview.yearCount(owner, selected, false),
-            overview.yearCount(owner, selected, true), overview.yearStages(owner, selected),
-            overview.categoryCounts(owner, selected));
+        var totals=overview.yearStats(owner,selected);
+        return new Stats(List.copyOf(years),totals.total(),totals.highlights(),totals.stageCount(),totals.categoryCounts());
     }
 }

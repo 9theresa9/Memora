@@ -566,9 +566,7 @@ async function main() {
     await verifyImage(page.getByRole('region', {name: '这段经历的照片', exact: true}), lastEntry.url);
     evidence.checks.push('real SESSION_CHANGED rejects stale header, purges private DOM and leaves original server record unchanged');
 
-    // The temporary fixture alone adds a second synthetic account. Signing in
-    // through the real no-JavaScript-compatible login form replaces the shared cookie without a
-    // logout broadcast; the original Vue tab must discover the changed owner.
+    // Switch the shared browser session without sending a logout broadcast.
     step('real account switch A to B');
     await go('#/write?id=' + lastEntry.id);
     await page.locator('#entry-body').fill('Synthetic unsaved account A text must never appear for B.');
@@ -576,12 +574,12 @@ async function main() {
     const switcher = await context.newPage();
     switcher.setDefaultTimeout(20000);
     await switcher.bringToFront();
-    await switcher.goto(config.base + '/login?basic=1');
-    await switcher.getByLabel('用户名', {exact: true}).fill(config.secondUsername);
-    await switcher.getByLabel('密码', {exact: true}).fill(config.password);
-    const switched = switcher.waitForResponse(response => new URL(response.url()).pathname === '/login' && response.request().method() === 'POST');
-    await switcher.getByRole('button', {name: '进入我的档案', exact: true}).click();
-    assert.equal((await switched).status(), 302, 'Real form login must authenticate the second owner');
+    const switchToken = await json('/api/csrf');
+    const switched = await context.request.post(config.base + '/login', {
+      form: {username: config.secondUsername, password: config.password},
+      headers: {Accept: 'application/json', [switchToken.headerName]: switchToken.token}
+    });
+    await assertStatus(switched, 200, 'Second account login');
     assert.equal((await json('/api/session')).username, config.secondUsername);
     await read(lastEntry.url, 404);
     await read(lastEntry.url + '?thumbnail=true', 404);

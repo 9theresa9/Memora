@@ -13,11 +13,9 @@ test('album and fragment list request only low-priority lazy thumbnails',()=>{
   assert.ok(source('memory/FragmentInbox.vue').includes('photoUrl(photo.id,true)'));
 });
 test('detail gallery prioritizes first displayed image while deferring the rest',()=>{
-  for(const file of ['production/PhotoGallery.vue','demo/components/PhotoGallery.vue']){
-    const img=source(file).match(/<img\b[^>]*>/)?.[0];
-    assert.ok(img?.includes(`:loading="index===0?'eager':'lazy'"`));
-    assert.ok(img?.includes(`:fetchpriority="index===0?'auto':'low'"`));
-    assert.ok(img?.includes('decoding="async"'));
-  }
+  const img=source('production/PhotoGallery.vue').match(/<img\b[^>]*>/)?.[0];
+  assert.ok(img?.includes(`:loading="index===0?'eager':'lazy'"`));
+  assert.ok(img?.includes(`:fetchpriority="index===0?'auto':'low'"`));
+  assert.ok(img?.includes('decoding="async"'));
   assert.ok(source('production/PhotoGallery.vue').includes('?thumbnail=true'));
 });

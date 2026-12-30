@@ -12,5 +12,8 @@ public interface ArchiveReadRepository {
     Optional<Stage> findStage(String owner,String id);
     Optional<Entry> findEntry(String owner,String id,boolean includeTrash);
     List<Entry> findEntries(String owner,EntrySearch search);
+    record TopicLink(String entryId,Entry entry) {}
+    List<TopicLink> findTopicEntries(String owner,String topicId);
+    List<Entry> findRecentEntries(String owner);
     List<Entry> findStageEntries(String owner,String id);
 }

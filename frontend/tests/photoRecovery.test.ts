@@ -7,7 +7,6 @@ import * as stateFns from '../src/production/state.ts';
 import * as recoveryFns from '../src/production/serverDrafts.ts';
 import * as safetyFns from '../src/production/safetyCenter.ts';
 import {ApiClient,ApiError} from '../src/services/api.ts';
-import {PreviewApi} from '../src/services/previewApi.ts';
 import {withRecoveryApi} from './helpers/recoveryApi.ts';
 const json=(value:unknown)=>new Response(JSON.stringify(value),{headers:{'Content-Type':'application/json'}});
 test('photo association endpoints encode IDs, send exact versions, and retain both account and CSRF guards',async()=>{
@@ -16,15 +15,6 @@ test('photo association endpoints encode IDs, send exact versions, and retain bo
  for(const method of ['removePhoto','restorePhoto','removeFragmentPhoto','restoreFragmentPhoto']){assert.equal(typeof (api as any)[method],'function',`${method} exists`);await (api as any)[method]('record/id','photo/id',7);}
  assert.deepEqual(requests.filter(r=>r.options.method==='POST').map(r=>r.url),['/api/entries/record%2Fid/photos/photo%2Fid/remove','/api/entries/record%2Fid/photos/photo%2Fid/restore','/api/fragments/record%2Fid/photos/photo%2Fid/remove','/api/fragments/record%2Fid/photos/photo%2Fid/restore']);
  for(const {options} of requests.filter(r=>r.options.method==='POST')){assert.deepEqual(JSON.parse(String(options.body)),{version:7});assert.equal(new Headers(options.headers).get('X-Archive-Account'),'alice');assert.equal(new Headers(options.headers).get('X-CSRF-TOKEN'),'csrf');assert.equal(options.credentials,'same-origin');}
-});
-test('preview photo removal retains the association and restoration enforces version and six active photos',async()=>{
- const api=new PreviewApi(),initial=await api.entry('entry-1'),id=initial.photos[0].id;
- await api.removePhoto(initial.entry.id,id,initial.entry.version);
- const removed=await api.entry(initial.entry.id);assert.deepEqual(removed.photos,[]);assert.deepEqual(removed.removedPhotos,[{id}]);
- await assert.rejects(()=>api.restorePhoto(initial.entry.id,id,initial.entry.version),e=>e instanceof Error&&'status'in e&&e.status===409);
- await api.restorePhoto(initial.entry.id,id,removed.entry.version);const restored=await api.entry(initial.entry.id);assert.deepEqual(restored.photos,[{id}]);assert.deepEqual(restored.removedPhotos,[]);
- await api.removePhoto(initial.entry.id,id,restored.entry.version);await api.attachPreviewPhotos(initial.entry.id,Array.from({length:6},(_,i)=>({id:'active-'+i})));
- const full=await api.entry(initial.entry.id);await assert.rejects(()=>api.restorePhoto(full.entry.id,id,full.entry.version),/6/);assert.deepEqual((await api.entry(full.entry.id)).removedPhotos,[{id}]);
 });
 const source=readFileSync(new URL('../src/ProductionApp.vue',import.meta.url),'utf8').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'').replace('import.meta.env.BASE_URL',JSON.stringify('/app/'));
 const names=['watch','computed','nextTick','onMounted','onUnmounted','reactive','ref','api','ApiError','location','history','window','document',...Object.keys(stateFns),...Object.keys(recoveryFns),...Object.keys(safetyFns)];
@@ -59,14 +49,6 @@ test('photo actions honor cancel, privacy lock, six-photo limit, deleted records
 });
 test('late photo responses cannot populate another account',async()=>{
  let resolve!:(value:any)=>void;const app=appWith({removePhoto:async()=>{},entry:async()=>new Promise(r=>resolve=r)});app.state.entry=detail('entry');const request=app.removePhoto('p1');await Promise.resolve();app.state.username='bob';app.state.entry=null;resolve(detail('entry',true,8));await request;assert.equal(app.state.entry,null);
-});
-
-test('demo entry controls remove and explicitly restore the same retained local photo',async()=>{
- const source=readFileSync(new URL('../src/PreviewApp.vue',import.meta.url),'utf8').match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'').replace('import.meta.env.BASE_URL',JSON.stringify('/demo/'));
- const factory=new Function('deps',`const {${names.join(',')}}=deps;${ts.transpile(source,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext})};return {state,removePhoto,restorePhoto:typeof restorePhoto==='function'?restorePhoto:undefined};`);
- const api=new PreviewApi(),prompts:string[]=[];
- const app=factory({...vue,...stateFns,...recoveryFns,...safetyFns,ApiError,api,onMounted(){},onUnmounted(){},location:{hash:'#/entries/entry-1',pathname:'/demo/',search:''},history:{state:null,replaceState(){},pushState(){}},document:{title:'',getElementById:()=>null},window:{scrollTo(){},confirm:(m:string)=>{prompts.push(m);return true;}}});
- app.state.username='demo';app.state.entry=await api.entry('entry-1');await app.removePhoto('demo-sky');assert.equal(app.state.entry.removedPhotos.length,1);assert.match(prompts[0],/恢复/);assert.equal(typeof app.restorePhoto,'function');await app.restorePhoto('demo-sky');assert.deepEqual(app.state.entry.photos,[{id:'demo-sky'}]);assert.deepEqual(app.state.entry.removedPhotos,[]);
 });
 
 test('photo conflict reconciliation reads the new version without replaying a write',async()=>{

@@ -210,6 +210,55 @@ class EntryListQueryTest {
         assertThat(associations.get(foreign).reflections()).isEmpty();
     }
 
+    @Test void fragmentAndTopicQueriesStayBoundedAndPrivate() {
+        String topic=UUID.randomUUID().toString();
+        db.update("INSERT INTO topics(id,owner,title,description,submission_key) VALUES(?,?,?,'',?)",topic,owner,"Read test",topic);
+        List<String> ids=new ArrayList<>();
+        for(int i=0;i<12;i++){
+            String id=entry(owner,null,"Entry "+i,"UNKNOWN",null);
+            ids.add(id);
+            db.update("INSERT INTO topic_entries(id,owner,topic_id,entry_id,position_index) VALUES(?,?,?,?,?)",id,owner,topic,id,i);
+            db.update("INSERT INTO fragments(id,owner,body,date_precision,submission_key) VALUES(?,?,?,'UNKNOWN',?)",id,owner,"Item",id);
+            for(boolean removed:List.of(true,false))
+                db.update("INSERT INTO fragment_photos(id,fragment_id,content_type,image_data,deleted_at) VALUES(?,?,?,?,?)",
+                    UUID.randomUUID().toString(),id,"image/png",new byte[]{1},removed?LocalDateTime.now():null);
+        }
+        db.update("UPDATE entries SET deleted_at=CURRENT_TIMESTAMP WHERE id=?",ids.get(1));
+        db.update("UPDATE fragments SET deleted_at=CURRENT_TIMESTAMP WHERE id=?",ids.get(2));
+        var log=new QueryLog(db.getDataSource());
+        var jdbc=new JdbcTemplate(log);
+        var reads=new com.jianzhang.journal.archive.adapter.jdbc.JdbcArchiveReadRepository(jdbc);
+        var service=new ArchiveService(jdbc,assets,reads,new com.jianzhang.journal.archive.adapter.jdbc.JdbcArchiveOverviewQueries(jdbc));
+        var memory=new MemoryService(jdbc,service,assets);
+        var fragments=memory.fragments(owner,false);
+        assertThat(fragments).hasSize(11).allSatisfy(item->{
+            assertThat(item.photos()).hasSize(1);
+            assertThat(item.removedPhotos()).hasSize(1);
+            assertThat(item.photos()).doesNotContainAnyElementsOf(item.removedPhotos());
+        });
+        assertThat(log.executions).hasSize(2).allSatisfy(query->{
+            assertThat(query.parameters()).containsValue(owner);
+            assertThat(query.columns()).doesNotContain("image_data","thumbnail_data","asset_id");
+        });
+        log.executions.clear();
+        var links=memory.topicDetail(owner,topic).entries();
+        assertThat(links).extracting(MemoryModels.TopicEntry::entryId).containsExactlyElementsOf(ids);
+        assertThat(links.get(1).unavailable()).isTrue();
+        assertThat(links.get(1).entry()).isNull();
+        assertThat(links.getFirst().entry().title()).isEqualTo("Entry 0");
+        assertThat(log.executions).hasSize(2).allSatisfy(query->assertThat(query.parameters()).containsValue(owner));
+        assertThat(memory.fragments(owner,true)).singleElement().satisfies(item->{
+            assertThat(item.fragment().id()).isEqualTo(ids.get(2));
+            assertThat(item.photos()).hasSize(1);
+        });
+        assertThat(memory.fragments("foreign-"+owner,false)).isEmpty();
+        assertThat(reads.findTopicEntries("foreign-"+owner,topic)).isEmpty();
+        assertThat(reads.findRecentEntries(owner)).hasSize(3);
+        log.executions.clear();
+        new ApiController(service,exports).entry(ids.getFirst(),false,()->owner);
+        assertThat(log.executions).hasSize(3);
+    }
+
     @Test void equalEntryAndPhotoTimestampsKeepTheIdTieBreakOrder() throws Exception {
         String first = entry(owner,null,"Same date one","DAY",LocalDate.of(2024,1,1));
         String second = entry(owner,null,"Same date two","DAY",LocalDate.of(2024,1,1));
