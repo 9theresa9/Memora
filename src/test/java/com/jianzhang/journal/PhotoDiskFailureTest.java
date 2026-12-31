@@ -2,6 +2,7 @@ package com.jianzhang.journal;
 
 import com.jianzhang.journal.archive.application.ArchiveService;
 import com.jianzhang.journal.archive.application.Forms;
+import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
 import com.jianzhang.journal.shared.ArchiveProblem;
 
 import java.io.ByteArrayOutputStream;
@@ -22,7 +23,7 @@ class PhotoDiskFailureTest {
         var out=new ByteArrayOutputStream();ImageIO.write(new BufferedImage(4,4,BufferedImage.TYPE_INT_ARGB),"png",out);var image=new MockMultipartFile("files","photo.png","image/png",out.toByteArray());
         String owner="disk-"+UUID.randomUUID();var form=new Forms.EntryForm();form.setBody("Must remain in client draft");form.setPrecision("UNKNOWN");
         long assets=db.queryForObject("SELECT COUNT(*) FROM photo_assets",Long.class);
-        assertThatThrownBy(()->archive.saveEntry(owner,null,form,List.of(image))).isInstanceOf(ArchiveProblem.class).hasMessageContaining("空间");
+        assertThatThrownBy(()->archive.saveEntry(owner,null,form,MultipartPhotoUpload.from(List.of(image)))).isInstanceOf(ArchiveProblem.class).hasMessageContaining("空间");
         assertThat(db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=?",Long.class,owner)).isZero();assertThat(db.queryForObject("SELECT COUNT(*) FROM photo_assets",Long.class)).isEqualTo(assets);
     }
 }

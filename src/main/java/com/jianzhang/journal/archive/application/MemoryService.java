@@ -4,6 +4,7 @@ import com.jianzhang.journal.archive.domain.ArchiveModels;
 import com.jianzhang.journal.media.application.PhotoAssets;
 import com.jianzhang.journal.media.application.PhotoSanitizer;
 import com.jianzhang.journal.media.port.PhotoStorage;
+import com.jianzhang.journal.media.port.PhotoUpload;
 import com.jianzhang.journal.shared.ArchiveProblem;
 import com.jianzhang.journal.shared.InvalidForm;
 import com.jianzhang.journal.shared.Sha256;
@@ -20,7 +21,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class MemoryService {
@@ -224,9 +224,17 @@ public class MemoryService {
         return db.query(select+"WHERE f.owner=? AND f.id=?"+(includeTrash?"":" AND f.deleted_at IS NULL")+(lock?" FOR UPDATE":""),FRAGMENT,owner,id)
             .stream().findFirst().orElseThrow(ArchiveProblem::missing);
     }
+    private static void validateIntent(String id,Long version,String key) {
+        if (id == null) {
+            InvalidForm.require(key!=null&&!key.isBlank(),"submissionKey","请提供本次提交的唯一标识。");
+        } else {
+            InvalidForm.require(version!=null&&version>=0,"version","请提供当前记录的版本。");
+        }
+    }
+
     @Transactional
-    public String saveFragment(String owner,String id,FragmentRequest form,List<MultipartFile> files) {
-        form.validateIntent(id);
+    public String saveFragment(String owner,String id,FragmentRequest form,List<PhotoUpload> files) {
+        validateIntent(id,form.getVersion(),form.getSubmissionKey());
         if(id==null) {
             submissionLock();ArchiveService.validateKey(form.getSubmissionKey());
             String existing=existing("fragments",owner,form.getSubmissionKey());if(existing!=null)return existing;
@@ -235,13 +243,15 @@ public class MemoryService {
         }
         requireText(form.getBody(),10000,"body",true);
         LocalDate date=normalizeDate(form.getOccurredOn(),form.getPrecision());
-        List<MultipartFile> clean=new ArrayList<>();
-        int existingPhotos=0;
-        if(files!=null)for(MultipartFile file:files)if(!file.isEmpty()) {
-            if(id!=null&&clean.isEmpty())
-                existingPhotos=db.queryForObject("SELECT COUNT(*) FROM fragment_photos WHERE fragment_id=? AND deleted_at IS NULL",Integer.class,id);
-            if(existingPhotos+clean.size()>=6)throw new ArchiveProblem(400,"每条碎片最多放 6 张照片，请先移除一些再添加。");
-            clean.add(file);
+        if (files == null) {
+            files = List.of();
+        }
+        if (!files.isEmpty()) {
+            int existingPhotos = id == null ? 0 : db.queryForObject(
+                "SELECT COUNT(*) FROM fragment_photos WHERE fragment_id=? AND deleted_at IS NULL",Integer.class,id);
+            if (existingPhotos + files.size() > 6) {
+                throw new ArchiveProblem(400,"每条碎片最多放 6 张照片，请先移除一些再添加。");
+            }
         }
         if(id==null) {
             id=UUID.randomUUID().toString();
@@ -253,7 +263,7 @@ public class MemoryService {
                 form.getBody(),date,form.getPrecision(),id,owner,form.getVersion());
             if(changed!=1)throw ArchiveProblem.conflict();
         }
-        for(var file:clean){PhotoStorage.Asset photo=assets.save(file);db.update("INSERT INTO fragment_photos(id,fragment_id,content_type,asset_id) VALUES(?,?,?,?)",
+        for(var file:files){PhotoStorage.Asset photo=assets.save(file);db.update("INSERT INTO fragment_photos(id,fragment_id,content_type,asset_id) VALUES(?,?,?,?)",
             UUID.randomUUID().toString(),id,photo.contentType(),photo.id());}
         return id;
     }
@@ -322,7 +332,7 @@ public class MemoryService {
     }
     @Transactional
     public String saveTopic(String owner,String id,TopicRequest form) {
-        form.validateIntent(id);
+        validateIntent(id,form.version(),form.submissionKey());
         Set<String> previous=new HashSet<>();
         if(id==null) {
             submissionLock();ArchiveService.validateKey(form.submissionKey());

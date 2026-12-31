@@ -1,6 +1,7 @@
 package com.jianzhang.journal.archive.adapter.web;
 
 import com.jianzhang.journal.archive.application.MemoryService;
+import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
 import com.jianzhang.journal.media.application.PhotoSanitizer;
 import com.jianzhang.journal.media.application.PhotoTypes;
 import com.jianzhang.journal.shared.adapter.web.ApiSupport;
@@ -48,8 +49,8 @@ public class MemoryController {
     @PostMapping(value={"/fragments","/fragments/{id}"},consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
     FragmentDetail saveFragment(@PathVariable(required=false) String id,@Valid @ModelAttribute FragmentRequest form,
         BindingResult errors,@RequestParam(required=false) List<MultipartFile> files,Principal principal) {
-        ApiSupport.validate(errors);form.validateIntent(id);
-        String owner=principal.getName(),saved=memory.saveFragment(owner,id,form,files);
+        ApiSupport.validate(errors);
+        String owner=principal.getName(),saved=memory.saveFragment(owner,id,form,MultipartPhotoUpload.from(files));
         return memory.fragmentDetail(owner,saved,true);
     }
     @PostMapping(value="/fragments/{id}/convert",consumes=MediaType.APPLICATION_JSON_VALUE)
@@ -84,6 +85,6 @@ public class MemoryController {
     @GetMapping("/topics/{id}") TopicDetail topic(@PathVariable String id,Principal principal) { return memory.topicDetail(principal.getName(),id); }
     @PostMapping(value={"/topics","/topics/{id}"},consumes=MediaType.APPLICATION_JSON_VALUE)
     TopicDetail saveTopic(@PathVariable(required=false) String id,@Valid @RequestBody TopicRequest form,Principal principal) {
-        form.validateIntent(id);String owner=principal.getName();return memory.topicDetail(owner,memory.saveTopic(owner,id,form));
+        String owner=principal.getName();return memory.topicDetail(owner,memory.saveTopic(owner,id,form));
     }
 }

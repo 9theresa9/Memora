@@ -7,6 +7,7 @@ import com.jianzhang.journal.shared.ArchiveProblem;
 
 import java.awt.image.BufferedImage;
 import java.io.*;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
@@ -55,7 +56,11 @@ class PhotoUploadBoundaryTest {
                 opens.incrementAndGet(); return super.getInputStream();
             }
         };
-        var upload = new MultipartPhotoUpload(multipart);
+        var empty = new MockMultipartFile("files", new byte[0]);
+        assertThat(MultipartPhotoUpload.from(null)).isEmpty();
+        var uploads = MultipartPhotoUpload.from(List.of(empty, multipart, empty));
+        assertThat(uploads).hasSize(1);
+        var upload = uploads.getFirst();
         assertThat(upload.size()).isEqualTo(encoded.size());
         assertThat(opens).hasValue(0);
         var result = new PhotoSanitizer().clean(upload);

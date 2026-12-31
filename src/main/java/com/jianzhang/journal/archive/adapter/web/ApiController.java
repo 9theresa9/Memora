@@ -4,6 +4,7 @@ import com.jianzhang.journal.archive.application.ArchiveService;
 import com.jianzhang.journal.archive.application.Forms;
 import com.jianzhang.journal.archive.port.ArchiveReadRepository.Shortcut;
 import com.jianzhang.journal.backup.ExportService;
+import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
 import com.jianzhang.journal.shared.InvalidForm;
 import com.jianzhang.journal.shared.adapter.web.ApiSupport;
 
@@ -113,7 +114,7 @@ public class ApiController {
         ApiSupport.validate(errors);
         form.validateIntent(id);
         String owner = principal.getName();
-        String saved = archive.saveEntry(owner, id, form, files);
+        String saved = archive.saveEntry(owner, id, form, MultipartPhotoUpload.from(files));
         return entryDetail(owner, archive.entry(owner, saved, false));
     }
 

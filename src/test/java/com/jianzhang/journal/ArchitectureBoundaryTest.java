@@ -22,12 +22,7 @@ class ArchitectureBoundaryTest {
         Path port = Path.of("target/classes/com/jianzhang/journal/media/port");
         assertThat(port.resolve("PhotoUpload.class")).exists();
         assertThat(port.resolve("PhotoStorage.class")).exists();
-        Path jdeps = Path.of(System.getProperty("java.home"), "bin",
-            System.getProperty("os.name").startsWith("Windows") ? "jdeps.exe" : "jdeps");
-        var process = new ProcessBuilder(jdeps.toString(), "--ignore-missing-deps", "-recursive",
-            "-filter:none", "-verbose:class", port.toString()).redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        assertThat(process.waitFor()).as(output).isZero();
+        String output = dependenciesOf(port);
         long dependencies = 0;
         for (String line : output.lines().toList()) {
             String[] edge = line.trim().split("\\s+->\\s+", 2);
@@ -68,17 +63,32 @@ class ArchitectureBoundaryTest {
         }
     }
 
+    @Test void applicationLayersDoNotDependOnWebAdapters() throws Exception {
+        for (String module : new String[]{"archive", "media"}) {
+            Path application = Path.of("target/classes/com/jianzhang/journal", module, "application");
+            String dependencies = dependenciesOf(application);
+            assertThat(dependencies).as("Compiled %s upload path", module)
+                .contains("com.jianzhang.journal.media.port.PhotoUpload")
+                .doesNotContain(".adapter.web.", "org.springframework.web.", "jakarta.servlet.");
+        }
+    }
+
+    private static String dependenciesOf(Path directory) throws Exception {
+        Path jdeps = Path.of(System.getProperty("java.home"), "bin",
+            System.getProperty("os.name").startsWith("Windows") ? "jdeps.exe" : "jdeps");
+        var process = new ProcessBuilder(jdeps.toString(), "--ignore-missing-deps", "-recursive",
+            "-filter:none", "-verbose:class", directory.toString()).redirectErrorStream(true).start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertThat(process.waitFor()).as(output).isZero();
+        return output;
+    }
+
     private static void assertArchiveDependencies(Path domain) throws Exception {
         assertArchiveDependencies(domain,"com.jianzhang.journal.archive.domain.");
     }
 
     private static void assertArchiveDependencies(Path domain,String prefix) throws Exception {
-        Path jdeps = Path.of(System.getProperty("java.home"), "bin",
-            System.getProperty("os.name").startsWith("Windows") ? "jdeps.exe" : "jdeps");
-        var process = new ProcessBuilder(jdeps.toString(), "--ignore-missing-deps", "-recursive",
-            "-filter:none", "-verbose:class", domain.toString()).redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        assertThat(process.waitFor()).as(output).isZero();
+        String output = dependenciesOf(domain);
         long dependencies = 0;
         for (String line : output.lines().toList()) {
             String[] edge = line.trim().split("\\s+->\\s+", 2);

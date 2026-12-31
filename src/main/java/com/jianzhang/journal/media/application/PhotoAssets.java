@@ -1,7 +1,7 @@
 package com.jianzhang.journal.media.application;
 
-import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
 import com.jianzhang.journal.media.port.PhotoStorage;
+import com.jianzhang.journal.media.port.PhotoUpload;
 import com.jianzhang.journal.shared.ArchiveProblem;
 
 import java.sql.ResultSet;
@@ -11,7 +11,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.web.multipart.MultipartFile;
 
 /** Application boundary joining owner-scoped associations to immutable private byte storage. */
 @Component
@@ -27,8 +26,8 @@ public final class PhotoAssets {
         try{T result=work.get();outcome="success";return result;}
         finally{sample.stop(metrics.timer("journal.photo.operation","operation",operation,"outcome",outcome));}
     }
-    public PhotoStorage.Asset save(MultipartFile file){
-        PhotoStorage.Asset asset=measured("upload",()->storage.store(new MultipartPhotoUpload(file)));
+    public PhotoStorage.Asset save(PhotoUpload file){
+        PhotoStorage.Asset asset=measured("upload",()->storage.store(file));
         db.update("INSERT INTO photo_assets(id,content_type,byte_length,sha256,thumbnail_length,thumbnail_sha256) VALUES(?,?,?,?,?,?)",asset.id(),asset.contentType(),asset.byteLength(),asset.sha256(),asset.thumbnailLength(),asset.thumbnailSha256());
         return asset;
     }

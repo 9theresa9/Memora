@@ -1,7 +1,6 @@
 package com.jianzhang.journal.archive.application;
 
 import com.jianzhang.journal.archive.domain.ArchiveModels;
-import com.jianzhang.journal.shared.InvalidForm;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
@@ -47,7 +46,6 @@ public final class MemoryModels {
         public void setVersion(Long value) { version=value; }
         public String getSubmissionKey() { return submissionKey; }
         public void setSubmissionKey(String value) { submissionKey=value; }
-        public void validateIntent(String id) { intent(id,version,submissionKey); }
     }
     public record ConversionRequest(@NotNull @Min(0) Long version,
                                     @NotBlank @Size(max=36) String submissionKey,
@@ -56,11 +54,5 @@ public final class MemoryModels {
     public record TopicRequest(@NotBlank @Size(max=120) String title,
                                @Size(max=10000) String description,
                                @NotNull @Size(max=200) List<@NotBlank @Size(max=36) String> entryIds,
-                               @Min(0) Long version, @Size(max=36) String submissionKey) {
-        public void validateIntent(String id) { intent(id,version,submissionKey); }
-    }
-    static void intent(String id,Long version,String key) {
-        if(id==null) InvalidForm.require(key!=null&&!key.isBlank(),"submissionKey","请提供本次提交的唯一标识。");
-        else InvalidForm.require(version!=null&&version>=0,"version","请提供当前记录的版本。");
-    }
+                               @Min(0) Long version, @Size(max=36) String submissionKey) {}
 }

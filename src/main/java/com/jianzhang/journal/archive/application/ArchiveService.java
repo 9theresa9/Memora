@@ -9,6 +9,7 @@ import com.jianzhang.journal.archive.review.ReviewStatsCache;
 import com.jianzhang.journal.media.application.PhotoAssets;
 import com.jianzhang.journal.media.application.PhotoSanitizer;
 import com.jianzhang.journal.media.port.PhotoStorage;
+import com.jianzhang.journal.media.port.PhotoUpload;
 import com.jianzhang.journal.shared.ArchiveProblem;
 import com.jianzhang.journal.shared.adapter.jdbc.DatabaseTime;
 
@@ -19,7 +20,6 @@ import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class ArchiveService {
@@ -99,7 +99,7 @@ public class ArchiveService {
         return id;
     }
     @Transactional
-    public String saveEntry(String owner,String id,EntryForm f,List<MultipartFile> files){
+    public String saveEntry(String owner,String id,EntryForm f,List<PhotoUpload> files){
         if(id==null){submissionLock();validateKey(f.getSubmissionKey());String existing=existing("entries",owner,f.getSubmissionKey());if(existing!=null)return existing;}
         else lockEntry(owner,id,f.getVersion());
         validateOption(f.getCategory(),CATEGORIES);validateOption(f.getPrecision(),PRECISIONS);
@@ -107,18 +107,23 @@ public class ArchiveService {
         LocalDate date=f.getOccurredOn();if("UNKNOWN".equals(f.getPrecision()))date=null;
         else if(date==null||date.getYear()<1||date.getYear()>9999)throw new ArchiveProblem(400,"请填写回忆的时间，或选择「时间记不清了」。");
         else if("YEAR".equals(f.getPrecision()))date=date.withDayOfYear(1);else if("MONTH".equals(f.getPrecision()))date=date.withDayOfMonth(1);
-        List<MultipartFile> clean=new ArrayList<>();if(files!=null)for(MultipartFile file:files)if(!file.isEmpty()){if(clean.size()>=6)throw new ArchiveProblem(400,"每段经历最多放 6 张照片。");clean.add(file);}
+        if (files == null) {
+            files = List.of();
+        }
+        if (files.size() > 6) {
+            throw new ArchiveProblem(400,"每段经历最多放 6 张照片。");
+        }
         String title=safe(f.getTitle()).trim();if(title.isBlank())title="未命名的经历";
         if(id==null){id=UUID.randomUUID().toString();db.update("INSERT INTO entries(id,owner,stage_id,title,body,feelings,occurred_on,date_precision,category,mood,place,tags,highlight,submission_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",id,owner,stageId,title,f.getBody(),safe(f.getFeelings()),date,f.getPrecision(),f.getCategory(),safe(f.getMood()),safe(f.getPlace()),safe(f.getTags()),f.getHighlight(),f.getSubmissionKey());}
         else {
             int changed=db.update("UPDATE entries SET stage_id=?,title=?,body=?,feelings=?,occurred_on=?,date_precision=?,category=?,mood=?,place=?,tags=?,highlight=?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=? AND owner=? AND version=? AND deleted_at IS NULL",stageId,title,f.getBody(),safe(f.getFeelings()),date,f.getPrecision(),f.getCategory(),safe(f.getMood()),safe(f.getPlace()),safe(f.getTags()),f.getHighlight(),id,owner,f.getVersion());
             if(changed!=1)throw ArchiveProblem.conflict();
-            if(!clean.isEmpty()){
+            if(!files.isEmpty()){
                 int count=db.queryForObject("SELECT COUNT(*) FROM photos WHERE entry_id=? AND deleted_at IS NULL",Integer.class,id);
-                if(count+clean.size()>6)throw new ArchiveProblem(400,"每段经历最多放 6 张照片，请先移除一些再添加。");
+                if(count+files.size()>6)throw new ArchiveProblem(400,"每段经历最多放 6 张照片，请先移除一些再添加。");
             }
         }
-        for(MultipartFile file:clean){PhotoStorage.Asset photo=assets.save(file);db.update("INSERT INTO photos(id,entry_id,content_type,asset_id) VALUES(?,?,?,?)",UUID.randomUUID().toString(),id,photo.contentType(),photo.id());}
+        for(PhotoUpload file:files){PhotoStorage.Asset photo=assets.save(file);db.update("INSERT INTO photos(id,entry_id,content_type,asset_id) VALUES(?,?,?,?)",UUID.randomUUID().toString(),id,photo.contentType(),photo.id());}
         reviewCache.invalidateAfterCommit(owner);
         return id;
     }

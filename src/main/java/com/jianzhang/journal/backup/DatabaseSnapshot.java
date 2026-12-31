@@ -86,7 +86,7 @@ public final class DatabaseSnapshot {
     }
 
     /** Complete file authentication/structure verification; does not assert a restore drill or an empty target. */
-    public void verify(Path source) throws Exception {
+    void verify(Path source) throws Exception {
         if(!Files.isRegularFile(source,LinkOption.NOFOLLOW_LINKS)||Files.size(source)>MAX_BYTES)
             throw new IllegalArgumentException("Verification requires a regular snapshot file within the 20 GiB limit");
         inspect(source,null);

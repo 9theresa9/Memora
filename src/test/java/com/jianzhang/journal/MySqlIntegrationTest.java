@@ -3,6 +3,7 @@ package com.jianzhang.journal;
 import com.jianzhang.journal.archive.application.ArchiveService;
 import com.jianzhang.journal.archive.application.Forms;
 import com.jianzhang.journal.backup.ExportService;
+import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
 import com.jianzhang.journal.shared.ArchiveProblem;
 
 import java.awt.image.BufferedImage;
@@ -111,7 +112,7 @@ public class MySqlIntegrationTest {
         for(int y=0;y<700;y++)for(int x=0;x<700;x++)image.setRGB(x,y,random.nextInt());
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();ImageIO.write(image,"png",bytes);
         var upload=new MockMultipartFile("photos","synthetic.png","image/png",bytes.toByteArray());
-        String who=owner(), id=service.saveEntry(who,null,entry("照片","UNKNOWN",null),List.of(upload));
+        String who=owner(), id=service.saveEntry(who,null,entry("照片","UNKNOWN",null),MultipartPhotoUpload.from(List.of(upload)));
         String pid=service.photos(who,id).getFirst().id();var photo=service.photo(who,pid);
         assertThat(photo.bytes().length).isGreaterThan(65535);assertThat(ImageIO.read(new java.io.ByteArrayInputStream(photo.bytes())).getWidth()).isEqualTo(700);
         assertThatThrownBy(()->service.photo("other-owner",pid)).isInstanceOf(ArchiveProblem.class);

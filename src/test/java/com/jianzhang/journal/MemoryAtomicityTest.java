@@ -3,6 +3,7 @@ package com.jianzhang.journal;
 import com.jianzhang.journal.archive.application.ArchiveService;
 import com.jianzhang.journal.archive.application.Forms;
 import com.jianzhang.journal.archive.application.MemoryService;
+import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
 import com.jianzhang.journal.shared.ArchiveProblem;
 
 import static com.jianzhang.journal.archive.application.MemoryModels.*;
@@ -33,10 +34,10 @@ class MemoryAtomicityTest {
         var empty=new MockMultipartFile("files",new byte[0]);
         long before=extraReads();
         fragment.setVersion(0L);fragment.setBody("补记");
-        memory.saveFragment(owner,id,fragment,List.of(empty));
+        memory.saveFragment(owner,id,fragment,MultipartPhotoUpload.from(List.of(empty)));
         String entryId=entry(owner);
         var edit=new Forms.EntryForm();edit.setBody("更新经历");edit.setPrecision("UNKNOWN");
-        archive.saveEntry(owner,entryId,edit,List.of(empty));
+        archive.saveEntry(owner,entryId,edit,MultipartPhotoUpload.from(List.of(empty)));
         assertThat(extraReads()-before).as("unneeded SELECTs for a fragment edit, entry creation and entry edit").isZero();
         assertThat(archive.entry(owner,entryId,false).body()).isEqualTo("更新经历");
         assertThat(extraReads()).as("the explicit detail query must be observable").isGreaterThan(before);
@@ -56,9 +57,9 @@ class MemoryAtomicityTest {
         var form=new Forms.EntryForm();form.setBody("原文");form.setPrecision("UNKNOWN");
         var image=new MockMultipartFile("files","image.png","image/png",PhotoBackupTest.png(12));
         var empty=new MockMultipartFile("files",new byte[0]);
-        String id=archive.saveEntry(owner,null,form,Collections.nCopies(6,image));
+        String id=archive.saveEntry(owner,null,form,MultipartPhotoUpload.from(Collections.nCopies(6,image)));
         form.setBody("不能写入");
-        assertThatThrownBy(()->archive.saveEntry(owner,id,form,List.of(empty,image)))
+        assertThatThrownBy(()->archive.saveEntry(owner,id,form,MultipartPhotoUpload.from(List.of(empty,image))))
             .isInstanceOf(ArchiveProblem.class).hasMessageContaining("6 张照片");
         var original=archive.entry(owner,id,false);
         assertThat(original.version()).isZero();
@@ -70,7 +71,7 @@ class MemoryAtomicityTest {
         String owner=owner();var stage=new Forms.StageForm();stage.setTitle("阶段");String stageId=archive.saveStage(owner,null,stage);
         var form=new FragmentRequest();form.setBody("保留的原文");form.setSubmissionKey(UUID.randomUUID().toString());
         var bytes=new ByteArrayOutputStream();ImageIO.write(new BufferedImage(4,4,BufferedImage.TYPE_INT_RGB),"png",bytes);
-        String fragment=memory.saveFragment(owner,null,form,List.of(new MockMultipartFile("files","photo.png","image/png",bytes.toByteArray())));
+        String fragment=memory.saveFragment(owner,null,form,MultipartPhotoUpload.from(List.of(new MockMultipartFile("files","photo.png","image/png",bytes.toByteArray()))));
         String originalPhoto=memory.fragmentDetail(owner,fragment,false).photos().getFirst().id();
         long entries=db.queryForObject("SELECT COUNT(*) FROM entries",Long.class),photos=db.queryForObject("SELECT COUNT(*) FROM photos",Long.class);
         db.execute("CREATE TRIGGER reject_memory_conversion BEFORE UPDATE ON fragments FOR EACH ROW CALL '"+RejectWrite.class.getName()+"'");

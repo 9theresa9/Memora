@@ -4,7 +4,9 @@ import com.jianzhang.journal.archive.application.ArchiveService;
 import com.jianzhang.journal.archive.application.Forms;
 import com.jianzhang.journal.archive.application.MemoryModels;
 import com.jianzhang.journal.archive.application.MemoryService;
+import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
 import com.jianzhang.journal.media.port.PhotoStorage;
+import com.jianzhang.journal.media.port.PhotoUpload;
 import com.jianzhang.journal.shared.ArchiveProblem;
 
 import java.io.*;
@@ -33,8 +35,8 @@ class PhotoRecoveryTest {
     @Autowired WebApplicationContext context;@Autowired PlatformTransactionManager transactions;MockMvc mvc;String owner;
     @BeforeEach void setup(){owner="photo-"+UUID.randomUUID();db.update("INSERT INTO users(username,password_hash) VALUES(?,?)",owner,"fixture");mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();}
     byte[] original()throws Exception{var out=new ByteArrayOutputStream();ImageIO.write(new BufferedImage(800,400,BufferedImage.TYPE_INT_ARGB),"png",out);out.write("EXIF-private-original".getBytes());return out.toByteArray();}
-    MockMultipartFile image()throws Exception{return new MockMultipartFile("files","photo.png","image/png",original());}
-    String entry(List<org.springframework.web.multipart.MultipartFile> files){var form=new Forms.EntryForm();form.setBody("Synthetic photo story");form.setPrecision("UNKNOWN");return archive.saveEntry(owner,null,form,files);}
+    MultipartPhotoUpload image()throws Exception{return new MultipartPhotoUpload(new MockMultipartFile("files","photo.png","image/png",original()));}
+    String entry(List<PhotoUpload> files){var form=new Forms.EntryForm();form.setBody("Synthetic photo story");form.setPrecision("UNKNOWN");return archive.saveEntry(owner,null,form,files);}
     String fragment()throws Exception{var form=new MemoryModels.FragmentRequest();form.setSubmissionKey(UUID.randomUUID().toString());form.setBody("Synthetic fragment");form.setPrecision("UNKNOWN");return memory.saveFragment(owner,null,form,List.of(image()));}
     @Test void originalLivesOnDiskAndThumbnailAndOwnershipAreVerified()throws Exception{
         String id=entry(List.of(image())),photo=archive.photos(owner,id).getFirst().id();
