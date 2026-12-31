@@ -11,7 +11,7 @@ export const precisions: readonly {value: DatePrecision; label: string}[] = [
 ];
 export interface Filters {q?:string;year?:number;category?:Category;stageId?:string;highlight?:boolean;trash?:boolean;page?:number}
 export type ListKind='entries'|'timeline'|'trash';
-export type Route = {kind:'home'|'settings'|'notFound'} | {kind:'review';year?:number} |
+export type Route = {kind:'home'|'recall'|'settings'|'notFound'} | {kind:'review';year?:number} |
   {kind:ListKind;filters:Filters} | {kind:'chapter';id:string} | {kind:'entry';id:string;trash:boolean} |
   {kind:'chapterEditor';id?:string} | {kind:'entryEditor';id?:string;stageId?:string} |
   {kind:'fragments';trash:boolean} | {kind:'topics';id?:string} | {kind:'compare';entryId?:string;reflectionId?:string};
@@ -23,6 +23,7 @@ export function parseRoute(hash:string):Route {
   const [path,query='']=hash.replace(/^#/,'').split('?');
   const parts=(path||'/').split('/').filter(Boolean);const p=new URLSearchParams(query);
   if(!parts.length)return {kind:'home'};
+  if(parts[0]==='recall'&&parts.length===1)return {kind:'recall'};
   if(parts[0]==='fragments'&&parts.length===1)return {kind:'fragments',trash:p.get('trash')==='true'};
   if(parts[0]==='topics'&&parts.length<=2)return {kind:'topics',id:parts[1]};
   if(parts[0]==='compare'&&parts.length===1)return {kind:'compare',entryId:p.get('entry')||undefined,reflectionId:p.get('reflection')||undefined};

@@ -7,7 +7,8 @@ import type {Draft,DraftAttempt,Filters,ListKind,Route,MemoryAttempt} from './pr
 import ReflectionSection from './production/ReflectionSection.vue';
 import EntryCollection from './production/EntryCollection.vue';
 import DraftRecovery from './production/DraftRecovery.vue';
-import {TopicEditor,FragmentInbox,ReflectionComparison,SafetySettings,EditorForm,PhotoGallery} from './secondaryPages';
+import type {RecallWork} from './memory/recall';
+import {RecallDesk,TopicEditor,FragmentInbox,ReflectionComparison,SafetySettings,EditorForm,PhotoGallery} from './secondaryPages';
 import {createSafetyCenter,createSafetyState} from './production/safetyCenter';
 import {createDraftRecovery,createRecoveryState,restoreServerDraft} from './production/serverDrafts';
 import type {ServerDraftSummary,ServerDraftKind} from './services/api';
@@ -130,7 +131,9 @@ const collectionMode=ref<'album'|'list'>('album');
 const focusedReading=ref(false);
 const lastRead=ref<{id:string;title:string}|null>(null);
 const coverName=ref('ocean');
-const dirty=computed(()=>isDraftDirty(state.draft)||hasReflectionDraft(state.reflection)||isMemoryDirty(state.memoryDraft)||isMemoryDirty(state.conversion));
+const recall=ref<RecallWork|null>(null),recallBusy=ref(false);
+const recallDirty=computed(()=>!!recall.value&&(!!recall.value.text.trim()||!!recall.value.answer.trim()||recall.value.rows.some(row=>!row.done&&(row.selected||row.frozen))));
+const dirty=computed(()=>recallDirty.value||isDraftDirty(state.draft)||hasReflectionDraft(state.reflection)||isMemoryDirty(state.memoryDraft)||isMemoryDirty(state.conversion));
 const uncertainSubmission=computed(()=>!!state.draft?.attempt?.uncertain||!!state.reflection?.attempt?.uncertain||!!state.memoryDraft?.attempt?.uncertain||!!state.conversion?.attempt?.uncertain);
 const sectionMotion=ref<''|'forward'|'backward'>('');
 const pendingPrimary=ref<Route|null>(null);
@@ -153,7 +156,7 @@ function markLeavingRoute(element:Element){
 }
 
 const activeNav=computed(()=>['fragments','topics','compare'].includes(route.value.kind)?route.value.kind:route.value.kind==='timeline'?'timeline':route.value.kind==='review'?'review':['settings','trash'].includes(route.value.kind)?'settings':['entries','entry','entryEditor'].includes(route.value.kind)?'entries':'home');
-const pageTitle=computed(()=>activeNav.value==='fragments'?'待整理片段':activeNav.value==='topics'?'人生专题':activeNav.value==='compare'?'当时与现在':activeNav.value==='home'?'人生章节':activeNav.value==='timeline'?'人生时间轴':activeNav.value==='entries'?'经历与感悟':activeNav.value==='review'?'年度回望':'整理与备份');
+const pageTitle=computed(()=>route.value.kind==='recall'?'拾忆':activeNav.value==='fragments'?'待整理片段':activeNav.value==='topics'?'人生专题':activeNav.value==='compare'?'当时与现在':activeNav.value==='home'?'人生章节':activeNav.value==='timeline'?'人生时间轴':activeNav.value==='entries'?'经历与感悟':activeNav.value==='review'?'年度回望':'整理与备份');
 const listRoute=computed(()=>['entries','timeline','trash'].includes(route.value.kind)?route.value as {kind:ListKind;filters:Filters}:null);
 const chapter= computed(()=>state.chapter?.stage);
 const entry=computed(()=>state.entry?.entry);
@@ -186,7 +189,7 @@ const safetyCenter=createSafetyCenter(api,safetyState,reason=>failure(reason),()
 });
 const directory=createStageDirectory(()=>api.stages());
 const stopDirectoryWatch=watch(()=>[state.username,privateViewLocked.value,busy.value],directory.clear,{flush:'sync'});
-const stopAccountWatch=watch(()=>state.username,owner=>{fence.invalidate();lastRead.value=null;coverName.value='ocean';if(!owner){loginOpen.value=false;openingBook.value=false;}sectionMotion.value='';pendingPrimary.value=null;reviewDetails.value=[];reviewHydrating.value=false;readingPositions.clear();readingOrigins.clear();timelineInitialId.value='';timelineScroll.value=0;reviewRestoreId.value='';entryOrigin.value=null;photoChangePending.value=null;focusedReading.value=false;collectionMode.value='album';privateGeneration++;recoveryBusy.value=false;entryConflict.value=null;chapterConflict.value=null;chapterReviewDraft=null;recoveryManager.setAccount(owner);},{flush:'sync'});
+const stopAccountWatch=watch(()=>state.username,owner=>{if(owner&&recall.value?.owner!==owner)recall.value=null;recallBusy.value=false;fence.invalidate();lastRead.value=null;coverName.value='ocean';if(!owner){loginOpen.value=false;openingBook.value=false;}sectionMotion.value='';pendingPrimary.value=null;reviewDetails.value=[];reviewHydrating.value=false;readingPositions.clear();readingOrigins.clear();timelineInitialId.value='';timelineScroll.value=0;reviewRestoreId.value='';entryOrigin.value=null;photoChangePending.value=null;focusedReading.value=false;collectionMode.value='album';privateGeneration++;recoveryBusy.value=false;entryConflict.value=null;chapterConflict.value=null;chapterReviewDraft=null;recoveryManager.setAccount(owner);},{flush:'sync'});
 const stopDraftWatch=watch(()=>{
  const draft=activeRecoveryDraft.value;
  // Track text fields and array edits without serializing the manuscript or retry payload.
@@ -283,10 +286,10 @@ function resetFeedback(){error.value='';fields.value={};conflict.value=false;}
 function isAccountChanged(reason:unknown){return reason instanceof ApiError&&'code' in reason&&reason.code==='SESSION_CHANGED';}
 function failure(reason:unknown,mutation=false,context:'archive'|'login'='archive',announce=true){
  if(reason instanceof ApiError&&isSessionExpired(reason.status,context)){
-  const changed=isAccountChanged(reason);
+  const changed=isAccountChanged(reason);if(changed)recall.value=null;
   fence.invalidate();clearPrivateState(state,!changed);loading.value=false;notice.value='';resetFeedback();if(announce)announceAuthChange();
   filter.q='';filter.year='';filter.category='';filter.stageId='';filter.highlight=false;candidateQuery.value='';
-  authNote.value=changed?'登录账号已改变，原账号的私人内容与草稿已从本页清除。请确认账号后重新登录。':state.draft||state.reflection||state.memoryDraft||state.conversion?'登录已过期。未保存内容仍在本页内存中，请用原账号重新登录继续。已成功暂存的文字可在原账号恢复，保留 7 天；未暂存文字与照片仍需保留本页。':'登录已过期，请重新登录。';
+  authNote.value=!changed&&recallDirty.value?'登录已过期。拾忆预览只保留在本页，请用原账号重新登录继续。':changed?'登录账号已改变，原账号的私人内容与草稿已从本页清除。请确认账号后重新登录。':state.draft||state.reflection||state.memoryDraft||state.conversion?'登录已过期。未保存内容仍在本页内存中，请用原账号重新登录继续。已成功暂存的文字可在原账号恢复，保留 7 天；未暂存文字与照片仍需保留本页。':'登录已过期，请重新登录。';
   return;
  }
  error.value=reason instanceof Error?reason.message:'这次操作没有完成，请重试。';
@@ -337,8 +340,11 @@ async function loadRoute(){
     state.entry=data;
     if(!data.entry.deleted)lastRead.value={id:r.id,title:data.entry.title};
    }}
-  else if(r.kind==='fragments'){
-   const [fragments,stages]=await Promise.all([api.fragments(r.trash),directory.load()]);
+  else if(r.kind==='fragments'||r.kind==='recall'){
+   const [fragments,stages]=await Promise.all([api.fragments(r.kind==='fragments'&&r.trash),directory.load()]);
+   if(fence.current(stamp)&&r.kind==='recall'&&!recall.value){
+    recall.value={owner,text:'',answer:'',question:Math.floor(Date.now()/86400000),rows:[],hashes:new Set()};
+   }
    if(fence.current(stamp)){state.fragments=fragments;state.stages=stages;}
   }else if(r.kind==='topics'){
    const [topics,detail,candidates]=await Promise.all([api.topics(),r.id?api.topic(r.id):Promise.resolve(null),api.entries({},true,fence.signal)]);
@@ -391,7 +397,8 @@ async function loadRoute(){
 }
 async function focusPage(){await nextTick();document.title=`${pageTitle.value} · 简章`;if(route.value.kind==='review'&&reviewRestoreId.value)return;window.scrollTo({top:0,behavior:'instant'});main.value?.focus({preventScroll:true});}
 function permitNavigation(){
- const allowed=canLeave(dirty.value,busy.value||recoveryBusy.value,()=>window.confirm(uncertainSubmission.value?'上次提交的结果尚未确认，它可能已经保存。离开会丢失本页的重试信息和草稿，请先确认保存结果。仍然离开吗？':'这一页还有未保存的内容。离开会丢失尚未暂存的文字与照片；成功暂存的文字草稿仍会保留 7 天。确定离开吗？'));
+ if(recallBusy.value){notice.value='正在整理拾忆，请暂停或完成后再离开。';return false;}
+ const allowed=canLeave(dirty.value,busy.value||recoveryBusy.value,()=>window.confirm(recallDirty.value?'离开后会清除本页未收录的原文、照片和重试信息。已保存的片段会保留。确定离开吗？':uncertainSubmission.value?'上次提交的结果尚未确认，它可能已经保存。离开会丢失本页的重试信息和草稿，请先确认保存结果。仍然离开吗？':'这一页还有未保存的内容。离开会丢失尚未暂存的文字与照片；成功暂存的文字草稿仍会保留 7 天。确定离开吗？'));
  if(!allowed&&busy.value)notice.value='正在保存，请等操作完成后再翻页。';return allowed;
 }
 const savedHistory=history.state?.journal;
@@ -422,7 +429,7 @@ async function switchPrimary(next:Route,hash:string){
 }
 function applyRoute(hash:string,discardDraft=true){
  
- if(discardDraft){state.draft=null;state.reflection=null;state.memoryDraft=null;state.conversion=null;state.memoryConflict=null;}
+ if(discardDraft){recall.value=null;state.draft=null;state.reflection=null;state.memoryDraft=null;state.conversion=null;state.memoryConflict=null;}
  const next=parseRoute(hash);acceptedHash.value=hash;notice.value='';
  const reading=readingPositions.get(historyIndex),origin=readingOrigins.get(historyIndex);
  timelineInitialId.value=next.kind==='timeline'&&reading?.hash===hash&&!reading.reviewYear?reading.leafId:'';
@@ -549,13 +556,13 @@ function linkClick(event:MouseEvent){
  if(href.startsWith('#/')){event.preventDefault();navigate(href);}
  else if(href&&!href.startsWith('#')&&!permitNavigation())event.preventDefault();
 }
-function beforeUnload(event:BeforeUnloadEvent){if(dirty.value||busy.value){event.preventDefault();event.returnValue='';}}
+function beforeUnload(event:BeforeUnloadEvent){if(dirty.value||busy.value||recallBusy.value){event.preventDefault();event.returnValue='';}}
 async function checkSession(announce=true){
  if(document.visibilityState==='hidden'||!state.username||loginBusy.value||logoutPending.value)return;
  const owner=state.username,stamp=beginSessionCheck(privacy);
  try{
   const result=await api.session();if(privacy.generation!==stamp||state.username!==owner)return;
-  if(result.username!==owner){fence.invalidate();clearPrivateState(state,false);candidateQuery.value='';notice.value='';resetFeedback();authNote.value='登录账号已改变，原账号的私人内容与草稿已从本页清除。请重新登录后打开档案。';if(announce)announceAuthChange();}
+  if(result.username!==owner){recall.value=null;fence.invalidate();clearPrivateState(state,false);candidateQuery.value='';notice.value='';resetFeedback();authNote.value='登录账号已改变，原账号的私人内容与草稿已从本页清除。请重新登录后打开档案。';if(announce)announceAuthChange();}
   finishSessionCheck(privacy,stamp,true);
  }catch(reason){
   if(privacy.generation!==stamp||state.username!==owner)return;
@@ -610,7 +617,7 @@ async function signOut(retry=false){
  let confirmed=false,changed=false;
  try{await api.logout();confirmed=true;}catch(reason){if(isAccountChanged(reason))changed=true;else if(reason instanceof ApiError&&reason.status===401)confirmed=true;else failure(reason);}
  finally{
-  fence.invalidate();clearPrivateState(state,false);loading.value=false;busy.value=false;username.value='';password.value='';
+  recall.value=null;fence.invalidate();clearPrivateState(state,false);loading.value=false;busy.value=false;username.value='';password.value='';
   filter.q='';filter.year='';filter.category='';filter.stageId='';filter.highlight=false;candidateQuery.value='';
   acceptedHash.value='#/';route.value={kind:'home'};history.replaceState(historyState(historyIndex),'',base+'#/');
   notice.value='';privacy.status='verified';logoutPending.value=!confirmed&&!changed;announceAuthChange();
@@ -991,8 +998,9 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDirectoryWatch();dire
     <template v-if="route.kind==='home'&&state.home">
      <AlbumHome :home="state.home" :cover="cover" :image="art(coverName)" :last-read="lastRead" @cover="coverName=$event"/>
     </template>
+    <RecallDesk v-else-if="route.kind==='recall'&&recall&&recall.owner===state.username" :work="recall" :existing="state.fragments" :stages="state.stages" :active="!privacyLocked" @busy="recallBusy=$event" @auth="checkSession()"/>
     <template v-else-if="route.kind==='fragments'">
-     <div class="j-actions memory-filter-links"><a :href="route.trash?'#/fragments':'#/fragments?trash=true'" class="j-text-link">{{route.trash?'返回片段箱':'片段回收站'}}</a><a v-if="!state.stages.length" href="#/chapters/new" class="j-text-link">先建一个人生章节，便于稍后整理</a></div>
+     <div class="j-actions memory-filter-links"><a v-if="!route.trash" href="#/recall" class="j-text-link">拾忆 · 批量补记</a><a :href="route.trash?'#/fragments':'#/fragments?trash=true'" class="j-text-link">{{route.trash?'返回片段箱':'片段回收站'}}</a><a v-if="!state.stages.length" href="#/chapters/new" class="j-text-link">先建一个人生章节，便于稍后整理</a></div>
      <FragmentInbox :items="state.fragments" :draft="state.memoryDraft?.kind==='fragment'?state.memoryDraft:null" :conversion="state.conversion" :stages="state.stages" :busy="busy||recoveryBusy" :error="error" :allow-management="true" :photo-url="fragmentPhotoUrl" @new="startFragment()" @save="saveMemoryDraft" @cancel="cancelMemoryDraft" @files="selectFragmentFiles" @open-convert="convertFragmentById" @convert="saveConversion" @cancel-convert="cancelMemoryDraft" @edit="editFragmentById" @trash="trashFragmentById" @restore="restoreFragmentById" @remove-photo="(id,photoId)=>changeFragmentPhoto(id,photoId,false)" @restore-photo="(id,photoId)=>changeFragmentPhoto(id,photoId,true)" @unavailable="checkSession" @navigate="navigate"/>
     </template>
     <template v-else-if="route.kind==='topics'">

@@ -89,6 +89,7 @@ function submit(){if(!props.busy)emit('save');}
     <template v-if="draft.kind==='entry'">
      <div class="album-editor-layout">
       <div class="album-editor-writing">
+      <a v-if="!draft.id" class="j-text-link" href="#/recall">拾忆 · 批量补记</a>
       <button type="button" class="j-text-button focus-write" @click="write">专注写作</button>
       <dialog ref="paper" class="writing-room" aria-label="专注写作" @close="closePaper" @vue:before-unmount="closePaper">
        <header><strong>{{draft.form.title||'写下这一页'}}</strong><button class="j-text-button" type="button" @click="closePaper">完成</button></header>
