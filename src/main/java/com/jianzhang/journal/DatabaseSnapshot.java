@@ -392,8 +392,8 @@ final class DatabaseSnapshot {
             draftIds.add(row.get("id"));
         }
         private void draftReferences(tools.jackson.databind.JsonNode form,String owner)throws IOException {
-            var stage=form.get("stageId");if(stage!=null&&!stage.isNull()&&!stage.asText().isEmpty())reference(stages,stage.asText(),owner);
-            var refs=form.get("entryIds");if(refs!=null)for(var entry:refs)reference(entries,entry.asText(),owner);
+            var stage=form.get("stageId");if(stage!=null&&!stage.isNull()&&!stage.asString().isEmpty())reference(stages,stage.asString(),owner);
+            var refs=form.get("entryIds");if(refs!=null)for(var entry:refs)reference(entries,entry.asString(),owner);
         }
         private static void reference(Map<Object,Object> targets,Object id,String owner)throws IOException {
             // Missing targets can be legitimate stale drafts; a currently foreign target never is.

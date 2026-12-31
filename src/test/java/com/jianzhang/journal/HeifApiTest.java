@@ -31,8 +31,8 @@ class HeifApiTest {
                 .with(user(owner)).header("X-Archive-Account",owner).with(csrf()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.photos[0].contentType").value("image/heic")).andReturn();
             var node=json.readTree(response.getResponse().getContentAsByteArray());
-            String pid=node.path("photos").get(0).path("id").asText();
-            String entry=node.path("entry").path("id").asText();
+            String pid=node.path("photos").get(0).path("id").asString();
+            String entry=node.path("entry").path("id").asString();
             mvc.perform(get("/api/entries/"+entry).with(user(owner))).andExpect(status().isOk()).andExpect(jsonPath("$.photos[0].contentType").value("image/heic"));
             var download=mvc.perform(get("/media/"+pid).param("download","true").with(user(owner)))
                 .andExpect(status().isOk()).andExpect(content().contentType("image/heic"))

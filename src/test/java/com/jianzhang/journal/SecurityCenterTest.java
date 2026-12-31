@@ -47,9 +47,9 @@ class SecurityCenterTest {
         int current = 0;
         for (JsonNode item : result.path("items")) {
             assertThat(item.propertyNames()).containsExactlyInAnyOrder("handle", "current", "createdAt", "lastSeenAt");
-            handles.add(item.path("handle").asText());
+            handles.add(item.path("handle").asString());
             if (item.path("current").asBoolean()) current++;
-            assertThat(Instant.parse(item.path("createdAt").asText())).isBeforeOrEqualTo(Instant.now());
+            assertThat(Instant.parse(item.path("createdAt").asString())).isBeforeOrEqualTo(Instant.now());
         }
         assertThat(handles).hasSize(2).doesNotContain(first.getId(), second.getId(), foreign.getId());
         assertThat(current).isEqualTo(1);
@@ -128,9 +128,9 @@ class SecurityCenterTest {
         Set<String> outcomes = new HashSet<>();
         for (JsonNode event : events.path("items")) {
             assertThat(event.propertyNames()).containsExactlyInAnyOrder("type", "result", "occurredAt");
-            assertThat(event.path("type").asText()).isEqualTo("LOGIN");
-            outcomes.add(event.path("result").asText());
-            assertThat(Instant.parse(event.path("occurredAt").asText())).isBetween(before, Instant.now());
+            assertThat(event.path("type").asString()).isEqualTo("LOGIN");
+            outcomes.add(event.path("result").asString());
+            assertThat(Instant.parse(event.path("occurredAt").asString())).isBetween(before, Instant.now());
         }
         assertThat(outcomes).containsExactlyInAnyOrder("SUCCESS", "FAILURE");
         assertThat(events.toString()).doesNotContain(alice, "private", "192.0.2.177", "\"" + current.getId() + "\"");
@@ -318,11 +318,11 @@ class SecurityCenterTest {
             .andExpect(header().string("Cache-Control", "no-store")).andReturn());
     }
     String currentHandle(JsonNode sessions) {
-        for (JsonNode item : sessions.path("items")) if (item.path("current").asBoolean()) return item.path("handle").asText();
+        for (JsonNode item : sessions.path("items")) if (item.path("current").asBoolean()) return item.path("handle").asString();
         throw new AssertionError("No current session");
     }
     String token(MockHttpSession session) throws Exception {
-        return node(mvc.perform(get("/api/csrf").session(session)).andReturn()).path("token").asText();
+        return node(mvc.perform(get("/api/csrf").session(session)).andReturn()).path("token").asString();
     }
     ResultActions revoke(MockHttpSession session, String owner, String handle) throws Exception {
         return mvc.perform(post("/api/security/sessions/" + handle + "/revoke").session(session).with(csrf())

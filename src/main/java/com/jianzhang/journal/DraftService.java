@@ -125,8 +125,8 @@ public class DraftService {
         if(!attempt.isNull())collectReferences(refs,attempt.get("form"));return refs;
     }
     private void collectReferences(Map<String,Set<String>> refs,JsonNode form) {
-        JsonNode stage=form.get("stageId");if(stage!=null&&stage.isTextual()&&!stage.asText().isEmpty())refs.computeIfAbsent("stages",key->new HashSet<>()).add(stage.asText());
-        JsonNode entries=form.get("entryIds");if(entries!=null)for(JsonNode id:entries)refs.computeIfAbsent("entries",key->new HashSet<>()).add(id.asText());
+        JsonNode stage=form.get("stageId");if(stage!=null&&stage.isString()&&!stage.asString().isEmpty())refs.computeIfAbsent("stages",key->new HashSet<>()).add(stage.asString());
+        JsonNode entries=form.get("entryIds");if(entries!=null)for(JsonNode id:entries)refs.computeIfAbsent("entries",key->new HashSet<>()).add(id.asString());
     }
     private boolean exists(String owner,String table,String id) {
         return db.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE owner=? AND id=?",Integer.class,owner,id)>0;

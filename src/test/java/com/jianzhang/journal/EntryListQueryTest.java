@@ -119,7 +119,7 @@ class EntryListQueryTest {
         assertThat(response.path("hasNext").asBoolean()).isEqualTo(count > 20);
         if (count > 20) {
             JsonNode second = list(get("/api/entries").param("page","1"));
-            assertThat(second.at("/items/0/entry/id").asText()).isEqualTo(ids.getFirst());
+            assertThat(second.at("/items/0/entry/id").asString()).isEqualTo(ids.getFirst());
             assertThat(second.path("items").size()).isEqualTo(1);
             assertThat(second.path("hasNext").asBoolean()).isFalse();
         }
@@ -149,10 +149,10 @@ class EntryListQueryTest {
         assertThat(childIds(first.path("photos"))).containsExactly(early,later);
         assertThat(childIds(first.path("removedPhotos"))).containsExactly(removed);
         assertThat(childIds(first.path("reflections"))).containsExactlyElementsOf(orderedReflections);
-        assertThat(first.at("/reflections/0/createdAt").asText()).isEqualTo("2020-12-31");
-        assertThat(first.at("/reflections/2/createdAt").asText()).isEqualTo("2050-01-02");
-        assertThat(response.at("/items/1/entry/occurredOn").asText()).isEqualTo("2024-07-01");
-        assertThat(response.at("/items/2/entry/occurredOn").asText()).isEqualTo("2024-01-01");
+        assertThat(first.at("/reflections/0/createdAt").asString()).isEqualTo("2020-12-31");
+        assertThat(first.at("/reflections/2/createdAt").asString()).isEqualTo("2050-01-02");
+        assertThat(response.at("/items/1/entry/occurredOn").asString()).isEqualTo("2024-07-01");
+        assertThat(response.at("/items/2/entry/occurredOn").asString()).isEqualTo("2024-01-01");
         assertThat(response.at("/items/3/entry/occurredOn").isNull()).isTrue();
         assertThat(response.at("/items/3/photos").size()).isZero();
         assertThat(response.at("/items/3/reflections").size()).isZero();
@@ -310,10 +310,10 @@ class EntryListQueryTest {
         return list(get("/api/entries/"+id).param("trash",Boolean.toString(trash)));
     }
     private List<String> entryIds(JsonNode page) {
-        List<String> ids = new ArrayList<>(); page.path("items").forEach(item -> ids.add(item.at("/entry/id").asText())); return ids;
+        List<String> ids = new ArrayList<>(); page.path("items").forEach(item -> ids.add(item.at("/entry/id").asString())); return ids;
     }
     private List<String> childIds(JsonNode items) {
-        List<String> ids = new ArrayList<>(); items.forEach(item -> ids.add(item.path("id").asText())); return ids;
+        List<String> ids = new ArrayList<>(); items.forEach(item -> ids.add(item.path("id").asString())); return ids;
     }
     private String entry(String who,String stage,String title,String precision,LocalDate date) {
         Forms.EntryForm form = new Forms.EntryForm();

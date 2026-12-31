@@ -107,6 +107,6 @@ class ExpectedAccountTest {
     }
     private String token(MockHttpSession session) throws Exception {
         return json.readTree(mvc.perform(get("/api/csrf").session(session)).andReturn().getResponse().getContentAsString())
-            .path("token").asText();
+            .path("token").asString();
     }
 }

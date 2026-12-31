@@ -40,7 +40,7 @@ class MemoryApiTest {
         String key = key();
         JsonNode first = node(mvc.perform(fragment("/api/fragments", key).file(photo()).param("occurredOn","2024-07-19").param("precision","MONTH"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.fragment.occurredOn",is("2024-07-01"))).andExpect(jsonPath("$.photos",hasSize(1))).andReturn());
-        String id = first.at("/fragment/id").asText();
+        String id = first.at("/fragment/id").asString();
         mvc.perform(fragment("/api/fragments", key).file(photo())).andExpect(status().isOk()).andExpect(jsonPath("$.fragment.id",is(id)))
             .andExpect(jsonPath("$.photos",hasSize(1)));
         mvc.perform(get("/api/fragments").with(user(owner))).andExpect(status().isOk()).andExpect(jsonPath("$",hasSize(1)))
@@ -50,7 +50,7 @@ class MemoryApiTest {
     }
     @Test void fragmentEditAndTrashAreVersionSafeAndPhotosArePrivate() throws Exception {
         JsonNode first = node(mvc.perform(fragment("/api/fragments",key()).file(photo())).andExpect(status().isOk()).andReturn());
-        String id=first.at("/fragment/id").asText(), pid=first.at("/photos/0/id").asText();
+        String id=first.at("/fragment/id").asString(), pid=first.at("/photos/0/id").asString();
         mvc.perform(get("/api/fragments/photos/"+pid).with(user(owner))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"));
         mvc.perform(get("/api/fragments/photos/"+pid).with(user("foreign"))).andExpect(status().isNotFound());
         mvc.perform(fragment("/api/fragments/"+id,key()).param("version","0").param("precision","UNKNOWN")).andExpect(status().isOk())
@@ -69,11 +69,11 @@ class MemoryApiTest {
     @Test void conversionIsIdempotentPreservesSourceAndDoesNotResurrectTrashedEntry() throws Exception {
         JsonNode first=node(mvc.perform(fragment("/api/fragments",key()).file(photo()).param("precision","YEAR").param("occurredOn","2005-07-23"))
             .andExpect(status().isOk()).andReturn());
-        String id=first.at("/fragment/id").asText(), pid=first.at("/photos/0/id").asText(), stage=stage(owner);
+        String id=first.at("/fragment/id").asString(), pid=first.at("/photos/0/id").asString(), stage=stage(owner);
         Map<String,Object> request=Map.of("version",0,"submissionKey",key(),"stageId",stage,"title","整理后的经历","feelings","当时的感受");
         JsonNode converted=node(mvc.perform(write("/api/fragments/"+id+"/convert",request)).andExpect(status().isOk())
             .andExpect(jsonPath("$.fragment.body",is("原来的碎片 🌱"))).andExpect(jsonPath("$.fragment.version",is(1))).andReturn());
-        String entry=converted.at("/fragment/convertedEntryId").asText();
+        String entry=converted.at("/fragment/convertedEntryId").asString();
         mvc.perform(write("/api/fragments/"+id+"/convert",request)).andExpect(status().isOk()).andExpect(jsonPath("$.fragment.convertedEntryId",is(entry)));
         mvc.perform(write("/api/fragments/"+id+"/convert",Map.of("version",0,"submissionKey",key(),"stageId",stage)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.fragment.convertedEntryId",is(entry)));
@@ -108,7 +108,7 @@ class MemoryApiTest {
         Map<String,Object> request=Map.of("title","关于勇气","description","一条线索","entryIds",List.of(two,one),"submissionKey",key);
         JsonNode created=node(mvc.perform(write("/api/topics",request)).andExpect(status().isOk())
             .andExpect(jsonPath("$.entries[*].entryId",contains(two,one))).andReturn());
-        String topic=created.at("/topic/id").asText();
+        String topic=created.at("/topic/id").asString();
         mvc.perform(write("/api/topics",request)).andExpect(status().isOk()).andExpect(jsonPath("$.topic.id",is(topic)));
         mvc.perform(write("/api/topics/"+topic,Map.of("title","新的顺序","description","","entryIds",List.of(one,two),"version",0)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.entries[*].entryId",contains(one,two))).andExpect(jsonPath("$.topic.version",is(1)));
@@ -131,7 +131,7 @@ class MemoryApiTest {
         }
         assertThat(db.queryForObject("SELECT COUNT(*) FROM topics WHERE owner=?",Integer.class,owner)).isZero();
         String topic=node(mvc.perform(write("/api/topics",Map.of("title","保留","entryIds",List.of(own),"submissionKey",key())))
-            .andExpect(status().isOk()).andReturn()).at("/topic/id").asText();
+            .andExpect(status().isOk()).andReturn()).at("/topic/id").asString();
         mvc.perform(write("/api/topics/"+topic,Map.of("title","不应保存","entryIds",List.of(foreign),"version",0))).andExpect(status().isNotFound());
         mvc.perform(get("/api/topics/"+topic).with(user(owner))).andExpect(status().isOk()).andExpect(jsonPath("$.topic.title",is("保留")))
             .andExpect(jsonPath("$.topic.version",is(0))).andExpect(jsonPath("$.entries[*].entryId",contains(own)));
@@ -141,7 +141,7 @@ class MemoryApiTest {
             .andExpect(status().isBadRequest());
         assertThat(db.queryForObject("SELECT COUNT(*) FROM fragments WHERE owner=?",Integer.class,owner)).isZero();
         var six=fragment("/api/fragments",key());for(int i=0;i<6;i++)six.file(photo());
-        String id=node(mvc.perform(six).andExpect(status().isOk()).andReturn()).at("/fragment/id").asText();
+        String id=node(mvc.perform(six).andExpect(status().isOk()).andReturn()).at("/fragment/id").asString();
         mvc.perform(fragment("/api/fragments/"+id,key()).file(photo()).param("version","0")).andExpect(status().isBadRequest());
         mvc.perform(get("/api/fragments/"+id).with(user(owner))).andExpect(status().isOk()).andExpect(jsonPath("$.fragment.version",is(0)))
             .andExpect(jsonPath("$.photos",hasSize(6)));
@@ -170,13 +170,13 @@ class MemoryApiTest {
         try(var pool=java.util.concurrent.Executors.newFixedThreadPool(6)) {
             var futures=new ArrayList<java.util.concurrent.Future<String>>();
             for(int i=0;i<6;i++)futures.add(pool.submit(()->{start.await();return node(mvc.perform(write("/api/fragments/"+id+"/convert",Map.of("version",0,"submissionKey",key(),"stageId",stage)))
-                .andExpect(status().isOk()).andReturn()).at("/fragment/convertedEntryId").asText();}));
+                .andExpect(status().isOk()).andReturn()).at("/fragment/convertedEntryId").asString();}));
             start.countDown();for(var result:futures)converted.add(result.get(30,java.util.concurrent.TimeUnit.SECONDS));
         }
         assertThat(converted).hasSize(1);assertThat(archive.count(owner,"entries")).isEqualTo(1);
         String one=converted.iterator().next(),two=entry(owner);
         String topic=node(mvc.perform(write("/api/topics",Map.of("title","原顺序","entryIds",List.of(one,two),"submissionKey",key())))
-            .andExpect(status().isOk()).andReturn()).at("/topic/id").asText();
+            .andExpect(status().isOk()).andReturn()).at("/topic/id").asString();
         var reorderStart=new java.util.concurrent.CountDownLatch(1);
         try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
             var a=pool.submit(()->{reorderStart.await();return mvc.perform(write("/api/topics/"+topic,Map.of("title","甲","entryIds",List.of(two,one),"version",0))).andReturn().getResponse().getStatus();});
@@ -187,7 +187,7 @@ class MemoryApiTest {
     }
     @Test void removablePhotosAdvanceVersionAndRejectForeignOrStaleMutation() throws Exception {
         JsonNode first=node(mvc.perform(fragment("/api/fragments",key()).file(photo())).andExpect(status().isOk()).andReturn());
-        String id=first.at("/fragment/id").asText(),photo=first.at("/photos/0/id").asText();
+        String id=first.at("/fragment/id").asString(),photo=first.at("/photos/0/id").asString();
         mvc.perform(write("/api/fragments/"+id+"/photos/"+photo+"/remove",Map.of("version",1))).andExpect(status().isConflict());
         mvc.perform(post("/api/fragments/"+id+"/photos/"+photo+"/remove").with(user("foreign")).with(csrf()).header("X-Archive-Account","foreign")
             .contentType(MediaType.APPLICATION_JSON).content("{\"version\":0}")).andExpect(status().isNotFound());
@@ -198,7 +198,7 @@ class MemoryApiTest {
     String key(){return UUID.randomUUID().toString();}
     String stage(String who){var f=new Forms.StageForm();f.setTitle("人生阶段");return archive.saveStage(who,null,f);}
     String entry(String who){var f=new Forms.EntryForm();f.setBody("私人的经历");f.setPrecision("UNKNOWN");return archive.saveEntry(who,null,f,List.of());}
-    String createFragment()throws Exception{return node(mvc.perform(fragment("/api/fragments",key())).andExpect(status().isOk()).andReturn()).at("/fragment/id").asText();}
+    String createFragment()throws Exception{return node(mvc.perform(fragment("/api/fragments",key())).andExpect(status().isOk()).andReturn()).at("/fragment/id").asString();}
     JsonNode node(MvcResult r)throws Exception{return json.readTree(r.getResponse().getContentAsString());}
     MockHttpServletRequestBuilder write(String path,Object body)throws Exception{return post(path).with(user(owner)).with(csrf()).header("X-Archive-Account",owner).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(body));}
     MockMultipartHttpServletRequestBuilder fragment(String path,String key){var r=multipart(path).param("body","原来的碎片 🌱").param("submissionKey",key).param("owner","forged");r.with(user(owner)).with(csrf()).header("X-Archive-Account",owner);return r;}
