@@ -1,6 +1,11 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.archive.application.ArchiveService;
+import com.jianzhang.journal.archive.application.Forms;
+import com.jianzhang.journal.archive.application.MemoryModels;
+import com.jianzhang.journal.archive.application.MemoryService;
 import com.jianzhang.journal.media.port.PhotoStorage;
+import com.jianzhang.journal.shared.ArchiveProblem;
 
 import java.io.*;
 import java.util.*;

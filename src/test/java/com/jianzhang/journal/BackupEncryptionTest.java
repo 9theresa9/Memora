@@ -1,7 +1,10 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.backup.DatabaseSnapshot;
+import com.jianzhang.journal.backup.EncryptedSnapshot;
+import com.jianzhang.journal.maintenance.Maintenance;
+
 import java.io.*;
-import java.lang.reflect.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -29,15 +32,8 @@ class BackupEncryptionTest {
         return new JdbcTemplate(new DriverManagerDataSource(url,"sa",""));
     }
     private JdbcTemplate source(){var db=database();db.update("INSERT INTO users(username,password_hash) VALUES('encrypted-owner','synthetic-secret-hash')");db.update("INSERT INTO stages(id,owner,title,summary,submission_key) VALUES('encrypted-stage','encrypted-owner','Sensitive title','Sensitive private memory','encrypted-stage-key')");return db;}
-    // Reflection keeps the initial feature-missing run executable before the implementation exists.
-    private static Class<?> type(){try{return Class.forName("com.jianzhang.journal.EncryptedSnapshot");}catch(ClassNotFoundException e){throw new AssertionError("Encrypted snapshot functionality is missing",e);}}
-    private static void invoke(JdbcTemplate db,String name,Class<?>[] signature,Object...args)throws Exception {
-        var constructor=type().getDeclaredConstructor(JdbcTemplate.class);constructor.setAccessible(true);
-        var method=type().getDeclaredMethod(name,signature);method.setAccessible(true);
-        try{method.invoke(constructor.newInstance(db),args);}catch(InvocationTargetException e){if(e.getCause() instanceof Exception error)throw error;throw e;}
-    }
-    private static void write(JdbcTemplate db,Path file)throws Exception{invoke(db,"write",new Class<?>[]{Path.class,char[].class},file,passphrase());}
-    private static void restore(JdbcTemplate db,Path file,char[] key,boolean dryRun)throws Exception{invoke(db,"restore",new Class<?>[]{Path.class,char[].class,boolean.class},file,key,dryRun);}
+    private static void write(JdbcTemplate db,Path file)throws Exception{new EncryptedSnapshot(db).write(file,passphrase());}
+    private static void restore(JdbcTemplate db,Path file,char[] key,boolean dryRun)throws Exception{new EncryptedSnapshot(db).restore(file,key,dryRun);}
     private static void encryptFixture(Path plain,Path destination)throws Exception {
         byte[] salt=new byte[16],nonce=new byte[12];new java.security.SecureRandom().nextBytes(salt);new java.security.SecureRandom().nextBytes(nonce);
         byte[] header=ByteBuffer.allocate(48).put("JZENC001".getBytes(StandardCharsets.US_ASCII)).putInt(1).putInt(600_000).put(salt).put(nonce).putInt(1).array();
@@ -60,10 +56,10 @@ class BackupEncryptionTest {
     }
     @Test void verificationInspectsContentWithoutRequiringAnEmptyTargetOrWritingRows()throws Exception {
         var source=source();Path file=directory.resolve("verify.jzb");write(source,file);
-        invoke(source,"verify",new Class<?>[]{Path.class,char[].class},file,passphrase());
+        new EncryptedSnapshot(source).verify(file,passphrase());
         assertThat(source.queryForObject("SELECT COUNT(*) FROM users",Integer.class)).isEqualTo(1);
         assertThat(source.queryForObject("SELECT summary FROM stages",String.class)).isEqualTo("Sensitive private memory");
-        assertThatThrownBy(()->invoke(source,"verify",new Class<?>[]{Path.class,char[].class},file,"wrong synthetic passphrase".toCharArray())).isInstanceOf(IOException.class);
+        assertThatThrownBy(()->new EncryptedSnapshot(source).verify(file,"wrong synthetic passphrase".toCharArray())).isInstanceOf(IOException.class);
     }
     @Test void wrongKeyEveryTamperAndTruncationFailBeforeAnyDatabaseWrites()throws Exception {
         Path original=directory.resolve("original.jzb");write(source(),original);byte[] bytes=Files.readAllBytes(original);var target=database();
@@ -84,7 +80,7 @@ class BackupEncryptionTest {
         var source=source();Path target=directory.resolve("existing.jzb");Files.writeString(target,"do not touch");
         assertThatThrownBy(()->write(source,target)).isInstanceOf(IllegalArgumentException.class);assertThat(Files.readString(target)).isEqualTo("do not touch");
         Path symlink=directory.resolve("symlink.jzb");Files.createSymbolicLink(symlink,directory.resolve("missing"));assertThatThrownBy(()->write(source,symlink)).isInstanceOf(IllegalArgumentException.class);assertThat(Files.isSymbolicLink(symlink)).isTrue();
-        Path invalid=directory.resolve("invalid.jzb");assertThatThrownBy(()->invoke(source,"write",new Class<?>[]{Path.class,char[].class},invalid,new char[0])).isInstanceOf(IllegalArgumentException.class);assertThat(Files.exists(invalid)).isFalse();
+        Path invalid=directory.resolve("invalid.jzb");assertThatThrownBy(()->new EncryptedSnapshot(source).write(invalid,new char[0])).isInstanceOf(IllegalArgumentException.class);assertThat(Files.exists(invalid)).isFalse();
     }
     @Test void concurrentPublishersCannotReplaceTheFirstCompleteEncryptedFile()throws Exception {
         var source=source();Path file=directory.resolve("race.jzb");var executor=java.util.concurrent.Executors.newFixedThreadPool(2);var start=new java.util.concurrent.CountDownLatch(1);

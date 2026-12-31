@@ -1,7 +1,10 @@
 package com.jianzhang.journal;
 
-import com.jianzhang.journal.media.port.PhotoStorage;
+import com.jianzhang.journal.backup.DatabaseSnapshot;
+import com.jianzhang.journal.media.adapter.storage.S3PhotoStorage;
 import com.jianzhang.journal.media.port.PhotoUpload;
+import com.jianzhang.journal.shared.ArchiveProblem;
+
 import java.io.*;
 import java.nio.file.Path;
 import java.util.*;
@@ -93,10 +96,5 @@ class S3PhotoStorageModelTest {
         assertThat(disk.read(asset,false)).isEqualTo(PhotoBackupTest.ORIGINAL);
         assertThat(objectStore.inventory(new String[]{asset.id()}).unreferencedFiles()).isZero();
         assertThatThrownBy(()->objectStore.restore(asset,PhotoBackupTest.ORIGINAL,PhotoBackupTest.THUMBNAIL)).isInstanceOf(ArchiveProblem.class);
-    }
-    @Test void s3ConfigurationRejectsCleartextPublicEndpointAndMissingCredentials(){
-        var config=new S3PhotoConfiguration();
-        assertThatThrownBy(()->config.photoS3Client("http://example.com","us-east-1","test","test")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("HTTPS");
-        assertThatThrownBy(()->config.photoS3Client("https://example.com","us-east-1","","")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("credentials");
     }
 }

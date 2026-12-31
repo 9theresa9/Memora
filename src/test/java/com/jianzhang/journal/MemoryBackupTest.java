@@ -1,5 +1,8 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.backup.DatabaseSnapshot;
+import com.jianzhang.journal.backup.ExportService;
+
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;

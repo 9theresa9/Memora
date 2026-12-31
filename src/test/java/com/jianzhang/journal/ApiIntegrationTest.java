@@ -1,5 +1,8 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.archive.application.ArchiveService;
+import com.jianzhang.journal.archive.application.Forms;
+
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.nio.charset.StandardCharsets;

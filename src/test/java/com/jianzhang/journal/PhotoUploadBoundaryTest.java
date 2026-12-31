@@ -1,7 +1,10 @@
 package com.jianzhang.journal;
 
 import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
+import com.jianzhang.journal.media.application.PhotoSanitizer;
 import com.jianzhang.journal.media.port.PhotoUpload;
+import com.jianzhang.journal.shared.ArchiveProblem;
+
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.util.concurrent.atomic.AtomicInteger;

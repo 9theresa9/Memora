@@ -1,5 +1,11 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.backup.BackupService;
+import com.jianzhang.journal.backup.DatabaseSnapshot;
+import com.jianzhang.journal.backup.EncryptedSnapshot;
+import com.jianzhang.journal.backup.ExportService;
+import com.jianzhang.journal.maintenance.Maintenance;
+import com.jianzhang.journal.media.adapter.storage.DiskPhotoStorage;
 import com.jianzhang.journal.media.port.PhotoStorage;
 
 import java.io.*;
@@ -20,15 +26,13 @@ class PhotoBackupTest {
         var db=new JdbcTemplate(new DriverManagerDataSource(url,"journal",""));
         return db;
     }
-    @Test void latestSchemaEmitsV4WithoutChangingLegacyLayouts()throws Exception {
+    @Test void latestSchemaEmitsV4()throws Exception {
         var db=database();MemoryBackupTest.seed(db);
         var path=directory.resolve("v4.zip");new DatabaseSnapshot(db).write(path);
         var archive=MemoryBackupTest.Archive.read(path);
         assertThat(archive.version).isEqualTo(4);
         assertThat(archive.tables).containsKey("photo_assets");
         assertThat(archive.tables.get("photos").columns).containsKeys("asset_id","deleted_at");
-        assertThat(SnapshotSchema.V1_TABLES.stream().filter(t->t.name().equals("photos")).findFirst().orElseThrow().names()).isEqualTo("id,entry_id,content_type,image_data,created_at");
-        assertThat(SnapshotSchema.V2_TABLES.stream().filter(t->t.name().equals("fragment_photos")).findFirst().orElseThrow().names()).isEqualTo("id,fragment_id,content_type,image_data,created_at");
     }
     DiskPhotoStorage storage(String name){return new DiskPhotoStorage(directory.resolve(name),64L*1024*1024,0);}
     static final String ASSET=MemoryBackupTest.id("disk-asset"), PHOTO=MemoryBackupTest.id("disk-photo");

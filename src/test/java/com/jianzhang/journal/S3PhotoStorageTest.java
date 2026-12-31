@@ -1,7 +1,11 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.backup.DatabaseSnapshot;
+import com.jianzhang.journal.media.adapter.storage.S3PhotoStorage;
 import com.jianzhang.journal.media.port.PhotoStorage;
 import com.jianzhang.journal.media.port.PhotoUpload;
+import com.jianzhang.journal.shared.ArchiveProblem;
+
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.net.URI;

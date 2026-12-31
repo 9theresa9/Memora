@@ -1,6 +1,10 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.media.adapter.storage.DiskPhotoStorage;
+import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
 import com.jianzhang.journal.media.port.PhotoStorage;
+import com.jianzhang.journal.media.port.PhotoUpload;
+import com.jianzhang.journal.shared.ArchiveProblem;
 
 import java.awt.image.BufferedImage;
 import java.io.*;
@@ -11,8 +15,6 @@ import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockMultipartFile;
-import com.jianzhang.journal.media.port.PhotoUpload;
-import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
 import static org.assertj.core.api.Assertions.*;
 
 class DiskPhotoStorageTest {

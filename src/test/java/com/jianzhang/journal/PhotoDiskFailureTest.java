@@ -1,5 +1,9 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.archive.application.ArchiveService;
+import com.jianzhang.journal.archive.application.Forms;
+import com.jianzhang.journal.shared.ArchiveProblem;
+
 import java.io.ByteArrayOutputStream;
 import java.awt.image.BufferedImage;
 import java.util.*;

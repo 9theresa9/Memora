@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- 仅 personal-journal；不部署、不合并 main、不改生产库；保留旧分支、Thymeleaf 入口及 demo/prod 隔离。
+- 范围限定在 Memora。不部署、不合并 main、不改生产库。保留旧分支、Thymeleaf 入口及 demo/prod 隔离。
 - API.md 是基线契约；44 个 /api 操作之外的 HTML、媒体/导出及 10 个 CLI 同样保留。
 - 保留 owner 隔离、CSRF、X-Archive-Account、submission key 幂等、版本冲突、草稿转换原子性、未知写入结果只读核对。
 - 保留原图磁盘字节、0700/0600、软链接拒绝、硬链接发布、quota/reserve、异常后 orphan 保留策略；不更改密码、格式、GC 或业务规则。

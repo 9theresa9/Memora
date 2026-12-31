@@ -1,5 +1,10 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.archive.application.ArchiveService;
+import com.jianzhang.journal.archive.application.Forms;
+import com.jianzhang.journal.backup.ExportService;
+import com.jianzhang.journal.shared.ArchiveProblem;
+
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.time.*;
@@ -20,8 +25,8 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @EnabledIfEnvironmentVariable(named="MYSQL_TEST_URL", matches="jdbc:mysql:.*")
-class MySqlIntegrationTest {
-    @DynamicPropertySource static void mysql(DynamicPropertyRegistry p) {
+public class MySqlIntegrationTest {
+    @DynamicPropertySource public static void mysql(DynamicPropertyRegistry p) {
         p.add("spring.datasource.url", () -> System.getenv("MYSQL_TEST_URL"));
         p.add("spring.datasource.username", () -> System.getenv("MYSQL_TEST_USERNAME"));
         p.add("spring.datasource.password", () -> System.getenv("MYSQL_TEST_PASSWORD"));

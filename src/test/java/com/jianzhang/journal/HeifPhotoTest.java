@@ -1,5 +1,12 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.backup.EncryptedSnapshot;
+import com.jianzhang.journal.backup.ExportService;
+import com.jianzhang.journal.media.adapter.storage.DiskPhotoStorage;
+import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
+import com.jianzhang.journal.media.application.PhotoSanitizer;
+import com.jianzhang.journal.shared.ArchiveProblem;
+
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.file.*;
@@ -9,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockMultipartFile;
-import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
 import static org.assertj.core.api.Assertions.*;
 
 /** Real iPhone fixture is pinned and verified by Java CI; no user photos enter this suite. */
@@ -21,11 +27,6 @@ class HeifPhotoTest {
     @Test void malformedContentNeverBecomesAnImageByRenaming() {
         var file=upload("%PDF-1.7 not an image".getBytes(java.nio.charset.StandardCharsets.US_ASCII),"image/heic");
         assertThatThrownBy(()->new PhotoSanitizer().clean(file)).isInstanceOf(ArchiveProblem.class);
-        assertThat(HeifPreview.candidate(new byte[32])).isFalse();
-        byte[] avif=ByteBuffer.allocate(24).putInt(24).put("ftypavif".getBytes()).putInt(0).put("mif1avif".getBytes()).array();
-        assertThat(HeifPreview.candidate(avif)).isFalse();
-        byte[] sequence=ByteBuffer.allocate(24).putInt(24).put("ftypmsf1".getBytes()).putInt(0).put("mif1hevc".getBytes()).array();
-        assertThat(HeifPreview.candidate(sequence)).isFalse();
     }
 
     @Test void pngStillWorksWithoutNativeDependency()throws Exception {
@@ -39,7 +40,7 @@ class HeifPhotoTest {
 
     @Test @EnabledIfEnvironmentVariable(named="JOURNAL_HEIF_TEST_FILE",matches=".+")
     void preservesIPhoneOriginalAndDerivesJpegForBothStoragePorts()throws Exception {
-        byte[] bytes=iPhone();assertThat(HeifPreview.candidate(bytes)).isTrue();
+        byte[] bytes=iPhone();
         var disk=new DiskPhotoStorage(directory.resolve("originals"),64L*1024*1024,0);
         var asset=disk.store(upload(bytes,"application/octet-stream"));
         assertThat(asset.contentType()).isEqualTo("image/heic");

@@ -10,6 +10,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Checks compiled dependencies, including method bodies, using the project's required JDK. */
 class ArchitectureBoundaryTest {
+    @Test void onlyTheApplicationEntryPointLivesInTheRootPackage() throws Exception {
+        Path root = Path.of("src/main/java/com/jianzhang/journal");
+        try (var sources = Files.list(root)) {
+            assertThat(sources.map(path -> path.getFileName().toString())
+                .filter(name -> name.endsWith(".java"))).containsExactly("JournalApplication.java");
+        }
+    }
+
     @Test void mediaPortsDependOnlyOnTheJdkAndOtherMediaPorts() throws Exception {
         Path port = Path.of("target/classes/com/jianzhang/journal/media/port");
         assertThat(port.resolve("PhotoUpload.class")).exists();

@@ -1,5 +1,8 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.backup.DatabaseSnapshot;
+import com.jianzhang.journal.backup.EncryptedSnapshot;
+import com.jianzhang.journal.media.adapter.storage.DiskPhotoStorage;
 import com.jianzhang.journal.media.port.PhotoStorage;
 
 import java.nio.file.Files;

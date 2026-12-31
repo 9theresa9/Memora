@@ -1,6 +1,11 @@
 package com.jianzhang.journal;
 
-import static com.jianzhang.journal.MemoryModels.*;
+import com.jianzhang.journal.archive.application.ArchiveService;
+import com.jianzhang.journal.archive.application.Forms;
+import com.jianzhang.journal.archive.application.MemoryService;
+import com.jianzhang.journal.shared.ArchiveProblem;
+
+import static com.jianzhang.journal.archive.application.MemoryModels.*;
 import static org.assertj.core.api.Assertions.*;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;

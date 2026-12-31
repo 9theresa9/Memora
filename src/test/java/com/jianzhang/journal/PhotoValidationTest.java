@@ -1,5 +1,10 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
+import com.jianzhang.journal.media.application.PhotoSanitizer;
+import com.jianzhang.journal.media.port.PhotoUpload;
+import com.jianzhang.journal.shared.ArchiveProblem;
+
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.nio.ByteBuffer;
@@ -7,8 +12,6 @@ import java.util.zip.CRC32;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
-import com.jianzhang.journal.media.port.PhotoUpload;
-import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
 import static org.assertj.core.api.Assertions.*;
 
 class PhotoValidationTest {

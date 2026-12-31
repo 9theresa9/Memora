@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.backup.DatabaseSnapshot;
+
 import java.nio.file.*;
 import java.time.*;
 import java.util.*;

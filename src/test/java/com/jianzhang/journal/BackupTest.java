@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.maintenance.Maintenance;
+
 import java.nio.file.*;
 import java.util.*;
 import java.sql.*;

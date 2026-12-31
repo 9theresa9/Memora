@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.backup.DatabaseSnapshot;
+
 import java.nio.file.Path;
 import java.util.List;
 import org.flywaydb.core.Flyway;

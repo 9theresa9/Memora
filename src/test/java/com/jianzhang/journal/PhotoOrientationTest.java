@@ -1,5 +1,9 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
+import com.jianzhang.journal.media.application.PhotoSanitizer;
+import com.jianzhang.journal.media.port.PhotoUpload;
+
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.*;
@@ -7,8 +11,6 @@ import javax.imageio.ImageIO;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockMultipartFile;
-import com.jianzhang.journal.media.port.PhotoUpload;
-import com.jianzhang.journal.media.adapter.web.MultipartPhotoUpload;
 import static org.assertj.core.api.Assertions.*;
 
 class PhotoOrientationTest {

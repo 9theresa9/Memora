@@ -1,5 +1,9 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.archive.application.ArchiveService;
+import com.jianzhang.journal.media.application.PhotoAssets;
+import com.jianzhang.journal.shared.ArchiveProblem;
+
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;

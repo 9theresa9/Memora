@@ -1,6 +1,6 @@
 # 简章 iPhone 功能对照和验收清单
 
-基线为 9theresa9/personal-journal 的 develop 提交 7ce2185ffa4a41df5cb1099d2c1786fe1ce468f7。第一版独立仓库标签 v1-book。先列验收目标，实测结果另见验证记录。
+基线为 9theresa9/Memora 的 develop 提交 7ce2185ffa4a41df5cb1099d2c1786fe1ce468f7。第一版独立仓库标签 v1-book。先列验收目标，实测结果另见验证记录。
 
 | Vue 入口与证据 | Java 契约 | 验收动作 |
 |---|---|---|

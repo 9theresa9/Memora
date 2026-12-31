@@ -13,4 +13,4 @@ Verification with portable Node 24.10.0:
 
 No application source/test assertions were changed for the earlier CRLF baseline issue: this isolated checkout was restored to exact Git blob bytes before changes. Existing test failures were not hidden with skips. No real browser or Java HTTP combination is claimed by these unit/transport checks; that remains later integration work.
 
-Workflow check: current personal-journal frontend/backend pushes run verification, without production deployment. No remote push, deployment or main merge occurred.
+At the time of verification, pushes to the Memora frontend and backend branches ran checks without deploying to production. No remote push, deployment or main merge occurred.

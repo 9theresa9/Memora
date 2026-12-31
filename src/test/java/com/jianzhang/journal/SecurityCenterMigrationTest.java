@@ -1,5 +1,7 @@
 package com.jianzhang.journal;
 
+import com.jianzhang.journal.security.SecurityEvents;
+
 import java.time.OffsetDateTime;
 import java.util.*;
 import org.flywaydb.core.Flyway;
