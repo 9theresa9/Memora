@@ -1,0 +1,16 @@
+{
+  "index": {
+    "request": "GET /api/fragments/changes",
+    "response": {"cursor":"39ff0350-004a-4a00-8bf7-30b99e8dea32","reset":true,"added":[],"removed":[]}
+  },
+  "draft": {
+    "request": "POST /api/drafts/caec1183-fd4f-4527-a5a0-390c15cd6274",
+    "body": {
+      "kind":"recall","revision":0,"submissionKey":"ce31857e-d952-4823-b391-cf86ae8ae21d",
+      "form":{"text":"","answer":"","question":0,"rows":[
+        {"body":"2018年去了海边","original":"2018年去了海边","speaker":"","date":"2018","title":"海边","stageId":null,"selected":true}
+      ]}
+    },
+    "responseFields": {"kind":"recall","revision":1,"attempt":null,"target":{"status":"NEW","currentId":null,"currentVersion":null}}
+  }
+}
