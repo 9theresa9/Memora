@@ -1,5 +1,5 @@
 import {canonicalDate} from '../production/state.ts';
-import type {DatePrecision, FragmentDetail, ApiClient} from '../services/api.ts';
+import type {DatePrecision, FragmentDetail, ApiClient,Stage} from '../services/api.ts';
 
 export function dateFields(date:string) {
  const precision:DatePrecision=!date?'UNKNOWN':date.length===4?'YEAR':date.length===7?'MONTH':'DAY';
@@ -11,6 +11,8 @@ export function suggestDate(body:string) {
  // Do not infer dates from transcript metadata, relative times or partial ranges.
  const text=body.replace(/^\s*(?:通话(?:日期|时间)|录音时间|会议时间|导出时间|Call date|Recorded on|Date)\s*[:：].*$/gim,'')
   .replace(/^\s*\[\d{4}[-/]\d{1,2}[-/]\d{1,2}[^\]]*\]/gm,'');
+ // A missing right-hand year or month must not turn a span into a single date.
+ if(/\d\s*(?:年|月|日|号)\s*(?:到|至|和|或|、|[-~～—–])\s*\d|\d{4}\s*(?:到|至|~|～|—|–|-)\s*\d{4}|\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?\s*(?:到|至|~|～|—|–)\s*\d/.test(text))return '';
  for(const match of text.matchAll(/(?:^|[^\d])(\d{4})(?:\s*年(?:\s*(\d{1,2})\s*月(?:\s*(\d{1,2})\s*[日号])?)?|[-/.](\d{1,2})(?:[-/.](\d{1,2}))?)(?!\d)/g)){
   const [,year,cm,cd,m=cm,d=cd]=match;
   const date=year+(m?'-'+pad(m):'')+(d?'-'+pad(d):'');
@@ -39,13 +41,13 @@ export function passages(input:string,max=2000):Passage[]{
  const captions=/^\s*WEBVTT|^\s*[\d:.,]+\s*-->\s*[\d:.,]+/m.test(text);
  const clean=captions?text.replace(/^WEBVTT.*$/gm,'').replace(/^(?:\d+[ \t]*\n)?[\d:.,]+[ \t]*-->.*$/gm,''):text;
  for(const line of clean.split('\n')){
-  if(!line.trim()||/^\s*(?:-{3,}|\*{3,})\s*$/.test(line)){flush();continue;}
+  if(!line.trim()||/^\s*(?:-{3,}|\*{3,})\s*$/.test(line)){flush();speaker='';continue;}
   if(/^\s*(?:通话日期|通话时间|录音时间|导出时间|会议时间|call date|recorded on|date)\s*[:：]/i.test(line)){
    flush();speaker='通话时间';lines.push(line);flush();speaker='';continue;
   }
   const match=line.match(/^\s*(?:\[[^\]]{1,35}\]\s*|\d{1,2}:\d{2}(?::\d{2})?\s*)?(?:\*\*)?([\p{L}][\p{L}\d_· -]{0,23}?)(?:\*\*)?\s*[:：](?!\/\/)/u);
   const name=match?.[1].trim();
-  if(name&&!/^(?:日期|时间|地点|标题|备注|感受|经历|正文|http|https)$/i.test(name)){
+  if(name&&!/^(?:日期|时间|地点|人物|同行人|和谁|地址|拍摄地|标题|备注|感受|经历|正文|http|https)$/i.test(name)){
    flush();speaker=name;
   }else if(/^#{1,6}\s/.test(line)){flush();speaker='';}
   else if(!speaker&&/^\s*\d{4}(?:年|[-/.]\d)/.test(line)&&lines.some(l=>/^\s*\d{4}(?:年|[-/.]\d)/.test(l)))flush();
@@ -57,12 +59,53 @@ export function passages(input:string,max=2000):Passage[]{
 export interface Candidate extends Passage {
  key:string; convertKey:string; source:string; files:File[]; original:string;
  date:string; stage:string; title:string; selected:boolean; duplicate:boolean;
- saved?:FragmentDetail; frozen:boolean; done:boolean; error:string;
+ batched?:boolean; attached?:string; saved?:FragmentDetail; frozen:boolean; done:boolean; error:string;
+}
+export function suggested(speaker:string){
+ return !/^(?:dot|助手|assistant|通话时间)$/i.test(speaker);
+}
+export function normalText(body:string){
+ return body.normalize('NFC').replace(/\p{White_Space}+/gu,' ').replace(/^ | $/g,'')
+  .replace(/^(?:\[\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?\]|\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?(?= |$)) */,'');
+}
+export async function digest(text:string){
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+ return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+}
+export function hints(body:string,date:string,stages:Stage[]){
+ const year=Number(date.slice(0,4));
+ const matches=year?stages.filter(s=>s.startYear!=null&&s.startYear<=year&&
+   (s.ongoing?year<=new Date().getFullYear():s.endYear!=null&&s.endYear>=year)):[];
+ const people=body.match(/(?:人物|同行人|和谁|朋友)[：:]\s*([^，。；、\n]{1,20})/u)?.[1]
+  ||body.match(/(?:我和|我跟|我与)([\p{Script=Han}]{1,5}?)(?=一起|去了|来到|在|去)/u)?.[1];
+ const place=body.match(/(?:地点|地址|拍摄地)[：:]\s*([^，。；\n]{1,30})/u)?.[1]
+  ||body.match(/(?:去了|来到|抵达)([\p{Script=Han}]{2,10}?)(?=[，。、！\s]|旅行|旅游|看海|上学|$)/u)?.[1];
+ return {people,place,stage:matches.length===1?matches[0]:undefined};
+}
+function firstLine(body:string,speaker:string){
+ const line=normalText(body.split('\n')[0]);
+ const narrative=speaker?line.replace(/^(?:\*\*)?[^：:]{1,28}[：:]\s*/,''):line;
+ return Array.from(narrative||line).slice(0,30).join('');
+}
+export function splitCandidate(row:Candidate,at:number){
+ const parts=[row.body.slice(0,at),row.body.slice(at)];
+ if(row.files.length||row.frozen||row.done||parts.some(p=>!p.trim()))return [];
+ const manual=row.date!==suggestDate(row.original);
+ return parts.map((body,i)=>{
+  const part=candidate({body,speaker:row.speaker},row.source);
+  part.selected=row.selected;part.stage=row.stage;
+  if(manual)part.date=row.date;
+  if(!i){
+   if(row.body!==row.original)part.original=row.original;
+   if(row.title!==firstLine(row.original,row.speaker))part.title=row.title;
+  }
+  return part;
+ });
 }
 export function candidate(part:Passage,source:string,files:File[]=[],date=suggestDate(part.body)):Candidate {
  return {...part,key:crypto.randomUUID(),convertKey:crypto.randomUUID(),source,files,
-  original:part.body,date,stage:'',title:Array.from(part.body.split('\n')[0]).slice(0,30).join(''),
-  selected:!/^(?:dot|助手|assistant|通话时间)$/i.test(part.speaker),
+  original:part.body,date,stage:'',title:firstLine(part.body,part.speaker),
+  selected:suggested(part.speaker),
   duplicate:false,frozen:false,done:false,error:''};
 }
 export function combine(parts:Candidate[]){
@@ -77,24 +120,45 @@ export function combine(parts:Candidate[]){
  if(parts.every(p=>p.stage===parts[0].stage))merged.stage=parts[0].stage;
  return merged;
 }
-export function duplicates(rows:Candidate[],existing:FragmentDetail[]){
- const norm=(s:string)=>s.trim().normalize('NFC').replace(/\s+/g,' ');
- const known=new Set(existing.map(item=>norm(item.fragment.body)));
+export function duplicates(rows:Candidate[],existing:FragmentDetail[],matched:ReadonlySet<string>=new Set()){
+ const known=new Set(existing.map(item=>normalText(item.fragment.body)));
  for(const row of rows){
   if(row.files.length)continue;
-  const text=norm(row.body);
-  const duplicate=known.has(text);
+  const text=normalText(row.body);
+  const duplicate=known.has(text)||matched.has(text);
   if(duplicate&&!row.duplicate&&!row.frozen)row.selected=false;
   row.duplicate=duplicate;
   known.add(text);
  }
 }
+export async function collectBatch(rows:Candidate[],client:Pick<ApiClient,'collectFragments'>){
+ const items=rows.map(row=>({
+  submissionKey:row.key,body:row.body,...dateFields(row.date),
+  conversion:row.stage?{version:0,submissionKey:row.convertKey,stageId:row.stage,title:row.title,feelings:''}:undefined
+ }));
+ for(const row of rows){row.frozen=true;row.batched=true;row.error='';}
+ const saved=await client.collectFragments(items);
+ if(!Array.isArray(saved)||saved.length!==items.length||items.some(({body,conversion},i)=>{
+  const f=saved[i]?.fragment;
+  return !f?.id||f.deleted||f.body!==body||!!f.convertedEntryId!==!!conversion;
+ }))throw new Error('无法核对整批结果，请用原内容重试。');
+ rows.forEach((row,i)=>{row.saved=saved[i];row.done=true;});
+}
+export function nextBatch(rows:Candidate[],offset:number){
+ const group:Candidate[]=[];
+ for(const row of rows.slice(offset,offset+20)){
+  if(row.files.length||row.saved||(row.frozen&&!row.batched))break;
+  group.push(row);
+ }
+ return group;
+}
 export function summarize(rows:Candidate[]){
  const years=new Map<string,number>();
  const savedYears=new Map<string,number>();
- let count=0,photos=0,done=0,repeated=0,unknown=0,chapters=0,savedPhotos=0,savedEntries=0;
+ let count=0,photos=0,done=0,repeated=0,unknown=0,chapters=0,savedPhotos=0,savedEntries=0,attached=0;
  for(const row of rows){
   if(row.done){
+   if(row.attached){attached+=row.files.length;continue;}
    done++;savedPhotos+=row.files.length;
    if(row.saved?.fragment.convertedEntryId)savedEntries++;
    const year=row.date?row.date.slice(0,4)+' 年':'时间待补';
@@ -109,7 +173,7 @@ export function summarize(rows:Candidate[]){
   const year=row.date.slice(0,4);
   years.set(year,(years.get(year)||0)+1);
  }
- return {count,photos,done,repeated,unknown,chapters,years:[...years].sort(),savedYears:[...savedYears].sort(),savedPhotos,savedEntries};
+ return {count,photos,done,attached,repeated,unknown,chapters,years:[...years].sort(),savedYears:[...savedYears].sort(),savedPhotos,savedEntries};
 }
 export function problem(row:Candidate){
  if(!row.body.trim()||row.body.length>10000)return '请填写 1 到 10000 字的正文。';
@@ -141,5 +205,5 @@ export async function collect(row:Candidate,client:Pick<ApiClient,'saveFragment'
 }
 
 export interface RecallWork {
- owner:string; text:string; answer:string; question:number; rows:Candidate[]; hashes:Set<string>;
+ owner:string; text:string; answer:string; question:number; rows:Candidate[]; hashes:Set<string>; page:number; tab:number;
 }

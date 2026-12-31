@@ -25,11 +25,11 @@ for(const kind of ['fragment','topic'] as const)test(`${kind} uncertain creation
  app.state.memoryDraft.form[kind==='fragment'?'body':'title']='later';await app.saveMemoryDraft();assert.deepEqual(requests[0],requests[1]);assert.equal(app.state.memoryDraft.form[kind==='fragment'?'body':'title'],'later');assert.equal(app.state.memoryDraft.id,kind==='fragment'?'saved-f':'saved-t');assert.equal(app.state.memoryDraft.attempt,undefined);
 });
 test('exact fragment retry clears only the confirmed draft and refreshes its saved list',async()=>{
- let calls=0,stored:any;const app=appWith({saveFragment:async(form:any)=>{stored??=fragment(form);if(++calls===1)throw new ApiError(503,'Unknown');return stored;},fragments:async()=>[stored],stages:async()=>[]});
+ let calls=0,stored:any;const app=appWith({saveFragment:async(form:any)=>{stored??=fragment(form);if(++calls===1)throw new ApiError(503,'Unknown');return stored;},fragmentPage:async()=>({items:[stored],page:0,hasNext:false}),stages:async()=>[]});
  app.state.memoryDraft=stateFns.createFragmentDraft();app.state.memoryDraft.form.body='first';await app.saveMemoryDraft();await app.saveMemoryDraft();assert.equal(app.state.memoryDraft,null);assert.equal(app.state.fragments[0].fragment.body,'first');
 });
 test('conversion uses frozen source/version/stage/key and duplicate clicks cannot start a second write',async()=>{
- let resolve!:(value:any)=>void;const requests:any[]=[];const app=appWith({convertFragment:async(id:string,form:any)=>{requests.push({id,form});return new Promise(r=>resolve=r);},fragments:async()=>[],stages:async()=>[]});
+ let resolve!:(value:any)=>void;const requests:any[]=[];const app=appWith({convertFragment:async(id:string,form:any)=>{requests.push({id,form});return new Promise(r=>resolve=r);},fragmentPage:async()=>({items:[],page:0,hasNext:false}),stages:async()=>[]});
  app.state.conversion=stateFns.createConversionDraft(fragment());app.state.conversion.form.stageId='stage1';const task=app.saveConversion();await app.saveConversion();assert.equal(requests.length,1);app.state.conversion.form.stageId='later-stage';assert.equal(requests[0].form.stageId,'stage1');resolve(fragment({convertedEntryId:'entry1'}));await task;assert.equal(app.state.conversion.form.stageId,'later-stage','later conversion edits remain available after original save');assert.match(app.notice.value,/原片段|原始/);
 });
 test('new drafts participate in cancellation and unknown-result navigation guards',async()=>{
@@ -42,7 +42,7 @@ test('cross-account rejection clears fragment/topic records and all new drafts',
  const app=appWith({saveFragment:async()=>{throw new ApiError(401,'Changed',{},'SESSION_CHANGED');}});app.state.fragments=[fragment()];app.state.memoryDraft=stateFns.createFragmentDraft();app.state.memoryDraft.form.body='alice';app.state.conversion=stateFns.createConversionDraft(fragment());await app.saveMemoryDraft();assert.equal(app.state.username,null);assert.deepEqual(app.state.fragments,[]);assert.equal(app.state.memoryDraft,null);assert.equal(app.state.conversion,null);
 });
 test('same-account reauthentication preserves an uncertain memory draft and its exact retry payload',async()=>{
- const app=appWith({saveFragment:async()=>{throw new ApiError(0,'Unknown');},login:async()=>({username:'alice'}),fragments:async()=>[],stages:async()=>[]});app.state.memoryDraft=stateFns.createFragmentDraft();app.state.memoryDraft.form.body='private';await app.saveMemoryDraft();const draft=app.state.memoryDraft;app.failure(new ApiError(401,'Expired'));app.username.value='alice';await app.signIn();assert.equal(app.state.memoryDraft,draft);assert.equal(app.state.memoryDraft.attempt.uncertain,true);
+ const app=appWith({saveFragment:async()=>{throw new ApiError(0,'Unknown');},login:async()=>({username:'alice'}),fragmentPage:async()=>({items:[],page:0,hasNext:false}),stages:async()=>[]});app.state.memoryDraft=stateFns.createFragmentDraft();app.state.memoryDraft.form.body='private';await app.saveMemoryDraft();const draft=app.state.memoryDraft;app.failure(new ApiError(401,'Expired'));app.username.value='alice';await app.signIn();assert.equal(app.state.memoryDraft,draft);assert.equal(app.state.memoryDraft.attempt.uncertain,true);
 });
 for(const kind of ['fragment','topic'] as const)for(const committed of [true,false])test(`${kind} ambiguous edit recovery reads the server and explicitly rebases without duplicate photos (${committed?'committed':'not committed'})`,async()=>{
  const file=new File(['private'],'p.png',{type:'image/png'});const original=kind==='fragment'?fragment():topic({title:'Before',description:'',entryIds:['e1']});
@@ -61,7 +61,7 @@ test('unresolved previously attempted photos stay in memory and block accidental
  let calls=0;const app=appWith({saveFragment:async()=>{calls++;return fragment();}});app.state.memoryDraft=stateFns.createFragmentDraft();const photo=new File(['private'],'p.png',{type:'image/png'});app.state.memoryDraft.heldFiles=[photo];app.state.memoryDraft.form.body='kept';await app.saveMemoryDraft();assert.equal(calls,0);assert.equal(app.state.memoryDraft.form.body,'kept');assert.deepEqual(app.state.memoryDraft.heldFiles,[photo]);assert.match(app.error.value,/逐张核对/);
 });
 test('lost conversion response remains explicitly recoverable after same-account login discovers the linked entry',async()=>{
- const linked=fragment({convertedEntryId:'already-created',version:1});const app=appWith({convertFragment:async()=>{throw new ApiError(0,'Lost response');},login:async()=>({username:'alice'}),fragments:async()=>[linked],stages:async()=>[]});
+ const linked=fragment({convertedEntryId:'already-created',version:1});const app=appWith({convertFragment:async()=>{throw new ApiError(0,'Lost response');},login:async()=>({username:'alice'}),fragmentPage:async()=>({items:[linked],page:0,hasNext:false}),stages:async()=>[]});
  app.state.conversion=stateFns.createConversionDraft(fragment());app.state.conversion.form.stageId='s1';await app.saveConversion();const attempt=app.state.conversion.attempt;
  app.failure(new ApiError(401,'Expired'));app.username.value='alice';await app.signIn();assert.equal(app.state.conversion.attempt,attempt);assert.equal(app.resolvedConversion.value.fragment.convertedEntryId,'already-created');
  app.acknowledgeConversion();assert.ok(app.state.conversion,'declining explicit resolution preserves the draft');
