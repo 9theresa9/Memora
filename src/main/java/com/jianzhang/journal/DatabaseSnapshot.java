@@ -386,12 +386,13 @@ final class DatabaseSnapshot {
             Instant created=(Instant)row.get("created_at"),updated=(Instant)row.get("updated_at"),expires=(Instant)row.get("expires_at");
             if(updated.isBefore(created)||!expires.equals(updated.plus(Duration.ofDays(7))))throw new IOException("Invalid draft retention timestamps");
             if(expires.isAfter(inspectedAt)&&activeDraftCounts.merge(owner,1,Integer::sum)>50)throw new IOException("Too many active drafts");
-            Map<Object,Object> targets=switch(kind){case "entry"->entries;case "fragment"->fragments;case "topic"->topics;default->throw new IOException("Invalid draft kind");};
+            Map<Object,Object> targets=switch(kind){case "entry"->entries;case "fragment"->fragments;case "topic"->topics;case "recall"->Map.of();default->throw new IOException("Invalid draft kind");};
             reference(targets,target,owner);draftReferences(payload.path("form"),owner);
             if(!payload.path("attempt").isNull())draftReferences(payload.path("attempt").path("form"),owner);
             draftIds.add(row.get("id"));
         }
         private void draftReferences(tools.jackson.databind.JsonNode form,String owner)throws IOException {
+            for(var row:form.path("rows"))draftReferences(row,owner);
             var stage=form.get("stageId");if(stage!=null&&!stage.isNull()&&!stage.asString().isEmpty())reference(stages,stage.asString(),owner);
             var refs=form.get("entryIds");if(refs!=null)for(var entry:refs)reference(entries,entry.asString(),owner);
         }

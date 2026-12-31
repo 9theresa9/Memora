@@ -47,6 +47,23 @@ class DraftApiTest {
             db.update("DELETE FROM users WHERE username=?",who);
         }
     }
+    @Test void recallIsExplicitPrivateAndRevisionChecked() throws Exception {
+        String path="/api/drafts/"+key();
+        var example=json.readTree(getClass().getResourceAsStream("/contracts/recall-sync.json")).path("draft").path("body");
+        mvc.perform(write(path,example)).andExpect(status().isOk()).andExpect(jsonPath("$.target.status",is("NEW")));
+        mvc.perform(write(path,example)).andExpect(status().isOk()).andExpect(jsonPath("$.revision",is(1)));
+        ((tools.jackson.databind.node.ObjectNode)example.path("form")).put("text","changed");
+        mvc.perform(write(path,example)).andExpect(status().isConflict());
+        mvc.perform(get("/api/drafts").with(user(owner))).andExpect(jsonPath("$",hasSize(0)));
+        mvc.perform(get("/api/drafts?kind=recall").with(user(owner))).andExpect(jsonPath("$",hasSize(1)));
+        mvc.perform(get(path).with(user("foreign"))).andExpect(status().isNotFound());
+        mvc.perform(write(path+"/recover",Map.of("revision",1))).andExpect(jsonPath("$.form.rows[0].date",is("2018")));
+        var row=(tools.jackson.databind.node.ObjectNode)example.path("form").path("rows").get(0);
+        row.put("files","x");
+        mvc.perform(write("/api/drafts/"+key(),example)).andExpect(status().isBadRequest());
+        row.remove("files");row.put("stageId",key());
+        mvc.perform(write("/api/drafts/"+key(),example)).andExpect(status().isNotFound());
+    }
     @Test void savesIncompleteTypedDraftAndExplicitRecoveryNeverCreatesFinalRecords() throws Exception {
         String id=key();Map<String,Object> request=draft("entry",0,Map.of("body","","title","a start","date","2024-","precision","DAY"));
         Instant beforeSave=Instant.now();

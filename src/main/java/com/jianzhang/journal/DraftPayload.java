@@ -51,6 +51,7 @@ public final class DraftPayload {
         try{return JSON.readTree(bytes);}catch(RuntimeException e){throw invalid();}
     }
     private static ObjectNode payload(String kind,String target,Long version,String key,JsonNode form,JsonNode attempt) {
+        if(kind.equals("recall")&&(target!=null||!absent(attempt)))throw invalid();
         ObjectNode result=JSON.createObjectNode();result.set("form",form(kind,form));
         if(absent(attempt))result.putNull("attempt");
         else {
@@ -69,7 +70,30 @@ public final class DraftPayload {
         if(JSON.writeValueAsBytes(result).length>MAX_BYTES)throw invalid();
         return result;
     }
+    private static final Set<String> ROW=Set.of("body","original","speaker","date","title","stageId","selected");
+    private static ObjectNode recall(JsonNode form) {
+        object(form,Set.of("text","answer","question","rows"));
+        text(form.get("text"),1000000,false);
+        text(form.get("answer"),1000000,false);
+        if(integer(form.get("question"))>Integer.MAX_VALUE)throw invalid();
+        JsonNode rows=form.path("rows");
+        if(!rows.isArray()||rows.size()>2000)throw invalid();
+        for(JsonNode row:rows){
+            object(row,ROW);
+            text(row.get("body"),10000,false);
+            text(row.get("original"),20000,false);
+            text(row.get("speaker"),48,false);
+            text(row.get("date"),10,false);
+            text(row.get("title"),120,false);
+            if(!row.has("stageId"))throw invalid();
+            nullableUuid(row.get("stageId"));
+            bool(row.get("selected"));
+        }
+        return (ObjectNode)form;
+    }
+
     private static ObjectNode form(String kind,JsonNode form) {
+        if(kind.equals("recall"))return recall(form);
         Map<String,Integer> fields=switch(kind){case "entry"->ENTRY;case "fragment"->FRAGMENT;case "topic"->TOPIC;default->throw invalid();};
         Set<String> allowed=new HashSet<>(fields.keySet());if(kind.equals("entry"))allowed.add("highlight");if(kind.equals("topic"))allowed.add("entryIds");
         object(form,allowed);ObjectNode clean=JSON.createObjectNode();
@@ -91,7 +115,7 @@ public final class DraftPayload {
         try{if(value==null||!UUID.fromString(value).toString().equals(value))throw invalid();return value;}
         catch(RuntimeException e){throw invalid();}
     }
-    static void kind(String value){if(value==null||!Set.of("entry","fragment","topic").contains(value))throw invalid();}
+    static void kind(String value){if(value==null||!Set.of("entry","fragment","topic","recall").contains(value))throw invalid();}
     private static void identity(String id,Long version){if((id==null)!=(version==null)||(version!=null&&version<0))throw invalid();}
     private static String nullableUuid(JsonNode value){return absent(value)?null:uuid(text(value,36,false));}
     private static Long nullableInteger(JsonNode value){return absent(value)?null:integer(value);}

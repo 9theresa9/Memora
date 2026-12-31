@@ -23,6 +23,11 @@ public class MemoryController {
     FragmentPage page(@RequestParam(defaultValue="false") boolean trash,@RequestParam(defaultValue="0") int page,Principal principal) {
         return memory.fragmentPage(principal.getName(),trash,page);
     }
+    @GetMapping("/fragments/changes")
+    ResponseEntity<MemoryService.Changes> changes(@RequestParam(defaultValue="") String since,Principal principal) {
+        var result=memory.changes(principal.getName(),since);
+        return result==null?ResponseEntity.noContent().build():ResponseEntity.ok(result);
+    }
     @GetMapping("/fragments/index")
     FragmentIndex index(@RequestParam(defaultValue="") String after,Principal principal) {
         return memory.fragmentIndex(principal.getName(),after);

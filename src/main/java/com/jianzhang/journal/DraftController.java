@@ -12,7 +12,10 @@ import org.springframework.web.bind.annotation.*;
 public class DraftController {
     private final DraftService drafts;
     public DraftController(DraftService drafts){this.drafts=drafts;}
-    @GetMapping List<DraftModels.Summary> list(Principal principal){return drafts.list(principal.getName());}
+    @GetMapping List<DraftModels.Summary> list(@RequestParam(defaultValue="") String kind,Principal principal){
+        if(!kind.isEmpty()&&!kind.equals("recall"))throw invalid();
+        return drafts.list(principal.getName(),kind.equals("recall"));
+    }
     @GetMapping("/{id}") DraftModels.Detail detail(@PathVariable String id,Principal principal){return drafts.detail(principal.getName(),id);}
     @PostMapping(value="/{id}",consumes=MediaType.APPLICATION_JSON_VALUE)
     DraftModels.Detail save(@PathVariable String id,HttpServletRequest request,Principal principal)throws IOException {

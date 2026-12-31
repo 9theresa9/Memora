@@ -37,7 +37,7 @@ class ApiContractTest {
         try (var resource = getClass().getResourceAsStream("/contracts/api-routes.json")) {
             assertThat(resource).isNotNull();
             String[] expected = new JsonMapper().readValue(new String(resource.readAllBytes(), StandardCharsets.UTF_8), String[].class);
-            assertThat(operations).hasSize(49).containsExactly(expected);
+            assertThat(operations).hasSize(50).containsExactly(expected);
         }
     }
 

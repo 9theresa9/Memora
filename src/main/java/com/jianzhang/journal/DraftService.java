@@ -27,8 +27,9 @@ public class DraftService {
     private static final String METADATA="id,kind,target_id,target_version,submission_key,revision,NULL AS payload_json,created_at,updated_at,expires_at";
 
     @Transactional(readOnly=true)
-    public List<Summary> list(String owner) {
-        return db.query("SELECT "+METADATA+" FROM server_drafts WHERE owner=? AND expires_at>? ORDER BY updated_at DESC,id LIMIT 50",ROW,
+    public List<Summary> list(String owner,boolean recall) {
+        String filter=recall?"kind='recall'":"kind<>'recall'";
+        return db.query("SELECT "+METADATA+" FROM server_drafts WHERE owner=? AND expires_at>? AND "+filter+" ORDER BY updated_at DESC,id LIMIT 50",ROW,
             owner,time(Instant.now())).stream().map(r->new Summary(r.id,r.kind,r.revision,r.targetId,r.targetVersion,r.key,
                 r.created.toString(),r.updated.toString(),r.expires.toString(),target(owner,r))).toList();
     }
@@ -125,6 +126,7 @@ public class DraftService {
         if(!attempt.isNull())collectReferences(refs,attempt.get("form"));return refs;
     }
     private void collectReferences(Map<String,Set<String>> refs,JsonNode form) {
+        for(JsonNode row:form.path("rows"))collectReferences(refs,row);
         JsonNode stage=form.get("stageId");if(stage!=null&&stage.isString()&&!stage.asString().isEmpty())refs.computeIfAbsent("stages",key->new HashSet<>()).add(stage.asString());
         JsonNode entries=form.get("entryIds");if(entries!=null)for(JsonNode id:entries)refs.computeIfAbsent("entries",key->new HashSet<>()).add(id.asString());
     }
@@ -133,6 +135,7 @@ public class DraftService {
     }
     private record TargetRow(String id,long version,boolean deleted,boolean converted) {}
     private Target target(String owner,Row draft) {
+        if(draft.kind.equals("recall"))return new Target("NEW",null,null);
         String table=table(draft.kind),extra=switch(draft.kind){case "entry"->"deleted_at,NULL AS converted_entry_id";case "fragment"->"deleted_at,converted_entry_id";default->"NULL AS deleted_at,NULL AS converted_entry_id";};
         List<TargetRow> rows=db.query("SELECT id,version,"+extra+" FROM "+table+" WHERE owner=? AND "+(draft.targetId==null?"submission_key":"id")+"=?",
             (r,n)->new TargetRow(r.getString("id"),r.getLong("version"),r.getObject("deleted_at")!=null,r.getString("converted_entry_id")!=null),owner,draft.targetId==null?draft.key:draft.targetId);
