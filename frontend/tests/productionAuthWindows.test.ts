@@ -291,6 +291,29 @@ test('a filtered collection keeps its view and focus only for an entry still on 
  app.unmount();
 });
 
+test('a replaced home shortcut never restores focus to a different shortcut or entry',async()=>{
+ const focused:string[]=[],scroll:number[]=[];
+ const app=makeApp({
+  session:async()=>({username:'alice'}),home:async()=>emptyHome(),
+  entry:async()=>({entry:{id:'old',title:'旧记录',deleted:false},photos:[],removedPhotos:[],reflections:[]})
+ },undefined,{scrollTo:({top}:{top:number})=>scroll.push(top)});
+ await app.mount();
+ const link=(source:string,id:string)=>({
+  dataset:{readingSource:source},getAttribute:()=>`#/entries/${id}`,
+  focus:()=>focused.push(source),getBoundingClientRect:()=>({top:25,bottom:60})
+ });
+ app.main.value={focus(){},querySelectorAll:()=>[link('continue','old'),link('recent','new')]};
+ app.navigate('#/');await flush();
+ app.navigate('#/entries/old',false,{hash:'#/',leafId:'old',pageTop:490,source:'recent'});
+ await flush();
+ app.returnToReadingOrigin({button:0,preventDefault(){}});
+ await flush();await vue.nextTick();
+ assert.equal(app.acceptedHash.value,'#/');
+ assert.deepEqual(focused,[]);
+ assert.equal(scroll.at(-1),0);
+ app.unmount();
+});
+
 test('actual timeline and annual templates route nested-anchor clicks and restore their reading positions',async()=>{
  const leaf=(id:string)=>({entry:{id,title:id,deleted:false,dateLabel:'2025 年 5 月',occurredOn:'2025-05-01',precision:'DAY',highlight:id==='one',categoryLabel:'日常',body:id,feelings:'真实感受'},photos:[],removedPhotos:[],reflections:[]});
  const items=[leaf('one'),leaf('two'),leaf('three')],hash='#/timeline?stageId=stage&q=keep&page=2';
@@ -298,7 +321,9 @@ test('actual timeline and annual templates route nested-anchor clicks and restor
  const page=()=>({items:missing?items.slice(0,2):items,page:2,hasNext:false});
  const location={hash:'#/settings',pathname:'/app/',search:''};
  const marks:{state:any;hash:string}[]=[];let cursor=0;
- const history={state:null as any,replaceState(state:any,_:string,url:string){location.hash=url.slice(url.indexOf('#'));this.state=state;marks[cursor]={state,hash:location.hash};},pushState(state:any,_:string,url:string){marks.splice(++cursor);this.replaceState(state,'',url);},go(offset:number){cursor+=offset;const mark=marks[cursor];this.state=mark.state;location.hash=mark.hash;}};
+ const history={state:null as any,replaceState(state:any,_:string,url:string){location.hash=url.slice(url.indexOf('#'));this.state=state;marks[cursor]={state,hash:location.hash};},pushState(state:any,_:string,url:string){marks.splice(++cursor);this.replaceState(state,'',url);},
+  back(){this.go(-1);app.historyNavigation();},
+  go(offset:number){cursor+=offset;const mark=marks[cursor];this.state=mark.state;location.hash=mark.hash;}};
  const app=makeApp({session:async()=>({username:'alice'}),entries:async(filters:any)=>hold&&filters?.year?await new Promise(resolve=>release=resolve):page(),review:async(year:number)=>({year:year||2025,years:[2026,2025],total:3,highlights:1,stageCount:1,categoryCounts:[],entries:[items[0].entry]}),stages:async()=>[],entry:async(id:string)=>leaf(id)},undefined,{matchMedia:()=>({matches:true})},{location,history});
  await app.mount();app.navigate(hash);await flush();
  class TestElement{
@@ -351,6 +376,7 @@ test('actual timeline and annual templates route nested-anchor clicks and restor
   assert.equal(dispatchClick(textChild).defaultPrevented,true);await flush();await vue.nextTick();
   assert.equal(app.route.value.kind,'entry');assert.equal(app.entryOrigin.value?.hash,hash);assert.equal(app.entryOrigin.value?.leafId,'three');
   const back=find(root,x=>x.tag==='a'&&x.props.href===hash&&x.props.class==='j-back-link');assert.ok(back);dispatchClick(back);await flush();await vue.nextTick();
+  assert.equal(cursor,1,'return reuses the timeline history entry');
   assert.equal(app.route.value.kind,'timeline');assert.equal(app.timelineInitialId.value,'three');assert.equal(app.sectionMotion.value,'');
   assert.ok(find(root,x=>x.tag==='button'&&String(x.props['aria-label']).includes('three')&&x.props['aria-current']==='true'));
   app.navigate('#/review');await flush();await flush();await vue.nextTick();
