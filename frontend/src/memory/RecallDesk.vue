@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import {computed,nextTick,onBeforeUnmount,ref,watch} from 'vue';
-import {api,ApiError,type FragmentDetail,type Stage} from '../services/api';
-import {candidate,collect,combine,duplicates,passages,problem,summarize,type Candidate,type RecallWork} from './recall';
+import {computed,nextTick,onBeforeUnmount,onMounted,ref,toRef,watch} from 'vue';
+import {api,ApiError,type Shortcut,type Stage} from '../services/api';
+import {candidate,collect,collectBatch,nextBatch,combine,hints,splitCandidate,suggested,passages,problem,summarize,type Candidate,type RecallWork} from './recall';
 import {inspectShot,photoGroups,readNotes} from './recallFiles';
+import {createEntryDraft} from '../production/state';
+import {readIndex,duplicateChecker} from './recallIndex';
+import {horizontalSwipe} from '../album/swipe';
 import RecallPhoto from './RecallPhoto.vue';
 
-const props=defineProps<{work:RecallWork;existing:FragmentDetail[];stages:Stage[];active:boolean}>();
+const props=defineProps<{work:RecallWork;period:string;stages:Stage[];active:boolean}>();
 const emit=defineEmits<{busy:[value:boolean];auth:[]}>();
 const work=props.work,rows=work.rows;
 const tabs=['通话与旧文','旧照片','每日一问'];
@@ -15,7 +18,7 @@ const questions=[
  '有没有一个当时很小、后来却改变了你的决定？','第一次靠自己赚到钱，你拿它做了什么？',
  '如果能再听一次某个人的声音，你想听哪句话？','哪一间住过的屋子，你还记得它的气味？',
 ];
-const tab=ref(0),page=ref(0),message=ref(''),warnings=ref<string[]>([]),busy=ref(false),paused=ref(false);
+const tab=toRef(work,'tab'),page=toRef(work,'page'),message=ref(''),warnings=ref<string[]>([]),busy=ref(false),paused=ref(false);
 const question=computed(()=>questions[work.question%questions.length]);
 const preview=ref<HTMLElement>(),paper=ref<HTMLElement>();
 const limit=6;
@@ -29,12 +32,117 @@ let alive=true;
 function running(){return alive&&props.active&&!paused.value;}
 function setBusy(value:boolean){busy.value=value;if(alive)emit('busy',value);}
 watch(()=>props.active,active=>{if(!active&&busy.value)paused.value=true;});
-onBeforeUnmount(()=>{alive=false;emit('busy',false);});
+onBeforeUnmount(()=>{alive=false;controller.abort();emit('busy',false);});
+const direction=ref(1);
+const turns=horizontalSwipe(delta=>{
+ const start=(page.value+delta)*limit;
+ if(!busy.value&&start>=0&&start<rows.length)show(start);
+});
 function show(index:number,top=false){
+ direction.value=index>=page.value*limit?1:-1;
  page.value=Math.floor(index/limit);
  nextTick(()=>(top?preview:paper).value?.focus());
 }
-function checkDuplicates(){duplicates(rows,props.existing);}
+const controller=new AbortController();
+const checking=ref(true),indexError=ref(false);
+const compare=duplicateChecker(rows);
+const suggestions=computed(()=>visible.value.map(row=>hints(row.body,row.date,props.stages)));
+let history:Awaited<ReturnType<typeof readIndex>>|undefined,check=0,indexRequest=0;
+async function checkDuplicates(){
+ if(!history)return;
+ const current=++check;
+ checking.value=true;
+ try{await compare(history.hashes);}
+ catch{indexError.value=true;}
+ finally{if(current===check)checking.value=false;}
+}
+async function loadIndex(){
+ const request=++indexRequest;check++;history=undefined;checking.value=true;indexError.value=false;
+ try{
+  const data=await readIndex(api,controller.signal);
+  if(!alive||request!==indexRequest)return;
+  history=data;await checkDuplicates();
+ }catch(e){
+  if(!alive||request!==indexRequest)return;
+  checking.value=false;indexError.value=true;
+  if(e instanceof ApiError&&[401,403].includes(e.status))emit('auth');
+ }
+}
+// The visual viewport shrinks above the iOS keyboard. Only adjust a
+// focused field when it is obscured, leaving native reading scroll alone.
+let frame=0;
+function fitField(){
+ cancelAnimationFrame(frame);
+ frame=requestAnimationFrame(()=>{
+  const field=document.activeElement,viewport=window.visualViewport;
+  if(!viewport||!field?.matches('.recall textarea,.recall input:not([type=checkbox])'))return;
+  const rect=field.getBoundingClientRect(),top=viewport.offsetTop+16,bottom=top+viewport.height-32;
+  if(rect.height>bottom-top)return;
+  const dy=rect.bottom>bottom?rect.bottom-bottom:Math.min(0,rect.top-top);
+  if(dy)window.scrollBy({top:dy,behavior:'instant'});
+ });
+}
+onMounted(()=>{
+ void loadIndex();
+ window.visualViewport?.addEventListener('resize',fitField);
+});
+onBeforeUnmount(()=>{
+ window.visualViewport?.removeEventListener('resize',fitField);
+ cancelAnimationFrame(frame);
+});
+function clear(){
+ if(!window.confirm('清空本页的拾忆预览和重试信息？已经收录的内容不受影响。'))return;
+ rows.splice(0);work.text=work.answer='';work.hashes.clear();work.page=0;
+ message.value='';warnings.value=[];target.value=null;void loadIndex();
+}
+function assignSuggested(){
+ for(const row of selected.value)if(!row.stage&&!row.frozen)row.stage=hints(row.body,row.date,props.stages).stage?.id||'';
+}
+const target=ref<Candidate|null>(null),query=ref(''),choices=ref<Shortcut[]>([]);
+function pickEntry(row:Candidate){
+ target.value=row;choices.value=[];query.value='';
+}
+async function search(){
+ const text=query.value.trim();
+ if(!text||busy.value)return;
+ setBusy(true);paused.value=false;choices.value=[];
+ try{
+  if((await api.session()).username!==work.owner){emit('auth');return;}
+  if(!running())return;
+  const hits=await api.suggestions(text,'',controller.signal);
+  if(running()){choices.value=hits;message.value=hits.length?'请选择要加入照片的经历。':'没有找到匹配的经历。';}
+ }catch(e){report(e);}
+ finally{setBusy(false);}
+}
+function report(reason:unknown){
+ message.value=reason instanceof Error?reason.message:'暂时无法读取经历。';
+ if(reason instanceof ApiError&&[401,403].includes(reason.status))emit('auth');
+}
+async function attach(row:Candidate,id:string){
+ if(busy.value||!props.active||row.frozen||!row.files.length||!rows.includes(row))return;
+ paused.value=false;setBusy(true);
+ let sent=false;
+ try{
+  if((await api.session()).username!==work.owner){emit('auth');return;}
+  if(!running())return;
+  const {entry,photos}=await api.entry(id,false,controller.signal);
+  if(!running()||entry.deleted||entry.id!==id)return;
+  if(photos.length+row.files.length>6){message.value='这段经历的照片将超过 6 张，请先单独分出。';return;}
+  if(!window.confirm('将 '+row.files.length+' 张原图添加到「'+entry.title+'」'+entry.dateLabel+'？仅追加照片，不新建片段。'))return;
+  if(!running())return;
+  sent=true;
+  const result=await api.saveEntry(createEntryDraft(entry).form,id,row.files);
+  if(result.entry.id!==id||result.entry.version<=entry.version)throw Error('未能确认添加结果。');
+  row.attached=id;row.frozen=row.done=true;row.selected=false;target.value=null;
+  message.value='照片已加入「'+entry.title+'」。';
+ }catch(e){
+  report(e);
+  if(sent&&(!(e instanceof ApiError)||!e.status||e.status>=500)){
+   row.frozen=true;row.selected=false;row.attached=id;
+   row.error='添加结果未确认，请先打开经历核对已有原图。';
+  }
+ }finally{setBusy(false);}
+}
 function append(items:Candidate[]){
  if(!items.length){message.value='没有找到可整理的正文。';return false;}
  if(rows.length+items.length>2000){message.value='一次预览最多 2000 段，请将原文分批整理。';return false;}
@@ -91,7 +199,7 @@ async function filesChosen(event:Event,photos:boolean){
  }finally{setBusy(false);}
 }
 function choose(speaker:string|null){
- for(const row of rows)if(!row.done)row.selected=speaker!==null&&!row.duplicate&&(!speaker||speaker===row.speaker);
+ for(const row of rows)if(!row.done)row.selected=!row.attached&&speaker!==null&&!row.duplicate&&(speaker?speaker===row.speaker:suggested(row.speaker));
 }
 function merge(){
  if(!mergeable.value)return;
@@ -100,7 +208,7 @@ function merge(){
  if(!merged)return;
  if(!window.confirm('合并勾选的 '+parts.length+' 段，按预览顺序保留文字和照片。日期不同时会留空，去向不同时只存片段箱。继续吗？'))return;
  for(const part of parts.slice(1))rows.splice(rows.indexOf(part),1);
- rows.splice(index,1,merged);checkDuplicates();show(index);
+ target.value=null;rows.splice(index,1,merged);checkDuplicates();show(index);
 }
 function separatePhoto(row:Candidate,position:number){
  if(row.frozen||row.files.length<2||rows.length>=2000)return;
@@ -116,10 +224,10 @@ function separatePhoto(row:Candidate,position:number){
 }
 function split(row:Candidate,event:Event){
  const area=(event.currentTarget as HTMLElement).closest('article')!.querySelector('textarea')!;
- const at=area.selectionStart,parts=[row.body.slice(0,at),row.body.slice(at)];
- if(parts.some(p=>!p.trim())||rows.length>=2000){message.value='请先在正文中间点一下分段位置，每批最多 2000 段。';return;}
+ const parts=splitCandidate(row,area.selectionStart);
+ if(!parts.length||rows.length>=2000){message.value='请先在正文中间点一下分段位置，每批最多 2000 段。';return;}
  const index=rows.indexOf(row);
- rows.splice(index,1,...parts.map(body=>({...candidate({body,speaker:row.speaker},row.source),stage:row.stage})));
+ rows.splice(index,1,...parts);
  checkDuplicates();show(index);
 }
 function setStage(event:Event){
@@ -128,44 +236,51 @@ function setStage(event:Event){
  field.selectedIndex=0;
 }
 async function submit(){
- if(busy.value||!props.active||!selected.value.length)return;
+ if(busy.value||checking.value||indexError.value||!props.active||!selected.value.length)return;
  const batch=selected.value;
  const invalid=batch.find(r=>problem(r));
  if(invalid){message.value='请先检查标记的正文和日期。';show(rows.indexOf(invalid),true);return;}
  const s=stats.value;
  if(!window.confirm('收录 '+s.count+' 段文字、'+s.photos+' 张原图到当前账号的片段箱，其中 '+s.chapters+' 段还会转成章节经历。确认继续吗？'))return;
  paused.value=false;setBusy(true);preview.value?.focus();
- let current:Candidate|undefined,wasFrozen=false;
+ let group:Candidate[]=[];const frozen=new Set(batch.filter(row=>row.frozen));
  try{
   const session=await api.session();
   if(session.username!==work.owner){emit('auth');return;}
-  for(const [index,row] of batch.entries()){
-   if(!running())break;
-   current=row;wasFrozen=row.frozen;row.error='';message.value='收录中 · '+(index+1)+' / '+batch.length;
-   await collect(row,api,running);
+  for(let i=0;i<batch.length&&running();){
+   const row=batch[i];
+   group=history?.legacy?[]:nextBatch(batch,i);
+   const useBatch=group.length>1||row.batched;
+   if(row.batched&&!group.length)throw Error('请在支持批量收录的服务上重试。');
+   if(!useBatch)group=[row];
+   message.value='收录中 · '+(i+1)+(group.length>1?' – '+(i+group.length):'')+' / '+batch.length;
+   if(useBatch)await collectBatch(group,api);
+   else{row.error='';await collect(row,api,running);}
+   i+=group.length;
   }
   message.value=paused.value?'已暂停。核对后可以继续收录。':'已完成本批收录，可在片段箱查看原文。';
  }catch(reason){
   if(!alive)return;
   const msg=reason instanceof Error?reason.message:'保存失败';
   const status=reason instanceof ApiError?reason.status:0;
-  if(current){
+  for(const current of group){
    current.error=(current.saved?'原文已存入片段箱，转换尚未确认。':'')+msg;
-   if(!wasFrozen&&!current.saved&&[400,413,415,422].includes(status))current.frozen=false;
-   show(rows.indexOf(current),true);
+   if(!frozen.has(current)&&!current.saved&&[400,404,413,415,422].includes(status))current.frozen=false;
   }
+  if(group.length)show(rows.indexOf(group[0]),true);
   message.value='收录已暂停。'+msg+' 核对后可重试，或取消勾选出错项。';
   if(status===401||status===403)emit('auth');
  }finally{setBusy(false);}
 }
 </script>
 <template>
-<section class="recall" aria-label="拾忆">
+<section class="recall" @focusin="fitField" aria-label="拾忆">
  <header><h1>拾忆</h1><a class="j-text-link" href="#/fragments">片段箱 ↗</a></header>
  <fieldset :disabled="busy" class="capture">
   <div class="tools tabs"><button v-for="(name,i) in tabs" :key="name" :aria-pressed="tab===i" @click="tab=i">{{name}}</button></div>
   <div :key="tab" class="leaf">
    <template v-if="tab===0">
+    <p v-if="period" class="question">{{period}} 年，有哪些人和事想记下来？</p>
     <p>把和 Dot 的整段对话贴在这里。按说话人、空行分段，默认跳过标明 Dot 的提问。</p>
     <textarea v-model="work.text" aria-label="通话或旧文全文" rows="5" placeholder="Dot：你还记得第一次出远门吗？&#10;我：2018 年夏天，我坐上了去海边的火车。"></textarea>
     <div class="tools"><button class="primary" :disabled="!work.text.trim()" @click="addText">整理全文</button>
@@ -173,7 +288,7 @@ async function submit(){
      <small>TXT · Markdown · SRT · VTT · Word (.docx)</small></div>
    </template>
    <template v-else-if="tab===1">
-    <p>按原图里的拍摄日和大致坐标分组，每段最多 6 张。没有日期的照片留空，等你来补。</p>
+    <p>按原图里的拍摄日和大致坐标分组，每段最多 6 张。没有拍摄日的照片逐张放在末尾，等你来补。</p>
     <div class="tools"><label class="pick primary">选择旧照片<input type="file" multiple accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" @change="filesChosen($event,true)"></label>
      <small>每批最多 120 张 · 单张 8 MiB · JPEG、PNG、HEIC、HEIF</small></div>
     <small>仅在本页对原图去重，不查询地图。收录会保存原图，包括其中可能带有的位置。</small>
@@ -185,8 +300,14 @@ async function submit(){
      <button :disabled="!!work.answer.trim()" @click="work.question++">换一问</button></div>
    </template>
   </div>
-  <small>预览只留在本页，刷新后会清除。确认收录时才上传勾选的内容。</small>
+  <small>站内切换可继续整理。刷新、关闭标签页或退出账号会清除预览。确认后才上传。</small>
  </fieldset>
+ <div class="tools">
+  <small v-if="indexError" role="alert">暂时无法核对重复记录，原文仍在。</small>
+  <button v-if="indexError" :disabled="checking" @click="loadIndex">重试查重</button>
+  <small v-else-if="checking" role="status">正在核对重复片段，可以继续写…</small>
+  <button v-if="rows.length||work.text||work.answer" class="clear" :disabled="busy" @click="clear">清空预览</button>
+ </div>
  <div ref="preview" tabindex="-1" class="feedback">
   <p role="status">{{message}}</p><button v-if="busy" :disabled="paused" @click="paused=true">{{paused?'正在暂停…':'暂停'}}</button>
   <details v-if="warnings.length" open><summary>{{warnings.length}} 个文件未加入</summary><p v-for="(warning,i) in warnings" :key="i">{{warning}}</p></details>
@@ -197,35 +318,53 @@ async function submit(){
    <p>疑似重复 {{stats.repeated}} 段 · 已选中 {{stats.unknown}} 段时间待补</p>
    <div class="years"><span v-for="[year,count] in stats.years" :key="year">{{year}} 年 · {{count}} 段</span></div>
   </div>
+  <p v-if="stats.attached" class="receipt">已将 {{stats.attached}} 张原图加入已有经历。</p>
   <div v-if="stats.done" class="receipt">
    <p>已收录 {{stats.done}} 段、{{stats.savedPhotos}} 张照片，其中 {{stats.savedEntries}} 段已转为经历。</p>
    <div class="years"><span v-for="[label,count] in stats.savedYears" :key="label">{{label}} · {{count}} 段</span></div>
   </div>
   <fieldset :disabled="busy">
    <div class="tools">
-    <button @click="choose('')">选全部非重复</button><button @click="choose(null)">取消全选</button>
+    <button @click="choose('')">选非重复正文</button><button @click="choose(null)">取消全选</button>
     <select v-if="speakers.length" aria-label="按说话人勾选" @change="choose(($event.target as HTMLSelectElement).value);($event.target as HTMLSelectElement).selectedIndex=0">
      <option disabled selected>按说话人勾选</option><option v-for="name in speakers" :key="name" :value="name">只选 {{name}}</option>
     </select>
+    <button v-if="stages.length" @click="assignSuggested">按年份匹配章节</button>
     <button :disabled="!mergeable" @click="merge">合并所选片段</button>
     <select v-if="stages.length" aria-label="批量选择去向" @change="setStage">
      <option disabled selected>批量选择去向</option><option value="">只存片段箱</option><option v-for="stage in stages" :key="stage.id" :value="stage.id">{{stage.title}}</option>
     </select>
    </div>
-   <small>日期仅供核对，可填年、年月、完整日期或留空。疑似重复按本批及片段箱正文比对。可合并文字和照片，最多 6 张。拆分文字会重新建议日期。</small>
-   <div ref="paper" tabindex="-1" class="pages">
+   <small>日期仅供核对，可填年、年月、完整日期或留空。疑似重复按本批及片段箱正文比对。可合并文字和照片，最多 6 张。拆分会保留手填日期。章节只匹配年份明确且唯一的记录，不覆盖已选章节。</small>
+   <div ref="paper" tabindex="-1" class="pages" :class="{backward:direction<0}" v-on="turns">
     <article v-for="(row,index) in visible" :key="row.key" class="leaf">
-     <label class="source"><input type="checkbox" v-model="row.selected" :disabled="row.done">
+     <label class="source"><input type="checkbox" v-model="row.selected" :disabled="row.done||!!row.attached">
       {{page*limit+index+1}} · {{row.speaker||row.source}}
-      <b v-if="row.done">{{row.saved?.fragment.convertedEntryId?'已转为经历':'已收录'}}</b>
+      <b v-if="row.done">{{row.attached?'已加入经历':row.saved?.fragment.convertedEntryId?'已转为经历':'已收录'}}</b>
       <b v-else-if="row.duplicate">疑似重复</b><b v-else-if="row.frozen">待核对</b>
      </label>
      <div v-if="row.files.length" class="photos"><div v-for="(file,position) in row.files" :key="position">
       <RecallPhoto :file="file"/>
       <button v-if="row.files.length>1&&!row.frozen" :disabled="rows.length>=2000" :aria-label="'单独分出 '+file.name" @click="separatePhoto(row,position)">单独分出</button>
      </div></div>
+     <a v-if="row.attached" class="j-text-link" :href="'#/entries/'+row.attached">查看经历</a>
+     <template v-if="row.files.length&&!row.frozen&&!row.stage&&row.body===row.original&&row.body==='照片记录（'+row.files.length+' 张）'">
+      <button v-if="target!==row" @click="pickEntry(row)">加到已有经历</button>
+      <div v-else class="tools attach">
+       <input v-model="query" aria-label="搜索已有经历" placeholder="经历关键词" maxlength="200" @input="choices=[]" @keydown.enter.prevent="search">
+       <button :disabled="!query.trim()" @click="search">搜索</button>
+       <button @click="target=null">取消</button>
+       <button v-for="hit in choices" :key="hit.id" @click="attach(row,hit.id)">{{hit.title}} · {{hit.date||'日期待补'}}</button>
+       <small>只把原图加入选定经历，不修改文字、日期或章节。</small>
+      </div>
+     </template>
      <fieldset :disabled="row.frozen">
       <textarea v-model="row.body" aria-label="片段正文" rows="3" maxlength="10000" @change="checkDuplicates"></textarea>
+      <div class="tools clues" v-if="!row.frozen">
+       <span v-if="suggestions[index].people">人物 · {{suggestions[index].people}}</span>
+       <span v-if="suggestions[index].place">地点 · {{suggestions[index].place}}</span>
+       <button v-if="!row.stage&&suggestions[index].stage" @click="row.stage=suggestions[index].stage!.id">归入「{{suggestions[index].stage!.title}}」</button>
+      </div>
       <div class="tools">
        <input v-model.trim="row.date" aria-label="经历日期" placeholder="日期待补" maxlength="10">
        <select v-if="stages.length" v-model="row.stage" aria-label="收录去向"><option value="">只存片段箱</option>
@@ -243,7 +382,7 @@ async function submit(){
     <button :disabled="(page+1)*limit>=rows.length" @click="show((page+1)*limit)">下一页</button>
    </div>
    <div class="tools finish"><small>其中 {{stats.chapters}} 段将转为章节经历，原片段保留。</small>
-    <button class="primary" :disabled="!stats.count||!active" @click="submit">确认收录 {{stats.count}} 段</button></div>
+    <button class="primary" :disabled="checking||indexError||!stats.count||!active" @click="submit">确认收录 {{stats.count}} 段</button></div>
   </fieldset>
  </template>
 </section>
@@ -258,7 +397,13 @@ fieldset{border:0;min-width:0;padding:0;margin:0}
 .capture,article{background:#fffefa;padding:clamp(16px,3vw,32px);box-shadow:0 8px 36px #274f6010;border-top:1px solid var(--edge)}
 .leaf{animation:unfold .3s ease-out}
 @keyframes unfold{from{opacity:.35;transform:translateY(8px) rotate(-.25deg)}}
+@media(prefers-reduced-motion:no-preference){
+ .pages .leaf{animation:turn .24s ease-out}
+ .pages.backward .leaf{--from:-16px}
+ @keyframes turn{from{opacity:.4;transform:translateX(var(--from,16px)) rotateY(3deg)}}
+}
 @media(prefers-reduced-motion:reduce){.leaf{animation:none}}
+@media(pointer:coarse){textarea:focus{max-height:38dvh}.pages{overflow-x:clip}}
 small,p{display:block;margin:8px 0;color:#456376}
 small{font-size:14px}
 button,.pick,select,input,textarea{font:inherit;font-size:16px;color:inherit;box-sizing:border-box;max-width:100%;min-width:0}
@@ -276,6 +421,10 @@ div[tabindex]{outline:none}
 .primary,.primary:hover{background:#1c5267;color:#fff;border-color:transparent;padding-inline:22px}
 button:disabled{opacity:.54;cursor:default}
 textarea{display:block;width:100%;resize:vertical;line-height:32px;background:repeating-linear-gradient(transparent 0 31px,#dce6e9 31px 32px);border:none;padding:0 4px;margin:16px 0;font-family:var(--j-serif,serif)}
+.clear{margin-inline-start:auto;color:#80502d;border:0;font-size:14px}
+.clues,.attach{margin-bottom:12px;font-size:14px;color:#456376}
+.clues:empty{display:none}
+.attach button,.clues button{white-space:normal;overflow-wrap:anywhere;text-align:left}
 .feedback{margin:16px 0}
 .tools select{width:auto}.receipt{border-left:3px solid #39768a;padding:4px 16px 12px;margin-bottom:20px;background:#e9f3f5}.summary{padding:16px 0;border-block:1px solid var(--edge);margin-bottom:16px}
 .years{font-size:14px;color:#335b72;max-height:112px;overflow:auto}

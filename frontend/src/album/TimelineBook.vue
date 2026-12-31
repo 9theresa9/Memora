@@ -45,6 +45,16 @@ function documentTop(element:HTMLElement){
  while(node){top+=node.offsetTop;node=node.offsetParent as HTMLElement|null;}
  return Math.max(0,Math.round(top));
 }
+// The book's height affects its observed parent. Defer layout writes until
+// the next frame, outside the current ResizeObserver delivery cycle.
+let sizingFrame:number|undefined;
+function queueBookTop(){
+ if(sizingFrame!==undefined)return;
+ sizingFrame=requestAnimationFrame(()=>{
+  sizingFrame=undefined;
+  updateBookTop();
+ });
+}
 function updateBookTop(){
  const element=bookRoot.value;
  if(!element||!element.getClientRects().length)return;
@@ -67,9 +77,9 @@ onMounted(()=>{
  // The first measured book height changes the scroll limit on compact screens.
  loadSelected();
  if(props.initialScroll)void nextTick(restoreParagraph);
- window.addEventListener('resize',updateBookTop,{passive:true});
+ window.addEventListener('resize',queueBookTop,{passive:true});
  if(typeof ResizeObserver!=='undefined'&&bookRoot.value){
-  sizingObserver=new ResizeObserver(updateBookTop);
+  sizingObserver=new ResizeObserver(queueBookTop);
   const parent=bookRoot.value.parentElement;
   if(parent)sizingObserver.observe(parent);
   for(let el=bookRoot.value.previousElementSibling;el;el=el.previousElementSibling)sizingObserver.observe(el);
@@ -113,7 +123,7 @@ watch(()=>props.items.map(item=>item.entry.id),()=>{
  if(!props.items.some(item=>item.entry.id===selectedId.value))selectedId.value=props.items[0]?.entry.id||'';
 },{flush:'sync'});
 watch(()=>props.active,active=>{if(active===false){pendingId.value='';finishTurn(undefined,false);}},{flush:'sync'});
-onBeforeUnmount(()=>{reader?.clear();pendingId.value='';finishTurn(undefined,false);sizingObserver?.disconnect();window.removeEventListener('resize',updateBookTop);});
+onBeforeUnmount(()=>{reader?.clear();pendingId.value='';finishTurn(undefined,false);sizingObserver?.disconnect();if(sizingFrame!==undefined)cancelAnimationFrame(sizingFrame);window.removeEventListener('resize',queueBookTop);});
 
 const requestedIndex=computed(()=>pendingId.value?Math.max(0,props.items.findIndex(item=>item.entry.id===pendingId.value)):index.value);
 // Scrub the same two paper faces used for button turns. The selected page

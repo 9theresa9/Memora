@@ -16,7 +16,7 @@ test('the measured book origin is untransformed and independent of document scro
  // At 1280×720, the 155px top and 18px breathing room leave a 547px book.
  assert.equal(Math.min(960,720-documentTop(book)-18),547);
  assert.match(vue,/--timeline-book-top/);
- assert.match(vue,/new ResizeObserver\(updateBookTop\)/);
+ assert.match(vue,/new ResizeObserver\(queueBookTop\)/);
  assert.match(vue,/sizingObserver\?\.disconnect\(\)/);
  assert.match(css,/block-size:min\(960px,calc\(100dvh - var\(--timeline-book-top\) - var\(--timeline-book-reserve\)\)\)/);
  assert.doesNotMatch(vue,/pageMinHeight|reservePageHeight/,'long content never extends the bounded physical book');
@@ -42,4 +42,17 @@ test('scrolling belongs to paper and catalog, while independent flip controls re
  assert.match(vue,/<\/div>\s*<nav class="timeline-book-controls"/);
  assert.match(css,/animation-direction:reverse/);
  assert.match(css,/overflow:clip/);
+});
+
+test('multiple size notifications coalesce into a single deferred measurement',()=>{
+ const src=vue.slice(vue.indexOf('let sizingFrame:'),vue.indexOf('function updateBookTop()'));
+ const frames:Array<()=>void>=[];
+ let reads=0;
+ const queue=new Function('requestAnimationFrame','updateBookTop',stripTypeScriptTypes(src)+';return queueBookTop;')(
+  (cb:()=>void)=>frames.push(cb),()=>reads++);
+ queue();queue();
+ assert.equal(reads,0);assert.equal(frames.length,1);
+ frames.shift()!();assert.equal(reads,1);
+ queue();assert.equal(frames.length,1);
+ assert.match(vue,/cancelAnimationFrame\(sizingFrame\)/);
 });

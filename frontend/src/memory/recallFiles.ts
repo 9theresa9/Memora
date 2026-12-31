@@ -55,7 +55,7 @@ export async function inspectShot(file:File):Promise<Shot>{
 export function photoGroups(shots:Shot[]){
  const groups=new Map<string,Shot[][]>();
  for(const shot of shots){
-  const key=shot.date+'|'+shot.area;
+  const key=shot.date?shot.date+'|'+shot.area:'unknown|'+groups.size;
   const list=groups.get(key)||[];
   if(!list.length||list[list.length-1].length===6)list.push([]);
   list[list.length-1].push(shot);

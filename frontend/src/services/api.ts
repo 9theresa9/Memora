@@ -45,6 +45,9 @@ export interface Fragment {
   convertedEntryUnavailable: boolean; dateLabel: string; createdAt: string; updatedAt: string;
 }
 export interface FragmentDetail { fragment: Fragment; photos: Photo[]; removedPhotos: Photo[] }
+export interface FragmentBatchItem {
+  body:string; occurredOn:string|null; precision:DatePrecision; submissionKey:string; conversion?:FragmentConversionForm;
+}
 export interface FragmentForm {
   body: string; occurredOn: string | null; precision: DatePrecision; version: number; submissionKey: string;
 }
@@ -288,6 +291,20 @@ export class ApiClient {
     if(year!==undefined)query.set('year',String(year));
     if(folio)query.set('include','folio');
     return this.readJson('/api/review'+(query.size?'?'+query:''),{signal});
+  }
+  async fragmentPage(trash=false,page=0,signal?:AbortSignal) {
+    try {
+      return await this.readJson<{items:FragmentDetail[];page:number;hasNext:boolean}>(`/api/fragments/page?trash=${trash}&page=${page}`,{signal});
+    } catch(reason) {
+      if(!(reason instanceof ApiError&&reason.status===404&&page===0))throw reason;
+      return {items:await this.fragments(trash),page:0,hasNext:false};
+    }
+  }
+  fragmentIndex(after:string,signal:AbortSignal) {
+    return this.readJson<{hashes:string[];next:string|null}>('/api/fragments/index'+(after?'?after='+encodeURIComponent(after):''),{signal});
+  }
+  collectFragments(items:FragmentBatchItem[]):Promise<FragmentDetail[]> {
+    return this.postJson('/api/fragments/batch',{items});
   }
   fragments(trash = false): Promise<FragmentDetail[]> { return this.readJson(`/api/fragments?trash=${trash}`); }
   fragment(id: string, trash = false): Promise<FragmentDetail> { return this.readJson(`/api/fragments/${pathId(id)}?trash=${trash}`); }
