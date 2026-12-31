@@ -25,6 +25,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 class MemoryApiTest {
+    @Test void changesCompareSetsAndRejectForeignCursors() throws Exception {
+        String url="/api/fragments/changes";
+        String id=key();
+        for(String item:List.of(id,key()))db.update("INSERT INTO fragments(id,owner,body,date_precision,submission_key) VALUES(?,?,?,'UNKNOWN',?)",item,owner,"经历",key());
+        var first=node(mvc.perform(get(url).with(user(owner))).andExpect(jsonPath("$.added",hasSize(1))).andReturn());
+        String cursor=first.path("cursor").asString();
+        mvc.perform(get(url).param("since",cursor).with(user("foreign"))).andExpect(jsonPath("$.reset",is(true))).andExpect(jsonPath("$.added",hasSize(0)));
+        db.update("DELETE FROM fragments WHERE id=?",id);
+        var second=node(mvc.perform(get(url).param("since",cursor).with(user(owner))).andExpect(jsonPath("$.reset",is(false)))
+            .andExpect(jsonPath("$.removed",hasSize(0))).andReturn());
+        db.update("UPDATE fragments SET version=version+1,body='新经历' WHERE owner=?",owner);
+        mvc.perform(get(url).param("since",second.path("cursor").asString()).with(user(owner)))
+            .andExpect(jsonPath("$.removed[0]",is(first.path("added").get(0).asString()))).andExpect(jsonPath("$.added",hasSize(1)));
+        mvc.perform(get(url).param("since","bad").with(user(owner))).andExpect(status().isBadRequest());
+    }
     @Test void recallContractAndAccountIsolation() throws Exception {
         JsonNode fixture;
         try(var in=getClass().getResourceAsStream("/contracts/recall.json")){fixture=json.readTree(in);}

@@ -75,19 +75,78 @@ public class MemoryService {
     @Transactional(readOnly=true)
     public FragmentIndex fragmentIndex(String owner,String after) {
         if(!after.isEmpty())ArchiveService.validateKey(after);
-        MessageDigest digest;
-        try { digest=MessageDigest.getInstance("SHA-256"); }
-        catch(NoSuchAlgorithmException ex){throw new IllegalStateException(ex);}
+        MessageDigest digest=newDigest();
         record Hint(String id,String hash) {}
         var items=db.query("SELECT id,body FROM fragments WHERE owner=? AND deleted_at IS NULL AND id>? ORDER BY id LIMIT ?",
-            (r,n)->{
-                String text=SPACES.matcher(Normalizer.normalize(r.getString(2),Normalizer.Form.NFC)).replaceAll(" ").strip();
-                text=TIME.matcher(text).replaceFirst("");
-                return new Hint(r.getString(1),HexFormat.of().formatHex(digest.digest(text.getBytes(StandardCharsets.UTF_8))));
-            },owner,after,INDEX_SIZE+1);
+            (r,n)->new Hint(r.getString(1),hash(digest,r.getString(2))),owner,after,INDEX_SIZE+1);
         boolean more=items.size()>INDEX_SIZE;
         if(more)items.removeLast();
         return new FragmentIndex(items.stream().map(Hint::hash).toList(),more?items.getLast().id():null);
+    }
+
+    private static MessageDigest newDigest() {
+        try { return MessageDigest.getInstance("SHA-256"); }
+        catch(NoSuchAlgorithmException ex){throw new IllegalStateException(ex);}
+    }
+    private static String hash(MessageDigest digest,String body) {
+        String text=SPACES.matcher(Normalizer.normalize(body,Normalizer.Form.NFC)).replaceAll(" ").strip();
+        return HexFormat.of().formatHex(digest.digest(TIME.matcher(text).replaceFirst("").getBytes(StandardCharsets.UTF_8)));
+    }
+
+    public record Changes(String cursor,boolean reset,Set<String> added,Set<String> removed) {}
+    private record Fingerprint(long version,String hash) {}
+    private record Snapshot(String cursor,long created,Map<String,Fingerprint> rows) {
+        Set<String> hashes(){
+            Set<String> result=new HashSet<>();
+            rows.values().forEach(row->result.add(row.hash()));
+            return result;
+        }
+    }
+    // One bounded snapshot per recent account. Never cache the text. A stale
+    // cursor (including a concurrent device's cursor) simply triggers a reset.
+    private final Map<String,Snapshot> recent=new LinkedHashMap<>();
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Changes changes(String owner,String since) {
+        if(!since.isEmpty())ArchiveService.validateKey(since);
+        Snapshot cached;
+        synchronized(recent){
+            recent.values().removeIf(s->System.currentTimeMillis()-s.created()>900000L);
+            cached=recent.get(owner);
+        }
+        boolean reset=cached==null||!cached.cursor().equals(since);
+        Map<String,Fingerprint> previous=cached==null?Map.of():cached.rows();
+        Map<String,Fingerprint> rows=new HashMap<>();
+        List<String> missing=new ArrayList<>();
+        db.query("SELECT id,version FROM fragments WHERE owner=? AND deleted_at IS NULL LIMIT 20001",r->{
+            String id=r.getString(1);
+            Fingerprint old=previous.get(id);
+            if(old!=null&&old.version()==r.getLong(2))rows.put(id,old);
+            else missing.add(id);
+        },owner);
+        if(rows.size()+missing.size()>20000)return null;
+        if(cached!=null&&missing.isEmpty()&&rows.size()==previous.size())
+            return new Changes(cached.cursor(),reset,reset?cached.hashes():Set.of(),Set.of());
+        MessageDigest digest=newDigest();
+        for(int i=0;i<missing.size();i+=256) {
+            var ids=missing.subList(i,Math.min(i+256,missing.size()));
+            List<String> args=new ArrayList<>();args.add(owner);args.addAll(ids);
+            db.query("SELECT id,version,body FROM fragments WHERE owner=? AND deleted_at IS NULL AND id IN ("+placeholders(ids.size())+")",
+                r->{rows.put(r.getString(1),new Fingerprint(r.getLong(2),hash(digest,r.getString(3))));},args.toArray());
+        }
+        Snapshot next=new Snapshot(UUID.randomUUID().toString(),System.currentTimeMillis(),rows);
+        synchronized(recent){
+            recent.remove(owner);
+            if(recent.size()>=4)recent.remove(recent.keySet().iterator().next());
+            recent.put(owner,next);
+        }
+        Set<String> added=next.hashes(),removed=new HashSet<>();
+        if(!reset){
+            Set<String> old=cached.hashes();
+            removed.addAll(old);
+            removed.removeAll(added);
+            added.removeAll(old);
+        }
+        return new Changes(next.cursor(),reset,added,removed);
     }
 
     // Lock once for the create-key lookup and insertion. Reuse normal conversion
