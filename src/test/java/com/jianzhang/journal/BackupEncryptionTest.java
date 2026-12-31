@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -87,10 +88,18 @@ class BackupEncryptionTest {
     }
     @Test void concurrentPublishersCannotReplaceTheFirstCompleteEncryptedFile()throws Exception {
         var source=source();Path file=directory.resolve("race.jzb");var executor=java.util.concurrent.Executors.newFixedThreadPool(2);var start=new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.Callable<Boolean> publish=()->{start.await();try{write(source,file);return true;}catch(FileAlreadyExistsException|IllegalArgumentException expected){return false;}};
+        var scans=new java.util.concurrent.atomic.AtomicInteger();
+        var observed=new JdbcTemplate(new DelegatingDataSource(source.getDataSource()){
+            @Override public java.sql.Connection getConnection() throws java.sql.SQLException {
+                scans.incrementAndGet();
+                return super.getConnection();
+            }
+        });
+        java.util.concurrent.Callable<Boolean> publish=()->{start.await();try{write(observed,file);return true;}catch(FileAlreadyExistsException|IllegalArgumentException expected){return false;}};
         try {
             var first=executor.submit(publish);var second=executor.submit(publish);start.countDown();
             assertThat(List.of(first.get(30,java.util.concurrent.TimeUnit.SECONDS),second.get(30,java.util.concurrent.TimeUnit.SECONDS))).containsExactlyInAnyOrder(true,false);
+            assertThat(scans.get()).as("one database snapshot per contested destination").isOne();
             var target=database();restore(target,file,passphrase(),false);LogicalBackupTest.assertSame(source,target);
             try(var paths=Files.list(directory)){assertThat(paths.map(p->p.getFileName().toString()).toList()).containsExactly("race.jzb");}
         }finally{executor.shutdownNow();}
@@ -99,6 +108,8 @@ class BackupEncryptionTest {
         var source=source();source.update("INSERT INTO entries(id,owner,stage_id,title,body,feelings,date_precision,category,mood,place,tags,submission_key) VALUES('bad-entry','different-owner','encrypted-stage','Invalid','Body','','UNKNOWN','DAILY','','','','bad-key')");
         Path file=directory.resolve("invalid-source.jzb");assertThatThrownBy(()->write(source,file)).isInstanceOf(IOException.class);
         try(var paths=Files.list(directory)){assertThat(paths.toList()).isEmpty();}
+        // A failed writer must release the reservation before the next attempt.
+        assertThatThrownBy(()->write(source,file)).isInstanceOf(IOException.class).isNotInstanceOf(FileAlreadyExistsException.class);
     }
     @Test void boundedHeaderRejectsAttackerChosenKdfWorkBeforeDerivingKey()throws Exception {
         Path file=directory.resolve("header.jzb");write(source(),file);byte[] bytes=Files.readAllBytes(file);ByteBuffer.wrap(bytes).putInt(12,Integer.MAX_VALUE);Files.write(file,bytes);var target=database();
