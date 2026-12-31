@@ -25,6 +25,55 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 class MemoryApiTest {
+    @Test void recallContractAndAccountIsolation() throws Exception {
+        JsonNode fixture;
+        try(var in=getClass().getResourceAsStream("/contracts/recall.json")){fixture=json.readTree(in);}
+        var body=fixture.at("/batch/request");
+        var path=fixture.at("/batch/path").asString();
+        mvc.perform(post(path).with(user(owner)).header("X-Archive-Account",owner).contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+            .andExpect(status().isForbidden());
+        var saved=node(mvc.perform(write(path,body)).andExpect(status().isOk()).andReturn());
+        assertThat(saved.at("/0/fragment/dateLabel")).isEqualTo(fixture.at("/batch/response/0/fragment/dateLabel"));
+        var page=fixture.at("/page/path").asString();
+        assertThat(node(mvc.perform(get(page).with(user(owner))).andReturn()).get("items")).isEqualTo(saved);
+        String index=fixture.at("/index/path").asString();
+        assertThat(node(mvc.perform(get(index).with(user(owner))).andReturn())).isEqualTo(fixture.at("/index/response"));
+        mvc.perform(get(index).with(user("foreign"))).andExpect(jsonPath("$.hashes",hasSize(0)));
+        mvc.perform(get(page).with(user("foreign"))).andExpect(jsonPath("$.items",hasSize(0)));
+        mvc.perform(get(index).param("after","invalid").with(user(owner))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/fragments/page?page=-1").with(user(owner))).andExpect(status().isBadRequest());
+        mvc.perform(write("/api/fragments/"+saved.at("/0/fragment/id").asString()+"/trash",Map.of("version",0))).andExpect(status().isNoContent());
+        mvc.perform(get(index).with(user(owner))).andExpect(jsonPath("$.hashes",hasSize(0)));
+        mvc.perform(get("/api/fragments/page?trash=true").with(user(owner))).andExpect(jsonPath("$.items",hasSize(1)));
+        mvc.perform(write(path,body)).andExpect(status().isConflict());
+    }
+    @Test void atomicBatchOnlyReplaysSameSourceAndConversion() throws Exception {
+        String path="/api/fragments/batch";
+        var first=Map.of("body","一","precision","UNKNOWN","submissionKey",key());
+        var second=new HashMap<String,Object>(Map.of("body","二","precision","UNKNOWN","submissionKey",key()));
+        var request=Map.of("items",List.of(first,second));
+        var conversion=new HashMap<String,Object>(Map.of("stageId",key(),"submissionKey",key(),"version",0));
+        second.put("conversion",conversion);
+        mvc.perform(write(path,request)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/fragments").with(user(owner))).andExpect(jsonPath("$",hasSize(0)));
+        conversion.put("stageId",stage(owner));
+        var saved=node(mvc.perform(write(path,request)).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].fragment.body",is("一"))).andExpect(jsonPath("$[1].fragment.convertedEntryId",notNullValue())).andReturn());
+        assertThat(node(mvc.perform(write(path,request)).andExpect(status().isOk()).andReturn())).isEqualTo(saved);
+        assertThat(archive.count(owner,"entries")).isOne();
+        second.put("body","不同原文");
+        mvc.perform(write(path,request)).andExpect(status().isConflict());
+        mvc.perform(write(path,Map.of("items",List.of(first,first)))).andExpect(status().isBadRequest());
+        mvc.perform(write(path,Map.of("items",List.of()))).andExpect(status().isBadRequest());
+        mvc.perform(write(path,Map.of("items",Collections.nCopies(21,first)))).andExpect(status().isBadRequest());
+    }
+    @Test void recallIndexCursorAndInboxPageBoundaries() throws Exception {
+        for(int i=0;i<129;i++)db.update("INSERT INTO fragments(id,owner,body,date_precision,submission_key) VALUES(?,?,?,'UNKNOWN',?)",key(),owner,"经历"+i,key());
+        String next=node(mvc.perform(get("/api/fragments/index").with(user(owner))).andExpect(jsonPath("$.hashes",hasSize(128))).andReturn()).get("next").asString();
+        mvc.perform(get("/api/fragments/index").param("after",next).with(user(owner))).andExpect(jsonPath("$.hashes",hasSize(1))).andExpect(jsonPath("$.next",nullValue()));
+        mvc.perform(get("/api/fragments/page").with(user(owner))).andExpect(jsonPath("$.items",hasSize(30))).andExpect(jsonPath("$.hasNext",is(true)));
+        mvc.perform(get("/api/fragments/page?page=4").with(user(owner))).andExpect(jsonPath("$.items",hasSize(9))).andExpect(jsonPath("$.hasNext",is(false)));
+    }
     @Autowired WebApplicationContext context;
     @Autowired ArchiveService archive;
     @Autowired JdbcTemplate db;

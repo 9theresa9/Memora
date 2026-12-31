@@ -7,6 +7,11 @@ import com.jianzhang.journal.media.port.PhotoStorage;
 import com.jianzhang.journal.archive.domain.ArchiveModels;
 
 import static com.jianzhang.journal.MemoryModels.*;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.text.Normalizer;
+import java.util.regex.Pattern;
 import java.time.LocalDate;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -44,6 +49,95 @@ public class MemoryService {
         var fragments=db.query(FRAGMENTS+filter+" ORDER BY f.created_at DESC,f.id",FRAGMENT,owner);
         return withPhotos(fragments,filter,owner);
     }
+    private static final int PAGE_SIZE=30, INDEX_SIZE=128;
+    @Transactional(readOnly=true)
+    public FragmentPage fragmentPage(String owner,boolean trash,int page) {
+        ApiSupport.require(page>=0,"page","页码不能为负数。");
+        var items=db.query(FRAGMENTS+"WHERE f.owner=? AND f.deleted_at IS "+(trash?"NOT ":"")
+            +"NULL ORDER BY f.created_at DESC,f.id LIMIT ? OFFSET ?",FRAGMENT,owner,PAGE_SIZE+1,(long)page*PAGE_SIZE);
+        boolean more=items.size()>PAGE_SIZE;
+        if(more)items.removeLast();
+        return new FragmentPage(details(owner,items),page,more);
+    }
+    private List<FragmentDetail> details(String owner,List<Fragment> items) {
+        if(items.isEmpty())return List.of();
+        List<String> params=new ArrayList<>();
+        params.add(owner);
+        items.forEach(item->params.add(item.id()));
+        return withPhotos(items,"WHERE f.owner=? AND f.id IN ("+placeholders(items.size())+")",params.toArray());
+    }
+    private static String placeholders(int count) {
+        return String.join(",",Collections.nCopies(count,"?"));
+    }
+
+    private static final Pattern TIME=Pattern.compile("^(?:\\[\\d{1,2}:\\d{2}(?::\\d{2})?(?:[.,]\\d+)?\\]|\\d{1,2}:\\d{2}(?::\\d{2})?(?:[.,]\\d+)?(?= |$)) *");
+    private static final Pattern SPACES=Pattern.compile("\\p{IsWhite_Space}+");
+    @Transactional(readOnly=true)
+    public FragmentIndex fragmentIndex(String owner,String after) {
+        if(!after.isEmpty())ArchiveService.validateKey(after);
+        MessageDigest digest;
+        try { digest=MessageDigest.getInstance("SHA-256"); }
+        catch(NoSuchAlgorithmException ex){throw new IllegalStateException(ex);}
+        record Hint(String id,String hash) {}
+        var items=db.query("SELECT id,body FROM fragments WHERE owner=? AND deleted_at IS NULL AND id>? ORDER BY id LIMIT ?",
+            (r,n)->{
+                String text=SPACES.matcher(Normalizer.normalize(r.getString(2),Normalizer.Form.NFC)).replaceAll(" ").strip();
+                text=TIME.matcher(text).replaceFirst("");
+                return new Hint(r.getString(1),HexFormat.of().formatHex(digest.digest(text.getBytes(StandardCharsets.UTF_8))));
+            },owner,after,INDEX_SIZE+1);
+        boolean more=items.size()>INDEX_SIZE;
+        if(more)items.removeLast();
+        return new FragmentIndex(items.stream().map(Hint::hash).toList(),more?items.getLast().id():null);
+    }
+
+    // Lock once for the create-key lookup and insertion. Reuse normal conversion
+    // semantics inside this transaction so a failed destination rolls back the batch.
+    @Transactional
+    public List<FragmentDetail> collect(String owner,List<BatchItem> items) {
+        var keys=new LinkedHashSet<String>();
+        for(var item:items){
+            ArchiveService.validateKey(item.submissionKey());
+            ApiSupport.require(keys.add(item.submissionKey()),"submissionKey","请勿重复使用收录标识。");
+            if(item.conversion()!=null){
+                ArchiveService.validateKey(item.conversion().submissionKey());
+                ApiSupport.require(Objects.equals(item.conversion().version(),0L),"version","仅支持新片段。");
+            }
+        }
+        submissionLock();
+        String params=placeholders(keys.size());
+        var args=new ArrayList<String>();args.add(owner);args.addAll(keys);
+        record Saved(Fragment fragment,String conversionKey) {}
+        Map<String,Saved> previous=new HashMap<>();
+        db.query("SELECT f.*, FALSE converted_unavailable FROM fragments f WHERE owner=? AND submission_key IN ("+params+") FOR UPDATE",
+            r->{previous.put(r.getString("submission_key"),new Saved(FRAGMENT.mapRow(r,0),r.getString("conversion_key")));},args.toArray());
+        var inserts=new ArrayList<Object[]>();
+        var ids=new LinkedHashMap<String,String>();
+        for(var item:items){
+            var date=normalizeDate(item.occurredOn(),item.precision());
+            var saved=previous.get(item.submissionKey());
+            String id;
+            if(saved==null){
+                id=UUID.randomUUID().toString();
+                inserts.add(new Object[]{id,owner,item.body(),date,item.precision(),item.submissionKey()});
+            } else {
+                var old=saved.fragment();
+                if(old.deleted()||!old.body().equals(item.body())||!Objects.equals(date,old.occurredOn())
+                    ||!old.precision().equals(item.precision())||old.version()!=(item.conversion()==null?0:1)
+                    ||!Objects.equals(saved.conversionKey(),item.conversion()==null?null:item.conversion().submissionKey()))
+                    throw ArchiveProblem.conflict();
+                id=old.id();
+            }
+            ids.put(item.submissionKey(),id);
+        }
+        if(!inserts.isEmpty())db.batchUpdate("INSERT INTO fragments(id,owner,body,occurred_on,date_precision,submission_key) VALUES(?,?,?,?,?,?)",inserts);
+        for(var item:items)if(item.conversion()!=null&&!previous.containsKey(item.submissionKey()))
+            convert(owner,ids.get(item.submissionKey()),item.conversion());
+        Map<String,Fragment> results=new HashMap<>();
+        db.query(FRAGMENTS+"WHERE f.owner=? AND f.submission_key IN ("+params+")",
+            r->{results.put(r.getString("submission_key"),FRAGMENT.mapRow(r,0));},args.toArray());
+        return details(owner,keys.stream().map(results::get).toList());
+    }
+
     @Transactional(readOnly=true)
     public FragmentDetail fragmentDetail(String owner,String id,boolean includeTrash) {
         Fragment item=fragment(owner,id,includeTrash,false);

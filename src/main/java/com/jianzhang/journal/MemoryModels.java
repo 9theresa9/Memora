@@ -3,6 +3,7 @@ package com.jianzhang.journal;
 import com.jianzhang.journal.archive.domain.ArchiveModels;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.LocalDate;
 import java.util.List;
@@ -16,6 +17,13 @@ public final class MemoryModels {
                            boolean deleted, String convertedEntryId, boolean convertedEntryUnavailable,
                            String dateLabel, String createdAt, String updatedAt) {}
     public record FragmentDetail(Fragment fragment, List<ArchiveModels.Photo> photos, List<ArchiveModels.Photo> removedPhotos) {}
+    public record FragmentPage(List<FragmentDetail> items,int page,boolean hasNext) {}
+    public record FragmentIndex(List<String> hashes,String next) {}
+    public record BatchItem(@NotBlank @Size(max=36) String submissionKey,
+                            @NotBlank @Size(max=10000) String body,
+                            @NotBlank @Size(max=10) String precision, LocalDate occurredOn,
+                            @Valid ConversionRequest conversion) {}
+    public record FragmentBatch(@NotNull @Size(min=1,max=20) List<@NotNull @Valid BatchItem> items) {}
     public record Topic(String id, String title, String description, long version, long entryCount,
                         String createdAt, String updatedAt) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)

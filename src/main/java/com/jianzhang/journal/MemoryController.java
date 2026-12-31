@@ -19,6 +19,18 @@ public class MemoryController {
     List<FragmentDetail> fragments(@RequestParam(defaultValue="false") boolean trash,Principal principal) {
         return memory.fragments(principal.getName(),trash);
     }
+    @GetMapping("/fragments/page")
+    FragmentPage page(@RequestParam(defaultValue="false") boolean trash,@RequestParam(defaultValue="0") int page,Principal principal) {
+        return memory.fragmentPage(principal.getName(),trash,page);
+    }
+    @GetMapping("/fragments/index")
+    FragmentIndex index(@RequestParam(defaultValue="") String after,Principal principal) {
+        return memory.fragmentIndex(principal.getName(),after);
+    }
+    @PostMapping(value="/fragments/batch",consumes=MediaType.APPLICATION_JSON_VALUE)
+    List<FragmentDetail> batch(@Valid @RequestBody FragmentBatch form,Principal principal) {
+        return memory.collect(principal.getName(),form.items());
+    }
     @GetMapping("/fragments/{id}")
     FragmentDetail fragment(@PathVariable String id,@RequestParam(defaultValue="false") boolean trash,Principal principal) {
         return memory.fragmentDetail(principal.getName(),id,trash);
