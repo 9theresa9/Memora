@@ -54,10 +54,18 @@ class RealRedisReviewCacheTest {
         assertEquals(0,compare(a,2025).total());
         assertEquals(1,compare(a,2026).total());
         assertFalse(compare(a,2024).years().contains(2025));
-        assertEquals(1,compare(b,2025).total());
+        assertWarmReview(b,2025);
         archive.changeTrash(a,id,1,true);
         assertEquals(0,compare(a,2026).total());
+        assertWarmReview(b,2025);
         archive.changeTrash(a,id,2,false);
         assertEquals(1,compare(a,2026).total());
+        assertWarmReview(b,2025);
+    }
+    private void assertWarmReview(String owner,int year){
+        var hits=metrics.counter("journal.review.cache","outcome","hit");
+        double before=hits.count();
+        assertEquals(1,compare(owner,year).total());
+        assertEquals(1,hits.count()-before,"an unrelated owner's warm review should stay cached");
     }
 }

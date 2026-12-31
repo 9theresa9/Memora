@@ -85,8 +85,10 @@ public class MemoryService {
         requireText(form.getBody(),10000,"body",true);
         LocalDate date=normalizeDate(form.getOccurredOn(),form.getPrecision());
         List<MultipartFile> clean=new ArrayList<>();
-        int existingPhotos=id==null?0:db.queryForObject("SELECT COUNT(*) FROM fragment_photos WHERE fragment_id=? AND deleted_at IS NULL",Integer.class,id);
+        int existingPhotos=0;
         if(files!=null)for(MultipartFile file:files)if(!file.isEmpty()) {
+            if(id!=null&&clean.isEmpty())
+                existingPhotos=db.queryForObject("SELECT COUNT(*) FROM fragment_photos WHERE fragment_id=? AND deleted_at IS NULL",Integer.class,id);
             if(existingPhotos+clean.size()>=6)throw new ArchiveProblem(400,"每条碎片最多放 6 张照片，请先移除一些再添加。");
             clean.add(file);
         }

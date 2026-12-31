@@ -95,13 +95,13 @@ public class ArchiveService {
         if(f.getOngoing())f.setEndYear(null);
         if(id==null){submissionLock();validateKey(f.getSubmissionKey());String existing=existing("stages",owner,f.getSubmissionKey());if(existing!=null)return existing;id=UUID.randomUUID().toString();db.update("INSERT INTO stages(id,owner,title,summary,start_year,end_year,ongoing,submission_key) VALUES(?,?,?,?,?,?,?,?)",id,owner,f.getTitle().trim(),safe(f.getSummary()),f.getStartYear(),f.getEndYear(),f.getOngoing(),f.getSubmissionKey());}
         else{stage(owner,id);int changed=db.update("UPDATE stages SET title=?,summary=?,start_year=?,end_year=?,ongoing=?,version=version+1 WHERE id=? AND owner=? AND version=?",f.getTitle().trim(),safe(f.getSummary()),f.getStartYear(),f.getEndYear(),f.getOngoing(),id,owner,f.getVersion());if(changed!=1)throw ArchiveProblem.conflict();}
-        reviewCache.invalidateAfterCommit();
+        reviewCache.invalidateAfterCommit(owner);
         return id;
     }
     @Transactional
     public String saveEntry(String owner,String id,EntryForm f,List<MultipartFile> files){
         if(id==null){submissionLock();validateKey(f.getSubmissionKey());String existing=existing("entries",owner,f.getSubmissionKey());if(existing!=null)return existing;}
-        else {lockEntry(owner,id,f.getVersion());entry(owner,id,true);}
+        else lockEntry(owner,id,f.getVersion());
         validateOption(f.getCategory(),CATEGORIES);validateOption(f.getPrecision(),PRECISIONS);
         String stageId=safe(f.getStageId()).isBlank()?null:f.getStageId();if(stageId!=null)stage(owner,stageId);
         LocalDate date=f.getOccurredOn();if("UNKNOWN".equals(f.getPrecision()))date=null;
@@ -110,10 +110,16 @@ public class ArchiveService {
         List<MultipartFile> clean=new ArrayList<>();if(files!=null)for(MultipartFile file:files)if(!file.isEmpty()){if(clean.size()>=6)throw new ArchiveProblem(400,"每段经历最多放 6 张照片。");clean.add(file);}
         String title=safe(f.getTitle()).trim();if(title.isBlank())title="未命名的经历";
         if(id==null){id=UUID.randomUUID().toString();db.update("INSERT INTO entries(id,owner,stage_id,title,body,feelings,occurred_on,date_precision,category,mood,place,tags,highlight,submission_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",id,owner,stageId,title,f.getBody(),safe(f.getFeelings()),date,f.getPrecision(),f.getCategory(),safe(f.getMood()),safe(f.getPlace()),safe(f.getTags()),f.getHighlight(),f.getSubmissionKey());}
-        else {int changed=db.update("UPDATE entries SET stage_id=?,title=?,body=?,feelings=?,occurred_on=?,date_precision=?,category=?,mood=?,place=?,tags=?,highlight=?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=? AND owner=? AND version=? AND deleted_at IS NULL",stageId,title,f.getBody(),safe(f.getFeelings()),date,f.getPrecision(),f.getCategory(),safe(f.getMood()),safe(f.getPlace()),safe(f.getTags()),f.getHighlight(),id,owner,f.getVersion());if(changed!=1)throw ArchiveProblem.conflict();}
-        int count=db.queryForObject("SELECT COUNT(*) FROM photos WHERE entry_id=? AND deleted_at IS NULL",Integer.class,id);if(count+clean.size()>6)throw new ArchiveProblem(400,"每段经历最多放 6 张照片，请先移除一些再添加。");
+        else {
+            int changed=db.update("UPDATE entries SET stage_id=?,title=?,body=?,feelings=?,occurred_on=?,date_precision=?,category=?,mood=?,place=?,tags=?,highlight=?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=? AND owner=? AND version=? AND deleted_at IS NULL",stageId,title,f.getBody(),safe(f.getFeelings()),date,f.getPrecision(),f.getCategory(),safe(f.getMood()),safe(f.getPlace()),safe(f.getTags()),f.getHighlight(),id,owner,f.getVersion());
+            if(changed!=1)throw ArchiveProblem.conflict();
+            if(!clean.isEmpty()){
+                int count=db.queryForObject("SELECT COUNT(*) FROM photos WHERE entry_id=? AND deleted_at IS NULL",Integer.class,id);
+                if(count+clean.size()>6)throw new ArchiveProblem(400,"每段经历最多放 6 张照片，请先移除一些再添加。");
+            }
+        }
         for(MultipartFile file:clean){PhotoStorage.Asset photo=assets.save(file);db.update("INSERT INTO photos(id,entry_id,content_type,asset_id) VALUES(?,?,?,?)",UUID.randomUUID().toString(),id,photo.contentType(),photo.id());}
-        reviewCache.invalidateAfterCommit();
+        reviewCache.invalidateAfterCommit(owner);
         return id;
     }
     @Transactional
@@ -128,13 +134,13 @@ public class ArchiveService {
                 "SELECT EXISTS(SELECT 1 FROM entries WHERE owner=? AND id=? AND deleted_at IS NULL)",Boolean.class,owner,id));
             throw visible?ArchiveProblem.conflict():ArchiveProblem.missing();
         }
-        reviewCache.invalidateAfterCommit();
+        reviewCache.invalidateAfterCommit(owner);
     }
     @Transactional
     public void changeTrash(String owner,String id,long version,boolean trash){
         Entry old=entry(owner,id,true);if(old.deleted()==trash)return;
         int changed=db.update("UPDATE entries SET deleted_at="+(trash?"CURRENT_TIMESTAMP(6)":"NULL")+",version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE owner=? AND id=? AND version=?",owner,id,version);if(changed!=1)throw ArchiveProblem.conflict();
-        reviewCache.invalidateAfterCommit();
+        reviewCache.invalidateAfterCommit(owner);
     }
     @Transactional
     public void reflect(String owner,String stageId,String entryId,String body,String token){
