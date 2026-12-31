@@ -38,6 +38,23 @@ class MySqlIntegrationTest {
         var f=new Forms.EntryForm(); f.setTitle(title); f.setBody("真正的经历 🌊"); f.setFeelings("当时的感受 🧡");
         f.setPrecision(precision); f.setOccurredOn(date); return f;
     }
+    @Test void readingIndexesPreserveExactDatesAndTheChapterOwnerPrefix() {
+        var indexes=db.queryForList("""
+            SELECT index_name FROM information_schema.statistics
+            WHERE table_schema=DATABASE() AND table_name='entries' AND seq_in_index=1
+            """,String.class);
+        assertThat(indexes).contains("entry_timeline","entry_anniversary","entry_chapter_timeline").doesNotContain("entry_stage");
+        assertThat(db.queryForList("""
+            SELECT column_name FROM information_schema.statistics
+            WHERE table_schema=DATABASE() AND table_name='entries' AND index_name='entry_chapter_timeline'
+            ORDER BY seq_in_index
+            """,String.class)).containsExactly("owner","stage_id","deleted_at","occurred_on","created_at","id");
+        assertThat(db.queryForObject("""
+            SELECT COUNT(*) FROM information_schema.statistics
+            WHERE table_schema=DATABASE() AND table_name='entries' AND index_name='entry_anniversary'
+              AND expression IS NOT NULL
+            """,Integer.class)).isEqualTo(2);
+    }
     @Test void isGenuineMysql84WithLargeBlobAndUtcSession() {
         assertThat(db.queryForObject("SELECT VERSION()",String.class)).startsWith("8.4.");
         assertThat(db.queryForObject("SELECT @@session.time_zone",String.class)).isIn("+00:00","UTC");
