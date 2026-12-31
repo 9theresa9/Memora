@@ -7,7 +7,11 @@ const {once}=require('node:events');
 // production browser request over loopback and verify the actual uploaded data.
 module.exports=async function({page,mobile,noOverflow,capture,root,stages,mime}){
  const {zipSync,strToU8}=require(path.join(root,'frontend/node_modules/fflate'));
- const writes=[],conversions=[];
+ const writes=[],conversions=[],batches=[],appends=[];
+ let allowIndex;
+ const gate=new Promise(resolve=>{allowIndex=resolve;});
+ const entry={id:'target',title:'合成旅行',dateLabel:'2016 年',body:'原来的内容',precision:'YEAR',occurredOn:'2016-01-01',version:5,category:'TRAVEL',highlight:true};
+
  const existing={fragment:{id:'old',body:'我：重复记录',createdAt:'2026-01-01T00:00:00Z'},photos:[],removedPhotos:[]};
  let username='synthetic-qa';
  const server=http.createServer(async(req,res)=>{
@@ -27,18 +31,34 @@ module.exports=async function({page,mobile,noOverflow,capture,root,stages,mime})
    return;
   }
   if(url.pathname==='/favicon.ico'){res.writeHead(204);res.end();return;}
-  if(!url.pathname.startsWith('/api/fragments'))return json({},404);
+  if(url.pathname==='/api/fragments/page')return json({items:[existing],page:0,hasNext:false});
+  if(url.pathname==='/api/fragments/index'){
+   await gate;
+   return json({hashes:[require('node:crypto').createHash('sha256').update(existing.fragment.body).digest('hex')],next:null});
+  }
+  if(url.pathname==='/api/suggestions')return json([{id:entry.id,title:entry.title,date:entry.occurredOn}]);
+  if(url.pathname==='/api/entries/target'&&req.method==='GET')return json({entry,photos:[]});
+  if(url.pathname!=='/api/entries/target'&&!url.pathname.startsWith('/api/fragments'))return json({},404);
   if(req.method==='GET')return json([existing]);
   if(req.headers['x-archive-account']!==username||req.headers['x-csrf-token']!=='synthetic-only')return json({},403);
   const buffers=[];
   for await(const chunk of req)buffers.push(chunk);
   const data=Buffer.concat(buffers);
+  if(url.pathname==='/api/fragments/batch'){
+   const items=JSON.parse(data).items;
+   batches.push(items);
+   if(batches.length===1)return json({message:'稍后重试'},503);
+   return json(items.map(item=>({...existing,fragment:{id:item.submissionKey,body:item.body,version:0,convertedEntryId:null}})));
+  }
   if(url.pathname.endsWith('/convert')){
    conversions.push(JSON.parse(data));
    if(conversions.length===1)return json({message:'请重试'},503);
    return json({...existing,fragment:{id:'saved',convertedEntryId:'entry-qa'}});
   }
   const form=await new Response(data,{headers:{'Content-Type':req.headers['content-type']}}).formData();
+  if(url.pathname==='/api/entries/target'){
+   appends.push(form);return json({entry:{...entry,version:6},photos:[{id:'photo'}]});
+  }
   writes.push(form);
   return json({...existing,fragment:{id:'saved',version:1,convertedEntryId:null}});
  });
@@ -56,6 +76,11 @@ module.exports=async function({page,mobile,noOverflow,capture,root,stages,mime})
  await page.locator('.memory-filter-links a[href="#/recall"]').click();
  await text.fill('Dot：小时候去过哪里？\n[00:04] 我：2018 年夏天去看了海。\n我：重复记录\n同学：不记得日期了。');
  await preview();
+ // The editor and local preview must work with the entire history request held open.
+ assert.equal(await desk.locator('article').count(),4);
+ assert.equal(await desk.locator('.finish button').isDisabled(),true);
+ allowIndex();
+ await desk.getByText(/疑似重复 1 段/).waitFor();
  assert.match(await summary.innerText(),/已选 2 \/ 4 段/);
  assert.match(await summary.innerText(),/疑似重复 1 段/);
  await page.getByLabel('按说话人勾选').selectOption('我');
@@ -119,10 +144,49 @@ module.exports=async function({page,mobile,noOverflow,capture,root,stages,mime})
  await desk.locator('a[href="#/fragments"]').click();
  assert.equal(new URL(page.url()).hash,'#/recall');
  assert.equal(writes.length,3);
+ await button('取消全选').click();
+ await page.getByLabel('片段正文').last().fill('未勾选的合成修改');
+ page.once('dialog',d=>d.accept());
+ await desk.locator('a[href="#/fragments"]').click();
+ await page.locator('.memory-filter-links a[href="#/recall"]').click();
+ await desk.waitFor();
+ assert.equal(await page.getByLabel('片段正文').last().inputValue(),'未勾选的合成修改');
+ await page.getByLabel('片段正文').last().evaluate(node=>node.setSelectionRange(4,4));
+ await button('在光标处拆分').last().click();
+ assert.equal(await desk.locator('article input:checked').count(),0);
+ page.once('dialog',d=>d.accept());
+ await button('清空预览').click();
+ await button('通话与旧文').click();
+ await text.fill(Array.from({length:100},(_,i)=>'我：经历'+i).join('\n'));
+ await preview();
+ await clickConfirm(true,100);
+ await desk.getByText(/收录已暂停/).waitFor();
+ await clickConfirm(true,100);
+ await desk.getByText(/已完成本批收录/).waitFor();
+ assert.deepEqual(batches[0],batches[1]);
+ assert.deepEqual(batches.map(batch=>batch.length),[20,20,20,20,20,20]);
+ page.once('dialog',d=>d.accept());
+ await button('清空预览').click();
+ await button('旧照片').click();
+ await desk.locator('input[type=file]').setInputFiles([photo]);
+ await button('加到已有经历').click();
+ await page.getByLabel('搜索已有经历').fill('合成');
+ await desk.getByRole('button',{name:'搜索',exact:true}).click();
+ page.once('dialog',d=>d.accept());
+ await desk.getByRole('button',{name:/合成旅行/}).click();
+ await desk.getByText(/已将 1 张原图加入已有经历/).waitFor();
+ assert.equal(appends.length,1);
+ assert.equal(appends[0].get('version'),'5');
+ assert.equal(appends[0].get('body'),entry.body);
+ assert.equal(appends[0].get('highlight'),'true');
+ assert.deepEqual(Buffer.from(await appends[0].get('files').arrayBuffer()),photo.buffer);
+ await button('通话与旧文').click();
+ await text.fill('我：合成账号切换');
+ await preview();
  username='another-account';
  await clickConfirm();
  await desk.waitFor({state:'detached'});
  assert.equal(writes.length,3);
- assert.equal(await page.getByText('那是 2008 年的冬天。').count(),0);
+ assert.equal(await page.getByText('我：合成账号切换').count(),0);
  }finally{server.close();server.closeAllConnections();}
 };

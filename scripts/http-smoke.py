@@ -240,10 +240,32 @@ def main():
             assert call('/api/entries/' + converted_id)['entry']['body'] == fragment_form['body']
             call('/api/fragments/' + fid + '/restore', 'POST', {'version': converted['fragment']['version'] + 1}, expected=204)
             assert call('/api/fragments/photos/' + fphoto) == original_photo
+            # Use the same fixture as the mobile handoff. One conversion per
+            # chunk also exercises the transaction boundary over real HTTP.
+            sample = json.loads((Path(__file__).resolve().parents[1] / 'contracts/recall.json').read_text())
+            base_item = sample['batch']['request']['items'][0]
+            imported = set()
+            for offset in range(0, 100, 20):
+                rows = [dict(base_item, body=f'我：合成经历 {i}', submissionKey=str(uuid.uuid4())) for i in range(offset, offset + 20)]
+                if offset == 0:
+                    rows[0]['body'] = base_item['body']
+                rows[-1]['conversion'] = dict(version=0, stageId=stage['id'], title='Synthetic batch', submissionKey=str(uuid.uuid4()))
+                request_body = dict(items=rows)
+                result = call(sample['batch']['path'], 'POST', request_body)
+                assert [r['fragment']['body'] for r in result] == [r['body'] for r in rows]
+                assert result[-1]['fragment']['convertedEntryId']
+                assert call(sample['batch']['path'], 'POST', request_body) == result
+                imported.update(r['fragment']['id'] for r in result)
+            assert len(imported) == 100
+            assert sample['index']['response']['hashes'][0] in call(sample['index']['path'])['hashes']
+            pages = [call('/api/fragments/page?page=' + str(i)) for i in range(4)]
+            assert [p['hasNext'] for p in pages] == [True, True, True, False]
+            assert {r['fragment']['id'] for p in pages for r in p['items']} == imported | {fid}
             archive = call('/api/export', 'POST', b'')
             with zipfile.ZipFile(io.BytesIO(archive)) as exported:
                 assert json.loads(exported.read('manifest.json'))['version'] == 4
                 assert 'fragments/' + fid + '.json' in exported.namelist()
+                assert all('fragments/' + fragment_id + '.json' in exported.namelist() for fragment_id in imported)
                 assert 'topics/' + tid + '.json' in exported.namelist()
                 assert 'drafts/' + draft_id + '.json' in exported.namelist()
                 assert any(name.startswith('fragment_photos/' + fid + '/') for name in exported.namelist())
@@ -258,6 +280,7 @@ def main():
             call('/logout', 'POST', b'', expected=204)
             csrf = call('/api/csrf'); call('/api/session', expected=401)
             stop(); jar.clear(); start(); login()
+            assert {r["fragment"]["id"] for r in call("/api/fragments")} == imported | {fid}
             persisted = call('/api/entries/' + eid)
             assert persisted['entry']['body'] == 'Updated synthetic body.'
             assert len(persisted['reflections']) == 1 and persisted['photos'] == []
@@ -281,7 +304,7 @@ def main():
             current_handle = next(item['handle'] for item in call('/api/security/sessions')['items'] if item['current'])
             assert call('/api/security/sessions/' + current_handle + '/revoke', 'POST', {})['loggedOut']
             call('/api/session', expected=401)
-            print('PASS (' + options.database + '): real HTTP login/rotated session/CSRF, expected-account mutation/logout guard, production shell, create retry, date precision, feelings/reflections, multipart photo, filters, stale edits, trash/restore/media isolation, photo removal, year review, ZIP v4, opaque session listing/actual other and current revocation, truthful export history, server draft idempotence/conflict/recovery/discard, security redaction, fragments/photos/conversion retry/source preservation, curated topic order/trash references, original/later reflection mapping, logout, JVM restart persistence.')
+            print('PASS (' + options.database + '): real HTTP login/rotated session/CSRF, expected-account mutation/logout guard, production shell, paged recall, 100 batched fragments and replay, create retry, date precision, feelings/reflections, multipart photo, filters, stale edits, trash/restore/media isolation, photo removal, year review, ZIP v4, opaque session listing/actual other and current revocation, truthful export history, server draft idempotence/conflict/recovery/discard, security redaction, fragments/photos/conversion retry/source preservation, curated topic order/trash references, original/later reflection mapping, logout, JVM restart persistence.')
         finally:
             stop(); log.close()
 

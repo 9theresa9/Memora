@@ -73,7 +73,10 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
   if(url.pathname==='/api/security/events')return json({items:[{type:'LOGIN',result:'SUCCESS',occurredAt:'2026-10-08T00:00:00Z'}],page:0,hasNext:false,retentionDays:90,maxEvents:1000});
   if(url.pathname==='/api/backups/status')return json({systemBackup:{status:'UNCONFIGURED',verification:'UNVERIFIED',scheduled:false,offsite:false},contentExport:{kind:'OWNER_CONTENT_EXPORT',includesCredentials:false,restorable:false}});
   if(url.pathname==='/api/backups/history')return json({items:[],page:0,hasNext:false});
+  if(url.pathname==='/api/review'&&!url.search)return json({year:2026,total:1,years:[2026,2025,2023],entries:[]});
   if(url.pathname==='/api/review'){const year=Number(url.searchParams.get('year')||2026);return json(year===2025?{year,total:removeAnnualLater?1:2,highlights:1,stageCount:1,years:[2026,2025],categoryCounts:[{label:'日常生活',count:removeAnnualLater?1:2}],entries:[annual2025.entry]}:{year,total:27,highlights:5,stageCount:2,years:[2026,2025],categoryCounts:[{label:'日常生活',count:14},{label:'旅行与远方',count:8},{label:'学习与成长',count:5}],entries:details.slice(0,3).map(x=>x.entry)});}
+  if(url.pathname==='/api/fragments/page')return json({items:[],page:0,hasNext:false});
+  if(url.pathname==='/api/fragments/index')return json({hashes:[],next:null});
   if(url.pathname.startsWith('/api/fragments'))return json([]);if(url.pathname==='/api/topics')return json([]);
   if(url.pathname.startsWith('/media/'))return route.fulfill({status:200,contentType:'image/webp',body:await readFile(path.join(root,'frontend/public/assets/art-v1/'+(['ocean','desk','train'][Number(url.pathname.slice(-1))]||'ocean')+'-sm.webp'))});
   const relative=url.pathname.replace(/^\/app\//,'');assert.ok(!relative.includes('..'));const file=path.join(root,'frontend/dist',!relative||relative==='app'?'index.html':relative);try{return route.fulfill({status:200,contentType:mime(file),body:await readFile(file)});}catch{return route.fulfill({status:404,body:'Not found'});}

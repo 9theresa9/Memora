@@ -111,6 +111,12 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  assert.equal(pagesRead[0].searchParams.get('view'),'cards');
  assert.equal(pagesRead[1].pathname,'/api/entries/qa-entry-0');
  assert.ok(pagesRead.length<=3,'no distant detail requests on open');
+ await click('.album-filter-drawer summary');
+ await page.getByRole('button',{name:'看看哪些年份还没写'}).click();
+ await find('.trail a[href="#/timeline?year=2025"]').waitFor();
+ assert.equal(await find('.trail .gap').innerText(),'补记 2024');
+ await noOverflow();
+ await click('.album-filter-drawer summary');
  await swipe('.timeline-book-leaves',8,180);
  await swipe('.timeline-book-leaves',250,100,110);
  assert.equal(await find('.timeline-page-counter').innerText(),'01 / 06');
