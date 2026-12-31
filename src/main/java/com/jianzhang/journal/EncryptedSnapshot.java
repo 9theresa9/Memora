@@ -9,6 +9,7 @@ import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.*;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import org.bouncycastle.crypto.InvalidCipherTextException;
@@ -25,6 +26,8 @@ final class EncryptedSnapshot {
     private static final int HEADER_BYTES=48, TAG_BYTES=16, ITERATIONS=600_000;
     private static final long MAX_BYTES=20L*1024*1024*1024;
     private static final SecureRandom RANDOM=new SecureRandom();
+    // Avoid duplicate scans in this JVM. The final atomic link still protects across processes.
+    private static final Set<Path> ACTIVE_WRITES=ConcurrentHashMap.newKeySet();
     private final JdbcTemplate db;private final PhotoStorage storage;
     EncryptedSnapshot(JdbcTemplate db){this(db,DiskPhotoStorage.defaults());}
     EncryptedSnapshot(JdbcTemplate db,PhotoStorage storage){this.db=db;this.storage=Objects.requireNonNull(storage);}
@@ -32,6 +35,15 @@ final class EncryptedSnapshot {
     void write(Path destination,char[] passphrase)throws Exception {
         validatePassphrase(passphrase);
         Path target=destination.toAbsolutePath().normalize();
+        if(!ACTIVE_WRITES.add(target))throw new FileAlreadyExistsException(target.toString());
+        try {
+            writeReserved(target,passphrase);
+        } finally {
+            ACTIVE_WRITES.remove(target);
+        }
+    }
+
+    private void writeReserved(Path target,char[] passphrase)throws Exception {
         if(!target.toString().endsWith(".jzb")||Files.exists(target,LinkOption.NOFOLLOW_LINKS))
             throw new IllegalArgumentException("Encrypted backup must be a new .jzb path; existing files are never overwritten");
         Path directory=privateDirectory(target.getParent());

@@ -15,11 +15,52 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 
 /** Inject database failure after child writes to verify real transaction rollback. */
-@SpringBootTest(properties="spring.datasource.url=jdbc:h2:mem:memory_atomicity;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties="spring.datasource.url=jdbc:h2:mem:memory_atomicity;DB_CLOSE_DELAY=-1;QUERY_STATISTICS=TRUE;QUERY_STATISTICS_MAX_ENTRIES=1000")
 class MemoryAtomicityTest {
     @Autowired MemoryService memory;
     @Autowired ArchiveService archive;
     @Autowired JdbcTemplate db;
+    @Test void textOnlyWritesDoNotLoadThePreviousEntryOrCountPhotos() {
+        String owner=owner();
+        var fragment=new FragmentRequest();
+        fragment.setBody("原片段");fragment.setSubmissionKey(UUID.randomUUID().toString());
+        String id=memory.saveFragment(owner,null,fragment,List.of());
+        var empty=new MockMultipartFile("files",new byte[0]);
+        long before=extraReads();
+        fragment.setVersion(0L);fragment.setBody("补记");
+        memory.saveFragment(owner,id,fragment,List.of(empty));
+        String entryId=entry(owner);
+        var edit=new Forms.EntryForm();edit.setBody("更新经历");edit.setPrecision("UNKNOWN");
+        archive.saveEntry(owner,entryId,edit,List.of(empty));
+        assertThat(extraReads()-before).as("unneeded SELECTs for a fragment edit, entry creation and entry edit").isZero();
+        assertThat(archive.entry(owner,entryId,false).body()).isEqualTo("更新经历");
+        assertThat(extraReads()).as("the explicit detail query must be observable").isGreaterThan(before);
+        assertThat(memory.fragmentDetail(owner,id,false).fragment().body()).isEqualTo("补记");
+    }
+    private long extraReads(){
+        return db.queryForObject("""
+            SELECT COALESCE(SUM(EXECUTION_COUNT),0) FROM INFORMATION_SCHEMA.QUERY_STATISTICS
+            WHERE SQL_STATEMENT LIKE 'SELECT COUNT(*) FROM photos WHERE entry_id=%'
+               OR SQL_STATEMENT LIKE 'SELECT COUNT(*) FROM fragment_photos WHERE fragment_id=%'
+               OR SQL_STATEMENT LIKE 'SELECT e.*,%FROM entries e %WHERE e.owner=? AND e.id=?%'
+            """,Long.class);
+    }
+
+    @Test void seventhPhotoRejectsTheWholeEditEvenWithEmptyFileParts() throws Exception {
+        String owner=owner();
+        var form=new Forms.EntryForm();form.setBody("原文");form.setPrecision("UNKNOWN");
+        var image=new MockMultipartFile("files","image.png","image/png",PhotoBackupTest.png(12));
+        var empty=new MockMultipartFile("files",new byte[0]);
+        String id=archive.saveEntry(owner,null,form,Collections.nCopies(6,image));
+        form.setBody("不能写入");
+        assertThatThrownBy(()->archive.saveEntry(owner,id,form,List.of(empty,image)))
+            .isInstanceOf(ArchiveProblem.class).hasMessageContaining("6 张照片");
+        var original=archive.entry(owner,id,false);
+        assertThat(original.version()).isZero();
+        assertThat(original.body()).isEqualTo("原文");
+        assertThat(archive.photos(owner,id)).hasSize(6);
+    }
+
     @Test void conversionFailureAfterCopiedPhotoRollsBackEntryPhotoAndSourceTogether() throws Exception {
         String owner=owner();var stage=new Forms.StageForm();stage.setTitle("阶段");String stageId=archive.saveStage(owner,null,stage);
         var form=new FragmentRequest();form.setBody("保留的原文");form.setSubmissionKey(UUID.randomUUID().toString());

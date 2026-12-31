@@ -36,17 +36,35 @@ class ReviewStatsCacheTest {
         assertEquals(2,cache.get("A",2026,()->stats(2)).total());
         TransactionSynchronizationManager.initSynchronization();
         try {
-            cache.invalidateAfterCommit();
+            cache.invalidateAfterCommit("A");
             for(var sync:TransactionSynchronizationManager.getSynchronizations())sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
         }finally{TransactionSynchronizationManager.clearSynchronization();}
         assertEquals(1,cache.get("A",2025,()->stats(99)).total());
         TransactionSynchronizationManager.initSynchronization();
         try {
-            cache.invalidateAfterCommit();
+            cache.invalidateAfterCommit("A");
             for(var sync:TransactionSynchronizationManager.getSynchronizations()){sync.afterCommit();sync.afterCompletion(TransactionSynchronization.STATUS_COMMITTED);}
         }finally{TransactionSynchronizationManager.clearSynchronization();}
         assertEquals(0,cache.get("A",2025,()->stats(0)).total());
         assertEquals(3,cache.get("A",2026,()->stats(3)).total());
+    }
+    @Test void concurrentInvalidationDoesNotPublishStaleDataOrEvictAnotherOwner(){
+        var backend=new MemoryBackend();
+        var cache=new ReviewStatsCache(backend);
+        cache.get("B",2025,()->stats(2));
+        cache.get("A",2025,()->{
+            cache.invalidateAfterCommit("A");
+            return stats(1);
+        });
+        assertEquals(1,backend.values.size());
+        assertEquals(2,cache.get("B",2025,()->fail("unrelated owner reloaded")).total());
+        assertEquals(3,cache.get("A",2025,()->stats(3)).total());
+    }
+    @Test void evictingAnOwnerNeverRevivesAnOlderRedisValue(){
+        var cache=new ReviewStatsCache(new MemoryBackend());
+        cache.get("A",2025,()->stats(1));
+        for(int i=0;i<ReviewStatsCache.MAX_OWNERS;i++)cache.get("B"+i,2025,()->stats(2));
+        assertEquals(3,cache.get("A",2025,()->stats(3)).total());
     }
     @Test void omittedYearUsesResolvedYearAndEntryObjectsAreNotCached(){
         var cache=new ReviewStatsCache(new MemoryBackend());
