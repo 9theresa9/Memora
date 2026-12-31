@@ -56,16 +56,35 @@ def validate(samples, exchanges, routes):
             compare(expected[field], actual[field], f"{name}.{field}", field == "response")
 
 
+def validate_recall(samples, exchanges, routes):
+    # Fixed synthetic UUIDs only. Never print client data on mismatches.
+    if not isinstance(exchanges, dict) or set(exchanges) != {"index", "draft"}:
+        raise ValueError("Expected index and draft fixtures")
+    for name in ("index", "draft"):
+        expected, actual = samples[name], exchanges[name]
+        if not isinstance(actual, dict) or set(expected) != set(actual):
+            raise ValueError(f"{name} invalid envelope")
+        method, path = expected["request"].split()
+        route = re.sub(r"/[0-9a-f-]{36}$", "/{id}", target(path)[0])
+        if f"{method} {route}" not in routes:
+            raise ValueError(f"{name} absent from route inventory")
+        for field, value in expected.items():
+            compare(value, actual[field], f"{name}.{field}", field in ("response", "responseFields"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path, help="Synthetic cases in mobile-sync.json format")
+    parser.add_argument("--recall", action="store_true", help="Compare recall-sync.json instead")
     args = parser.parse_args()
     try:
-        validate(json.loads(SAMPLES.read_text()), json.loads(args.capture.read_text()),
-                 json.loads((ROOT / "api-routes.json").read_text()))
+        fixture = ROOT / "recall-sync.json" if args.recall else SAMPLES
+        check = validate_recall if args.recall else validate
+        check(json.loads(fixture.read_text()), json.loads(args.capture.read_text()),
+              json.loads((ROOT / "api-routes.json").read_text()))
     except (KeyError, ValueError, AttributeError, TypeError) as exc:
         parser.exit(1, f"Invalid contract capture: {exc}\n")
-    print("Six synthetic mobile exchanges match the shared contract.")
+    print("Recall exchanges match the shared contract." if args.recall else "Six synthetic mobile exchanges match the shared contract.")
 
 
 if __name__ == "__main__":

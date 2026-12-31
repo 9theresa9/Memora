@@ -8,7 +8,7 @@ const {once}=require('node:events');
 module.exports=async function({page,mobile,noOverflow,capture,root,stages,mime}){
  const {zipSync,strToU8}=require(path.join(root,'frontend/node_modules/fflate'));
  const writes=[],conversions=[],batches=[],appends=[];
- let allowIndex;
+ let checkpoint,allowIndex,workerRequests=0;
  const gate=new Promise(resolve=>{allowIndex=resolve;});
  const entry={id:'target',title:'合成旅行',dateLabel:'2016 年',body:'原来的内容',precision:'YEAR',occurredOn:'2016-01-01',version:5,category:'TRAVEL',highlight:true};
 
@@ -20,7 +20,17 @@ module.exports=async function({page,mobile,noOverflow,capture,root,stages,mime})
   if(url.pathname==='/api/session')return json({username});
   if(url.pathname==='/api/csrf')return json({token:'synthetic-only',headerName:'X-CSRF-TOKEN'});
   if(url.pathname==='/api/stages')return json(stages);
-  if(url.pathname==='/api/drafts')return json([]);
+  if(url.pathname==='/api/drafts')return json(checkpoint&&url.searchParams.get('kind')==='recall'?[checkpoint]:[]);
+  if(url.pathname.startsWith('/api/drafts/')){
+   if(req.headers['x-archive-account']!==username||req.headers['x-csrf-token']!=='synthetic-only')return json({},403);
+   let data='';for await(const part of req)data+=part;
+   if(url.pathname.endsWith('/recover'))return json(checkpoint);
+   if(url.pathname.endsWith('/discard')){checkpoint=null;return json({});}
+   checkpoint={...JSON.parse(data),id:url.pathname.split('/')[3],revision:1,updatedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+604800000).toISOString()};
+   return json(checkpoint);
+  }
+  if(url.pathname.includes('recallWorker'))workerRequests++;
+  if(url.pathname==='/api/fragments/changes')return json({},404);
   if(url.pathname.startsWith('/app/')){
    const file=path.join(root,'frontend/dist',url.pathname.slice(5)||'index.html');
    try{
@@ -57,7 +67,7 @@ module.exports=async function({page,mobile,noOverflow,capture,root,stages,mime})
   }
   const form=await new Response(data,{headers:{'Content-Type':req.headers['content-type']}}).formData();
   if(url.pathname==='/api/entries/target'){
-   appends.push(form);return json({entry:{...entry,version:6},photos:[{id:'photo'}]});
+   appends.push(form);if(appends.length===1)return json({},503);return json({entry:{...entry,version:6},photos:[{id:'photo'}]});
   }
   writes.push(form);
   return json({...existing,fragment:{id:'saved',version:1,convertedEntryId:null}});
@@ -174,13 +184,42 @@ module.exports=async function({page,mobile,noOverflow,capture,root,stages,mime})
  await desk.getByRole('button',{name:'搜索',exact:true}).click();
  page.once('dialog',d=>d.accept());
  await desk.getByRole('button',{name:/合成旅行/}).click();
+ await button('检查添加结果').click();
+ await desk.getByText(/经历版本未变/).waitFor();
+ page.once('dialog',d=>d.accept());
+ await desk.getByRole('button',{name:/合成旅行/}).click();
  await desk.getByText(/已将 1 张原图加入已有经历/).waitFor();
- assert.equal(appends.length,1);
+ assert.equal(appends.length,2);
  assert.equal(appends[0].get('version'),'5');
  assert.equal(appends[0].get('body'),entry.body);
  assert.equal(appends[0].get('highlight'),'true');
  assert.deepEqual(Buffer.from(await appends[0].get('files').arrayBuffer()),photo.buffer);
  await button('通话与旧文').click();
+ page.once('dialog',d=>d.accept());
+ await button('清空预览').click();
+ await text.fill('00:03.200 **Dot:** 说说看？\n我：2018年和5个朋友去海边\n我：'+'海'.repeat(22000));
+ await preview();
+ assert.ok(workerRequests>0);
+ assert.equal(await page.getByLabel('经历日期').nth(1).inputValue(),'2018');
+ await page.getByLabel('片段正文').nth(1).fill('我：2019年去了上海');
+ await page.getByLabel('出生年份').fill('1990');
+ await desk.getByText('约 29 岁').waitFor();
+ assert.equal(await page.getByLabel('经历日期').nth(1).inputValue(),'2019');
+ await desk.locator('.checkpoint summary').click();
+ assert.equal(checkpoint,undefined);
+ page.once('dialog',d=>d.accept());
+ await button('暂存文字').click();
+ await desk.getByText(/已暂存至/).waitFor();
+ assert.equal(checkpoint.form.rows[1].title,'2019年去了上海');
+ assert.ok(!JSON.stringify(checkpoint).includes('1990'));
+ page.once('dialog',d=>d.accept());await button('清空预览').click();
+ await button('查看文字草稿').click();await button('恢复').click();
+ await desk.getByText(/已恢复，请核对/).waitFor();
+ assert.equal(await page.getByLabel('片段正文').nth(1).inputValue(),'我：2019年去了上海');
+ await noOverflow();
+ page.once('dialog',d=>d.accept());await button('删除').click();
+ await desk.getByText('文字草稿已删除。').waitFor();
+ page.once('dialog',d=>d.accept());await button('清空预览').click();
  await text.fill('我：合成账号切换');
  await preview();
  username='another-account';

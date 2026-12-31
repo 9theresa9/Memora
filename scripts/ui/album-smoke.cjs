@@ -25,6 +25,7 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
   while(details.length<20)details.push({...details[0],entry:{...details[0].entry,id:'qa-entry-'+details.length}});
   for(const item of details)item.entry.body='日'.repeat(49999)+'终';
  }
+ if(adaptive){details[0].entry.body+='\n人物：小林、阿夏';details[0].entry.place='上海';}
  if(adaptive)details[2].entry.body+='沿着海岸慢慢走。'.repeat(300);
  const recall=process.argv.includes('--recall');
  const mobile=(adaptive||recall)&&process.argv.includes('--webkit');
@@ -76,6 +77,7 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
   if(url.pathname==='/api/review'&&!url.search)return json({year:2026,total:1,years:[2026,2025,2023],entries:[]});
   if(url.pathname==='/api/review'){const year=Number(url.searchParams.get('year')||2026);return json(year===2025?{year,total:removeAnnualLater?1:2,highlights:1,stageCount:1,years:[2026,2025],categoryCounts:[{label:'日常生活',count:removeAnnualLater?1:2}],entries:[annual2025.entry]}:{year,total:27,highlights:5,stageCount:2,years:[2026,2025],categoryCounts:[{label:'日常生活',count:14},{label:'旅行与远方',count:8},{label:'学习与成长',count:5}],entries:details.slice(0,3).map(x=>x.entry)});}
   if(url.pathname==='/api/fragments/page')return json({items:[],page:0,hasNext:false});
+  if(url.pathname==='/api/fragments/changes')return json({cursor:'next',reset:true,added:[],removed:[]});
   if(url.pathname==='/api/fragments/index')return json({hashes:[],next:null});
   if(url.pathname.startsWith('/api/fragments'))return json([]);if(url.pathname==='/api/topics')return json([]);
   if(url.pathname.startsWith('/media/'))return route.fulfill({status:200,contentType:'image/webp',body:await readFile(path.join(root,'frontend/public/assets/art-v1/'+(['ocean','desk','train'][Number(url.pathname.slice(-1))]||'ocean')+'-sm.webp'))});

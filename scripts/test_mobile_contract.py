@@ -2,7 +2,7 @@ import copy
 import json
 import unittest
 
-from check_mobile_contract import ROOT, SAMPLES, validate
+from check_mobile_contract import ROOT, SAMPLES, validate, validate_recall
 
 
 class MobileContractTest(unittest.TestCase):
@@ -16,6 +16,17 @@ class MobileContractTest(unittest.TestCase):
         search["path"] = "/api/suggestions?day=2024-03-01&q=海边"
         search["response"][0]["future"] = True
         validate(self.samples, actual, self.routes)
+
+    def test_recall(self):
+        expected = json.loads((ROOT / "recall-sync.json").read_text())
+        actual = copy.deepcopy(expected)
+        actual["draft"]["responseFields"]["updatedAt"] = "2026-01-01T00:00:00Z"
+        validate_recall(expected, actual, self.routes)
+        actual["draft"]["body"]["form"]["rows"][0]["selected"] = 1
+        with self.assertRaises(ValueError):
+            validate_recall(expected, actual, self.routes)
+        with self.assertRaises(ValueError):
+            validate_recall(expected, expected, [])
 
     def test_missing_registered_route(self):
         self.routes.remove("GET /api/home")

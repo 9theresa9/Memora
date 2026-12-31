@@ -143,6 +143,15 @@ def main():
             call('/api/drafts/' + draft_id, 'POST', dict(draft_request, form=dict(body='Stale changed request')), expected=409)
             assert call('/api/drafts/' + draft_id)['form']['body'] == 'Recover this synthetic text.'
             assert call('/api/drafts/' + draft_id + '/recover', 'POST', {'revision': 1})['submissionKey'] == draft_request['submissionKey']
+            sync = json.loads((Path(__file__).resolve().parents[1] / 'contracts/recall-sync.json').read_text())
+            checkpoint = '/api/drafts/' + str(uuid.uuid4())
+            request_draft = sync['draft']['body']
+            call(checkpoint, 'POST', request_draft, token=False, expected=403)
+            saved_draft = call(checkpoint, 'POST', request_draft)
+            for key, expected in sync['draft']['responseFields'].items():
+                assert saved_draft[key] == expected
+            assert [item['id'] for item in call('/api/drafts?kind=recall')] == [saved_draft['id']]
+            assert all(item['kind'] != 'recall' for item in call('/api/drafts'))
             stage_form = dict(title='Synthetic HTTP chapter', summary='Temporary test only', startYear=2026, endYear=None, ongoing=True, version=0, submissionKey=str(uuid.uuid4()))
             call('/api/stages', 'POST', stage_form, token=False, expected=403)
             assert call('/api/stages', 'POST', stage_form, include_identity=False, expected=400)['code'] == 'EXPECTED_ACCOUNT_REQUIRED'
@@ -258,6 +267,11 @@ def main():
                 imported.update(r['fragment']['id'] for r in result)
             assert len(imported) == 100
             assert sample['index']['response']['hashes'][0] in call(sample['index']['path'])['hashes']
+            changes = '/api/fragments/changes'
+            initial = call(changes)
+            assert initial['reset'] and len(initial['added']) == 101 and not initial['removed']
+            update = call(changes + '?since=' + initial['cursor'])
+            assert not update['reset'] and not update['added'] and not update['removed']
             pages = [call('/api/fragments/page?page=' + str(i)) for i in range(4)]
             assert [p['hasNext'] for p in pages] == [True, True, True, False]
             assert {r['fragment']['id'] for p in pages for r in p['items']} == imported | {fid}
@@ -267,6 +281,7 @@ def main():
                 assert 'fragments/' + fid + '.json' in exported.namelist()
                 assert all('fragments/' + fragment_id + '.json' in exported.namelist() for fragment_id in imported)
                 assert 'topics/' + tid + '.json' in exported.namelist()
+                assert json.loads(exported.read('drafts/' + saved_draft['id'] + '.json'))['form'] == request_draft['form']
                 assert 'drafts/' + draft_id + '.json' in exported.namelist()
                 assert any(name.startswith('fragment_photos/' + fid + '/') for name in exported.namelist())
                 content = b'\n'.join(exported.read(name) for name in exported.namelist())
@@ -281,6 +296,9 @@ def main():
             csrf = call('/api/csrf'); call('/api/session', expected=401)
             stop(); jar.clear(); start(); login()
             assert {r["fragment"]["id"] for r in call("/api/fragments")} == imported | {fid}
+            assert call(changes + '?since=' + initial['cursor'])['reset']
+            assert call(checkpoint + '/recover', 'POST', {'revision': 1})['form'] == request_draft['form']
+            call(checkpoint + '/discard', 'POST', {'revision': 1}, expected=204)
             persisted = call('/api/entries/' + eid)
             assert persisted['entry']['body'] == 'Updated synthetic body.'
             assert len(persisted['reflections']) == 1 and persisted['photos'] == []

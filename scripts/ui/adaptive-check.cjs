@@ -153,6 +153,13 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await click('.photo-preview-trigger');
  await find('.photo-viewer-full.is-ready').waitFor();
  await find('.photo-viewer-stage').evaluate(node=>{
+  const event=new Event('touchstart',{bubbles:true});
+  Object.assign(event,{touches:[{clientX:100,clientY:100}]});
+  node.dispatchEvent(event);
+ });
+ await find('.photo-shortcuts a[download]').waitFor();
+ await click('.photo-shortcuts button:last-child');
+ await find('.photo-viewer-stage').evaluate(node=>{
   const r=node.getBoundingClientRect();
   for(const [type,span] of [['touchstart',50],['touchmove',105],['touchend',0]]){
    const event=new Event(type,{bubbles:true});
@@ -194,6 +201,21 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await click('.book-mast nav [href="#/entries"]');
  await checkPage('entries','.album-grid');
  await motion('archive-photo-fan');
+ await page.emulateMedia({colorScheme:'dark'});
+ await click('.atlas-tools button:first-child');
+ await click('.atlas .names button');
+ await find('.atlas .matches a img').waitFor();
+ assert.match(await find('.atlas .matches').innerText(),/2 次感悟/);
+ await click('.atlas .matches a');
+ await checkPage('entry','.photo-preview-trigger');
+ await page.goBack();await checkPage('entries','.atlas .matches');
+ await click('.atlas-tools button:last-child');
+ await find('.atlas svg circle').waitFor();
+ assert.equal(await page.evaluate(()=>getComputedStyle(document.body).colorScheme),'dark');
+ await noOverflow();
+ if(process.env.ALBUM_QA_ATLAS==='1'){await find('.atlas').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(out,'atlas.png')});}
+ await click('.atlas-tools button:last-child');
+ await page.emulateMedia({colorScheme:'light'});
  await click('.album-save');
  await find('.album-save').evaluate(el=>el.scrollIntoView({block:'center'}));
  await page.waitForFunction(()=>document.querySelector('.album-save')?.getAttribute('aria-pressed')==='false');
