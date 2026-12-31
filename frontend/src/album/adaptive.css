@@ -299,3 +299,17 @@ html:has(.writing-room[open]),html:has(.year-story[open]) {overflow:hidden}
  .year-story article {animation:story-reveal .32s var(--ease-out)}
  @keyframes story-reveal {from{opacity:0;transform:translateX(var(--story-offset))}}
 }
+
+/* Keep the document heading available to assistive technology while making
+   space for the first lines of the letter on short displays. */
+@media(max-height:760px) {
+  .archive-edition .writing-paper-editor > .j-page-heading {
+    position:absolute;
+    inline-size:1px;
+    block-size:1px;
+    margin:0;
+    padding:0;
+    overflow:hidden;
+    clip-path:inset(50%);
+  }
+}
