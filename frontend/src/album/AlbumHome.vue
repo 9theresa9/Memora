@@ -29,15 +29,15 @@ const base=import.meta.env.BASE_URL;
    </section>
   </div>
   <div class="home-ribbons">
-   <a v-if="lastRead" :href="'#/entries/'+lastRead.id"><small>继续阅读</small>{{lastRead.title}}</a>
-   <a v-for="item in home.anniversaries" :key="item.id" :href="'#/entries/'+item.id"><small>往年今日 · {{item.date?.slice(0,4)}}</small>{{item.title}}</a>
+   <a data-reading-source="continue" v-if="lastRead" :href="'#/entries/'+lastRead.id"><small>继续阅读</small>{{lastRead.title}}</a>
+   <a data-reading-source="anniversary" v-for="item in home.anniversaries" :key="item.id" :href="'#/entries/'+item.id"><small>往年今日 · {{item.date?.slice(0,4)}}</small>{{item.title}}</a>
    <div role="group" aria-label="本次登录的书册封面"><small>本次封面</small><button v-for="[key,name] in covers" :key="key" type="button" :aria-pressed="image?.includes('/'+key)" @click="emit('cover',key)">{{name}}</button></div>
   </div>
   <section class="album-recent archive-home-notes"><div class="album-section-heading"><div><p>本页最近写下的 {{home.recentEntries.length}} 段</p><h2>最近的书页</h2></div></div>
-   <div v-if="home.recentEntries.length" class="album-story-spread album-summary-spread"><article v-for="item in home.recentEntries" :key="item.id" class="album-story"><a :href="`#/entries/${item.id}`"><div class="album-story-copy"><span class="album-story-date">{{item.dateLabel}} <span>{{item.categoryLabel}}</span></span><h3>{{item.title}}</h3><p>{{item.body}}</p><span class="album-story-link">阅读这一段</span></div></a></article></div>
+   <div v-if="home.recentEntries.length" class="album-story-spread album-summary-spread"><article v-for="item in home.recentEntries" :key="item.id" class="album-story"><a data-reading-source="recent" :href="`#/entries/${item.id}`"><div class="album-story-copy"><span class="album-story-date">{{item.dateLabel}} <span>{{item.categoryLabel}}</span></span><h3>{{item.title}}</h3><p>{{item.body}}</p><span class="album-story-link">阅读这一段</span></div></a></article></div>
    <div v-else class="j-empty"><h3>从一个记得的场景开始。</h3><p>不必按时间写，也不必一次写完。</p><a href="#/write" class="j-button j-button-light">记下第一段经历</a></div>
   </section>
-  <section v-if="home.latestReflection" class="archive-home-reflection"><span>后来，再读这一页</span><blockquote>{{home.latestReflection.body}}</blockquote><a :href="reflectionTargetHash(home.latestReflection.targetPath)">{{home.latestReflection.targetTitle}} · 重读</a></section>
+  <section v-if="home.latestReflection" class="archive-home-reflection"><span>后来，再读这一页</span><blockquote>{{home.latestReflection.body}}</blockquote><a data-reading-source="reflection" :href="reflectionTargetHash(home.latestReflection.targetPath)">{{home.latestReflection.targetTitle}} · 重读</a></section>
   <section class="archive-colophon" aria-label="书末整理">
    <details><summary><span><small>书末</small><strong>整理档案</strong></span><AlbumIcon name="more"/></summary>
     <div class="archive-colophon-index"><a href="#/fragments">片段箱</a><a href="#/topics">人生专题</a><a href="#/compare">当时与现在</a><a href="#/settings">整理与备份</a></div>

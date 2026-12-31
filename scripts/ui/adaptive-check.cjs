@@ -74,6 +74,30 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await find('#book-options mark').waitFor();
  assert.equal(await find('#book-options mark').textContent(),'海边');
  await page.keyboard.press('Escape');
+ // Several links can open the same entry. Restore the exact control, even
+ // when "continue reading" appears above it after the first visit.
+ async function checkReturn(selector,scene,label,back=false){
+  const link=find(selector);
+  await link.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  const before=await page.evaluate(()=>({hash:location.hash,index:history.state.journal.index}));
+  await link.click();
+  await find('.album-entry-page').waitFor();
+  const close=find('.album-entry-page .j-back-link');
+  assert.equal(await close.getAttribute('href'),before.hash);
+  assert.equal(await close.innerText(),label);
+  if(back)await page.goBack();
+  else await close.click();
+  await checkPage(scene,selector);
+  assert.equal(await page.evaluate(()=>history.state.journal.index),before.index,'return must not push a second copy of the page');
+  assert.ok(await link.evaluate(el=>{
+   const rect=el.getBoundingClientRect();
+   return el===document.activeElement&&rect.bottom>0&&rect.top<innerHeight;
+  }),selector+' should regain focus in view');
+ }
+ await checkReturn('.album-summary-spread a[href="#/entries/qa-entry-0"]','home','返回书册');
+ await checkReturn('.home-ribbons a:nth-of-type(2)','home','返回书册',true);
+ await checkReturn('.archive-home-reflection a','home','返回书册');
+ await checkReturn('.home-ribbons a:first-of-type','home','返回书册');
  const pagesRead=[];
  page.on('request',req=>{
   const url=new URL(req.url());
@@ -234,6 +258,9 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await checkPage('settings','#sessions-title');
  await click('.j-settings [href="#/trash"]');
  await checkPage('trash','.j-entry-list');
+ await click('.j-pagination a[href="#/trash?page=1"]');
+ await find('.j-pagination a[href="#/trash"]').waitFor();
+ await checkReturn('.j-entry-actions [data-album-entry="qa-entry-5"]','trash','返回回收站');
  await jump('开启新章节');
  await checkPage('chapterEditor','#stage-title');
  await page.fill('#stage-title','合成章节');
@@ -242,6 +269,8 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await checkPage('timeline','.timeline-index-foot a');
  await click('.timeline-index-foot a');
  await checkPage('chapter','.album-chapter-cover');
+ await checkReturn('.j-entry-actions [data-album-entry="qa-entry-5"]','chapter','返回章节');
+ await checkReturn('h2 [data-album-entry="qa-entry-5"]','chapter','返回章节',true);
  await click('.album-chapter-page .j-section-heading a');
  await checkPage('entryEditor','#entry-body');
  assert.equal(await find('.j-editor').evaluate(el=>getComputedStyle(el).animationName),'none');

@@ -13,6 +13,7 @@ const stages=[{id:'qa-stage',title:'把日子过成喜欢的样子',summary:'给
 const titles=['在海边，给自己一个下午','普通日子里的一点光','把路上的风景留下来','重新开始学一件小事','和朋友慢慢吃的一顿饭','一个没有安排的周末'];
 const details=titles.map((title,i)=>({entry:{id:'qa-entry-'+i,stageId:'qa-stage',stageTitle:stages[0].title,title,body:'合成验收记录：那天下午，没有特别的安排。沿着海边走了很久，风从远处吹过来。\n\n回到家后，想把这一段平常的时间留下。不是因为发生了什么大事，而是那一刻，确实感到自己正在生活。',feelings:'合成验收感受：有一点轻松，也有一点说不清的期待。不急着给这一天一个答案。',occurredOn:i===5?null:'2026-0'+(9-i)+'-01',precision:i===5?'UNKNOWN':'MONTH',category:'DAILY',categoryLabel:'日常生活',dateLabel:i===5?'时间不详':`2026 年 ${9-i} 月`,mood:'平静',place:'合成地点',tags:'验收, 生活',highlight:i===0,version:1,deleted:false},photos:i<3?[{id:'qa-photo-'+i}]:[],removedPhotos:[],reflections:[{id:'qa-reflection-old',body:'合成较早感悟：当时尚未想清楚。',createdAt:'2024-01-01'},{id:'qa-reflection-exact',body:'合成验收感悟：后来再想起，记得最清楚的仍然是那阵风。许多普通的日子，原来已经悄悄成为了自己。',createdAt:'2026-10-08'}]}));
 details[2].photos.push({id:'qa-photo-2-extra'});
+const deletedDetail=item=>({...item,entry:{...item.entry,deleted:true}});
 const annual2025={...details[0],entry:{...details[0].entry,id:'qa-entry-2025',title:'2025 年的合成记忆',dateLabel:'2025 年 5 月',occurredOn:'2025-05-01'}};
 const annual2025Later={...details[1],entry:{...details[1].entry,id:'qa-entry-2025-later',title:'2025 年后来留下的照片',dateLabel:'2025 年 11 月',occurredOn:'2025-11-01',highlight:false}};
 const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.webp')?'image/webp':file.endsWith('.jpg')?'image/jpeg':file.endsWith('.png')?'image/png':'text/html';
@@ -44,7 +45,9 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
   if(url.pathname==='/api/home')return json({anniversaries:[{id:'qa-entry-0',title:titles[0],date:'2022-10-01'}],stages,recentEntries:details.slice(0,3).map(x=>x.entry),latestReflection:{body:details[0].reflections[1].body,createdAt:'2026-10-08',targetTitle:titles[0],targetPath:'/entries/qa-entry-0'}});
   if(url.pathname==='/api/stages')return json(stages);
   if(url.pathname.startsWith('/api/stages/'))return json({stage:stages[0],entries:details.map(x=>x.entry),reflections:details[0].reflections});
-  if(url.pathname==='/api/entries'){if(Number(url.searchParams.get('year'))===holdYear&&holdYear){heldYearRequests++;await new Promise(resolve=>releaseYear=resolve);}if(failEntries)return json({message:'Synthetic read failed'},503);const pageNo=Number(url.searchParams.get('page')||0),items=url.searchParams.get('q')==='no-results'?[]:pageNo?[details[5]]:url.searchParams.get('year')==='2025'?(removeAnnualLater?[annual2025]:[annual2025,annual2025Later]):url.searchParams.get('year')==='2026'?details.filter(x=>x.entry.occurredOn):details;const cards=url.searchParams.get('view')==='cards';
+  if(url.pathname==='/api/entries'){if(Number(url.searchParams.get('year'))===holdYear&&holdYear){heldYearRequests++;await new Promise(resolve=>releaseYear=resolve);}if(failEntries)return json({message:'Synthetic read failed'},503);const pageNo=Number(url.searchParams.get('page')||0),selected=url.searchParams.get('q')==='no-results'?[]:pageNo?[details[5]]:url.searchParams.get('year')==='2025'?(removeAnnualLater?[annual2025]:[annual2025,annual2025Later]):url.searchParams.get('year')==='2026'?details.filter(x=>x.entry.occurredOn):details;
+   const items=url.searchParams.get('trash')==='true'?selected.map(deletedDetail):selected;
+   const cards=url.searchParams.get('view')==='cards';
    return json({items:cards?items.map(item=>({
     entry:{...item.entry,body:item.entry.body.slice(0,320),feelings:'',mood:'',place:'',tags:''},
     photos:item.photos,reflections:[],removedPhotos:[]
@@ -59,7 +62,10 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
    item.entry.highlight=highlight;
    return json({id:item.entry.id,version:version+1,highlight});
   }
-  if(url.pathname.startsWith('/api/entries/'))return json([...details,annual2025,annual2025Later].find(x=>x.entry.id===url.pathname.split('/')[3])||details[0]);
+  if(url.pathname.startsWith('/api/entries/')){
+   const item=[...details,annual2025,annual2025Later].find(x=>x.entry.id===url.pathname.split('/')[3])||details[0];
+   return json(url.searchParams.get('trash')==='true'?deletedDetail(item):item);
+  }
   if(url.pathname==='/api/drafts')return json([]);
   if(url.pathname.startsWith('/api/drafts/')){const data=route.request().postDataJSON();const value={...data,id:url.pathname.split('/')[3],revision:(data.revision||0)+1,createdAt:'2026-10-08T00:00:00Z',updatedAt:'2026-10-08T00:00:00Z',expiresAt:'2026-10-15T00:00:00Z',target:{status:data.targetId?'CURRENT':'NEW',currentVersion:data.targetVersion??null,currentId:data.targetId??null}};drafts.set(value.id,value);return json(value);}
   if(url.pathname==='/api/security/sessions')return json({items:[{handle:'current',current:true,createdAt:'2026-10-08T00:00:00Z',lastSeenAt:'2026-10-08T01:00:00Z'}],processLocal:true});
