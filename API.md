@@ -388,7 +388,7 @@ POST `/api/fragments/{id}/convert`，application/json →200 **FragmentDetail**�
 
 ```text
 {
- kind: "entry" | "fragment" | "topic",
+ kind: "entry" | "fragment" | "topic" | "recall",
  revision: nonnegative long,
  targetId: UUID | null,       // 可省略；新建目标为null
  targetVersion: long | null, // 与targetId成对存在，非null时>=0
@@ -528,3 +528,12 @@ GET `/` 与 GET `/login` 均重定向到 `/app/`。登录失败或退出时只�
 - `frontend/tests/api.test.ts`、`memoryApi.test.ts`、`safetyApi.test.ts`、`serverDrafts.test.ts`及生产状态/写入/章节恢复测试。
 
 重构后每个接口必须保持本页语义，或在本文明确注明“旧/新版本、兼容窗口、前端消费提交、迁移状态”，不得以新增目录视为迁移完成。接口清单需与所有Controller路由/安全链/CLI switch再核对一次，新增字段必须同步备份/恢复schema和测试。
+
+
+### 移动端增量说明 · 整理往事
+
+新增两项可选能力，示例见 [recall-sync.json](contracts/recall-sync.json)。沿用同源 HTTPS、会话 Cookie、账号校验及 401/403 语义。只在当前账号内使用，切换账号时清空缓存。旧客户端无需升级即可使用原接口。
+
+- GET `/api/fragments/changes` 首次不传参数，之后可传 `?since=<cursor>`。200 返回 `{cursor:UUID,reset:boolean,added:string[],removed:string[]}`。按 G0 的规范化规则取本人所有未删除片段的去重摘要集合。reset 为 true 时丢弃旧集合后加入 added，否则先删除 removed 再加入 added。最后一份相同正文删除时才移除摘要。游标只用于优化，过期、跨账号、重启或切换实例均返回全量，不透露他人信息。游标格式非法 400。超过 20000 条有效片段时 204，或旧服务返回 404 时，重新走 G0 分页。客户端不发送待查重文字或摘要。
+- H 节增加可选的文字整理草稿。GET `/api/drafts` 只列原三类，GET `/api/drafts?kind=recall` 只列整理草稿，旧服务可能忽略参数，务必按 kind 过滤。其他非空筛选值 400。保存、读取、恢复和丢弃沿用 H 的 UUID 路径、CSRF、revision、7 天过期、总计 50 份限额和错误码（400 校验、404 不存在或非本人、409 冲突、410 过期）。旧服务拒绝新类型时保留本地预览。迁移后若已有新类型草稿，须使用支持该类型的版本导出或恢复。
+- kind=recall 的 targetId、targetVersion、attempt 必须为 null 或省略，target 状态 NEW。form 必填 text、answer（字符串，各最多 1000000 个 UTF-16 单元）、question（整数 0 至 2147483647）、rows（最多 2000 项）。每项必填 body（10000）、original（20000）、speaker（48）、date（10）、title（120）、stageId（本人阶段 UUID 或 null）、selected（布尔），括号中的数字为字符串长度上限。仍遵守 H2 总大小限制，不收文件、坐标元数据或提交中的请求。只有用户主动暂存时才发送文字，包含原文和未提交的纯文字行。恢复后重新查重，绝不自动收录。人物、地点、年龄和阶段建议在客户端推断，无新增必填字段，出生年份仅在当前页面使用。

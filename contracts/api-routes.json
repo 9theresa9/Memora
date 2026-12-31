@@ -7,6 +7,7 @@
   "GET /api/entries",
   "GET /api/entries/{id}",
   "GET /api/fragments",
+  "GET /api/fragments/changes",
   "GET /api/fragments/index",
   "GET /api/fragments/page",
   "GET /api/fragments/photos/{photoId}",
