@@ -35,3 +35,5 @@ jobs:
         run: |
           node ../scripts/ui/album-smoke.cjs --adaptive
           node ../scripts/ui/album-smoke.cjs --adaptive --webkit
+          node ../scripts/ui/album-smoke.cjs --recall
+          node ../scripts/ui/album-smoke.cjs --recall --webkit

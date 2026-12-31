@@ -26,7 +26,8 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
   for(const item of details)item.entry.body='日'.repeat(49999)+'终';
  }
  if(adaptive)details[2].entry.body+='沿着海岸慢慢走。'.repeat(300);
- const mobile=adaptive&&process.argv.includes('--webkit');
+ const recall=process.argv.includes('--recall');
+ const mobile=(adaptive||recall)&&process.argv.includes('--webkit');
  const browser=mobile?await webkit.launch():await chromium.launch({
   executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,
   args:['--no-sandbox','--disable-dev-shm-usage',...(process.env.CHROMIUM_EXTRA_ARGS||'').split(' ').filter(Boolean)]
@@ -105,6 +106,12 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
   assert.ok(bytes<full*.15,'reading one page should not fetch the entire book');
   assert.equal(await page.locator('.timeline-leaf-body').evaluate(el=>el.textContent.length),50000);
   assert.deepEqual(errors,[]);
+  return;
+ }
+ if(recall){
+  await require('./recall-check.cjs')({page,mobile,noOverflow,capture,root,stages,mime});
+  assert.deepEqual(errors,[]);
+  console.log('PASS recall '+(mobile?'WebKit':'Chromium'));
   return;
  }
  if(adaptive){
