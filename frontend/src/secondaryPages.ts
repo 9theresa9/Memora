@@ -6,3 +6,4 @@ export const ReflectionComparison=defineAsyncComponent(()=>import('./memory/Refl
 export const SafetySettings=defineAsyncComponent(()=>import('./production/SafetySettings.vue'));
 export const EditorForm=defineAsyncComponent(()=>import('./production/EditorForm.vue'));
 export const PhotoGallery=defineAsyncComponent(()=>import('./production/PhotoGallery.vue'));
+export const MemoryAtlas=defineAsyncComponent(()=>import('./memory/MemoryAtlas.vue'));

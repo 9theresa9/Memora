@@ -1,7 +1,26 @@
 import {ApiError,type ApiClient} from '../services/api.ts';
 import {digest,duplicates,normalText,type Candidate} from './recall.ts';
 
-// Preview text never leaves the device. Keep only digest strings from history.
+// Only the cursor goes over the wire. A cancelled read must not mutate the previous set.
+export async function refreshIndex(api:Pick<ApiClient,'fragmentChanges'|'fragmentIndex'|'fragments'>,signal:AbortSignal,old?:{cursor:string;hashes:Set<string>}){
+ try{
+  const delta=await api.fragmentChanges(old?.cursor||'',signal);
+  if(signal.aborted)throw signal.reason;
+  if(delta){
+   if(!delta.cursor||typeof delta.reset!=='boolean'||!delta.reset&&!old||
+      ![delta.added,delta.removed].every(set=>Array.isArray(set)&&set.every(hash=>/^[0-9a-f]{64}$/.test(hash))))
+    throw Error('查重响应无效');
+   const hashes=new Set<string>(delta.reset?[]:old!.hashes);
+   for(const hash of delta.removed)hashes.delete(hash);
+   for(const hash of delta.added)hashes.add(hash);
+   return {hashes,cursor:delta.cursor,legacy:false};
+  }
+ }catch(e){
+  if(signal.aborted||!(e instanceof ApiError&&e.status===404))throw e;
+ }
+ return {...await readIndex(api,signal),cursor:''};
+}
+
 export async function readIndex(api:Pick<ApiClient,'fragmentIndex'|'fragments'>,signal:AbortSignal){
  const hashes=new Set<string>();
  let after='';

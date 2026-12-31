@@ -66,7 +66,11 @@ type Gesture={point:Point;span:number;pose:Pose;multi:boolean;dragged:boolean};
 let gesture:Gesture|undefined,mouse:Pick<Gesture,'pose'|'point'>|undefined;
 let lastTap:{time:number;point:Point}|undefined;
 let lastTouch=0;
+let hold:number|undefined;
+const shortcuts=ref(false);
+function cancelHold(){if(hold!==undefined)window.clearTimeout(hold);hold=undefined;}
 function resetPhoto(){
+ cancelHold();shortcuts.value=false;
  pose.value=initial();
  gesture=mouse=lastTap=undefined;
  slide.touchcancel();
@@ -104,6 +108,14 @@ function touches(e:TouchEvent){
  };
 }
 function begin(e:TouchEvent,multi:boolean){
+ cancelHold();
+ if(!multi&&!shortcuts.value)hold=window.setTimeout(()=>{
+  if(!gesture||gesture.dragged||!canShow.value)return;
+  gesture=lastTap=undefined;
+  slide.touchcancel();
+  shortcuts.value=true;
+ },520);
+
  slide.touchcancel();
  gesture={...touches(e),pose:pose.value,multi,dragged:false};
  if(!multi&&zoom.value===1)slide.touchstart(e);
@@ -114,14 +126,14 @@ const swipe={
  touchmove(e:TouchEvent){
   if(!gesture||!e.touches.length)return;
   const {point,span}=touches(e),base=gesture;
-  if(Math.hypot(point.x-base.point.x,point.y-base.point.y)>=10)base.dragged=true;
+  if(Math.hypot(point.x-base.point.x,point.y-base.point.y)>=10){base.dragged=true;cancelHold();}
   if(base.multi||base.pose.scale>1){
    transform(base.pose,base.point,point,base.pose.scale*span/base.span);
   }else slide.touchmove(e);
  },
- touchcancel(){gesture=lastTap=undefined;slide.touchcancel();},
+ touchcancel(){cancelHold();gesture=lastTap=undefined;slide.touchcancel();},
  touchend(e:TouchEvent){
-  lastTouch=Date.now();
+  cancelHold();lastTouch=Date.now();
   const base=gesture,end=e.changedTouches[0];
   gesture=undefined;
   if(!base||!end)return;
@@ -221,6 +233,7 @@ onBeforeUnmount(()=>closePreview(false));
    <div v-if="canShow&&selectedPhoto" class="photo-viewer-inner">
     <div class="photo-viewer-heading">
      <div><span>记忆里的画面</span><strong aria-live="polite">{{previewIndex+1}} / {{photos.length}}</strong></div>
+     <button type="button" class="photo-viewer-control" aria-label="照片操作" :aria-expanded="shortcuts" @click="shortcuts=!shortcuts">···</button>
      <button type="button" class="photo-viewer-control" :aria-label="zoom>1?'还原照片':'放大照片'" @click="toggleZoom()">{{zoom>1?'−':'＋'}}</button>
      <button type="button" class="photo-viewer-control photo-viewer-close" aria-label="关闭照片查看器" autofocus @click="closePreview()"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     </div>
@@ -230,6 +243,11 @@ onBeforeUnmount(()=>closePreview(false));
      <img v-if="!previewThumbnailFailed" :src="photoUrl(selectedPhoto.id)+'?thumbnail=true'" :alt="`第 ${previewIndex+1} 张照片`" :aria-hidden="originalReady" class="photo-viewer-thumb" :data-photo-id="selectedPhoto.id" decoding="async" @error="markPreviewThumbnailFailed">
      <img v-if="!isHeic(selectedPhoto)&&!originalFailed" :src="photoUrl(selectedPhoto.id)" :alt="`第 ${previewIndex+1} 张照片`" class="photo-viewer-full" :class="{'is-ready':originalReady}" :aria-hidden="!originalReady" :data-photo-id="selectedPhoto.id" decoding="async" @load="markOriginalReady" @error="markOriginalFailed">
      <p v-if="previewThumbnailFailed&&(originalFailed||isHeic(selectedPhoto))" class="photo-viewer-error" role="status">这张照片暂时无法读取。</p>
+    </div>
+    <div v-if="shortcuts" class="photo-shortcuts" role="group" aria-label="快捷操作">
+     <a :href="photoUrl(selectedPhoto.id)+'?download=true'" download>保存原图</a>
+     <button @click="toggleZoom();shortcuts=false">{{zoom>1?'还原大小':'放大细看'}}</button>
+     <button @click="shortcuts=false">收起</button>
     </div>
     <div class="photo-viewer-footer">
      <button type="button" class="photo-viewer-control" aria-label="上一张照片" :aria-disabled="previewIndex<=0" @click="stepPreview(-1)">‹</button>
@@ -271,7 +289,9 @@ onBeforeUnmount(()=>closePreview(false));
 .photo-viewer-heading div {display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-size:14px}
 .photo-viewer-heading strong {font-family:Georgia,serif;font-weight:400;font-size:20px;color:#c0d9df}
 .photo-viewer-stage {position:relative;min-height:0;min-width:0;overflow:hidden;display:grid;place-items:center;background:#10212c;border-radius:10px}
-.photo-viewer-stage {cursor:zoom-in;user-select:none;-webkit-user-select:none}
+.photo-shortcuts{position:absolute;z-index:2;bottom:max(84px,calc(env(safe-area-inset-bottom) + 70px));left:50%;transform:translateX(-50%);display:flex;justify-content:center;gap:4px;padding:6px;background:#203846;border-radius:18px;box-shadow:0 4px 20px #0004}
+.photo-shortcuts :is(button,a){display:flex;align-items:center;white-space:nowrap;min-height:44px;background:none;border:none;color:white;padding:8px;font:15px system-ui;cursor:pointer}
+.photo-viewer-stage {-webkit-touch-callout:none;cursor:zoom-in;user-select:none;-webkit-user-select:none}
 .photo-viewer-stage.is-zoomed {cursor:grab}
 .photo-viewer-stage.is-zoomed:active {cursor:grabbing}
 .photo-viewer-stage img {transform:translate3d(var(--pan-x),var(--pan-y),0) scale(var(--image-scale));position:absolute;inset:0;width:100%;height:100%;object-fit:contain}

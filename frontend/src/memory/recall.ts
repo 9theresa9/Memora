@@ -12,7 +12,7 @@ export function suggestDate(body:string) {
  const text=body.replace(/^\s*(?:通话(?:日期|时间)|录音时间|会议时间|导出时间|Call date|Recorded on|Date)\s*[:：].*$/gim,'')
   .replace(/^\s*\[\d{4}[-/]\d{1,2}[-/]\d{1,2}[^\]]*\]/gm,'');
  // A missing right-hand year or month must not turn a span into a single date.
- if(/\d\s*(?:年|月|日|号)\s*(?:到|至|和|或|、|[-~～—–])\s*\d|\d{4}\s*(?:到|至|~|～|—|–|-)\s*\d{4}|\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?\s*(?:到|至|~|～|—|–)\s*\d/.test(text))return '';
+ if(/\d\s*(?:年|月|日|号)\s*(?:到|至|[-~～—–])\s*(?:\d|今|现在)|(?:年|月|日|号)\s*[，,和或、]\s*\d{1,4}\s*[年月日号]|\d{4}\s*(?:到|至|~|～|—|–|-)\s*\d{4}|\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?\s*(?:到|至|~|～|—|–)\s*\d/.test(text))return '';
  for(const match of text.matchAll(/(?:^|[^\d])(\d{4})(?:\s*年(?:\s*(\d{1,2})\s*月(?:\s*(\d{1,2})\s*[日号])?)?|[-/.](\d{1,2})(?:[-/.](\d{1,2}))?)(?!\d)/g)){
   const [,year,cm,cd,m=cm,d=cd]=match;
   const date=year+(m?'-'+pad(m):'')+(d?'-'+pad(d):'');
@@ -45,7 +45,7 @@ export function passages(input:string,max=2000):Passage[]{
   if(/^\s*(?:通话日期|通话时间|录音时间|导出时间|会议时间|call date|recorded on|date)\s*[:：]/i.test(line)){
    flush();speaker='通话时间';lines.push(line);flush();speaker='';continue;
   }
-  const match=line.match(/^\s*(?:\[[^\]]{1,35}\]\s*|\d{1,2}:\d{2}(?::\d{2})?\s*)?(?:\*\*)?([\p{L}][\p{L}\d_· -]{0,23}?)(?:\*\*)?\s*[:：](?!\/\/)/u);
+  const match=line.match(/^\s*(?:\[[^\]]{1,35}\]\s*|\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?\s*)?(?:\*\*)?([\p{L}][\p{L}\d_· -]{0,23}?)(?:\*\*)?\s*[:：](?!\/\/)/u);
   const name=match?.[1].trim();
   if(name&&!/^(?:日期|时间|地点|人物|同行人|和谁|地址|拍摄地|标题|备注|感受|经历|正文|http|https)$/i.test(name)){
    flush();speaker=name;
@@ -59,7 +59,7 @@ export function passages(input:string,max=2000):Passage[]{
 export interface Candidate extends Passage {
  key:string; convertKey:string; source:string; files:File[]; original:string;
  date:string; stage:string; title:string; selected:boolean; duplicate:boolean;
- batched?:boolean; attached?:string; saved?:FragmentDetail; frozen:boolean; done:boolean; error:string;
+ manualTitle?:boolean;manualDate?:boolean;attachVersion?:number;batched?:boolean; attached?:string; saved?:FragmentDetail; frozen:boolean; done:boolean; error:string;
 }
 export function suggested(speaker:string){
  return !/^(?:dot|助手|assistant|通话时间)$/i.test(speaker);
@@ -84,20 +84,33 @@ export function hints(body:string,date:string,stages:Stage[]){
 }
 function firstLine(body:string,speaker:string){
  const line=normalText(body.split('\n')[0]);
- const narrative=speaker?line.replace(/^(?:\*\*)?[^：:]{1,28}[：:]\s*/,''):line;
+ const narrative=speaker?line.replace(/^(?:\*\*)?[^：:]{1,28}[：:](?:\*\*)?\s*/,''):line;
  return Array.from(narrative||line).slice(0,30).join('');
+}
+export function parseNotes(text:string,source:string,limit:number){
+ return passages(text,limit).map(part=>candidate(part,source));
+}
+export function editBody(row:Candidate,body:string){
+ if(!row.manualDate&&row.date===suggestDate(row.body))row.date=suggestDate(body);
+ if(!row.manualTitle&&row.title===firstLine(row.body,row.speaker))row.title=firstLine(body,row.speaker);
+ row.body=body;
+}
+export function ageHint(date:string,birth:string){
+ if(!/^\d{4}$/.test(birth)||!date)return '';
+ const age=Number(date.slice(0,4))-Number(birth);
+ return age>=0&&age<=130&&Number(date.slice(0,4))<=new Date().getFullYear()?'约 '+age+' 岁':'';
 }
 export function splitCandidate(row:Candidate,at:number){
  const parts=[row.body.slice(0,at),row.body.slice(at)];
  if(row.files.length||row.frozen||row.done||parts.some(p=>!p.trim()))return [];
- const manual=row.date!==suggestDate(row.original);
+ const manual=row.manualDate||row.date!==suggestDate(row.body);
  return parts.map((body,i)=>{
   const part=candidate({body,speaker:row.speaker},row.source);
   part.selected=row.selected;part.stage=row.stage;
-  if(manual)part.date=row.date;
+  if(manual){part.date=row.date;part.manualDate=true;}
   if(!i){
    if(row.body!==row.original)part.original=row.original;
-   if(row.title!==firstLine(row.original,row.speaker))part.title=row.title;
+   if(row.manualTitle||row.title!==firstLine(row.body,row.speaker)){part.title=row.title;part.manualTitle=true;}
   }
   return part;
  });
@@ -205,5 +218,7 @@ export async function collect(row:Candidate,client:Pick<ApiClient,'saveFragment'
 }
 
 export interface RecallWork {
+ snapshot?:{cursor:string;hashes:Set<string>};
+ checkpoint?:{id:string;revision:number;submissionKey:string};
  owner:string; text:string; answer:string; question:number; rows:Candidate[]; hashes:Set<string>; page:number; tab:number;
 }

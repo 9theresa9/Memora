@@ -313,3 +313,58 @@ html:has(.writing-room[open]),html:has(.year-story[open]) {overflow:hidden}
     clip-path:inset(50%);
   }
 }
+
+.atlas-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.atlas-tools button{min-height:44px;padding:6px 8px;border:none;border-bottom:2px solid transparent;cursor:pointer;font:16px var(--j-serif);color:var(--editorial-blue);background:transparent}
+.atlas-tools button[aria-expanded=true]{border-color:currentColor}
+@media(prefers-color-scheme:dark){
+ html,body,.archive-edition.album-app{color-scheme:dark;background:#121c22;color:#e7e5dc}
+ .archive-edition.editorial-app{
+  --editorial-ink:#f2eee3;--editorial-muted:#bdccd1;--editorial-blue:#a5d9ec;--editorial-deep:#d7ecf3;
+  --editorial-rule:#44545b;--editorial-paper:#1e2b31;--editorial-canvas:#121c22;--editorial-cover-paper:#1c292f;
+  --editorial-surface:#25353e;--editorial-veil:#18252c;--editorial-selection:#304752;--editorial-seal:#eab895;
+  --j-blue:#304752;--j-line:#465a65;--j-paper:#1e2b31;--j-muted:#bdccd1;--j-ink:#f2eee3;
+ }
+ .archive-edition.album-app :is(.j-main,.archive-route-stage,.archive-route-body,.j-private-region,.j-reading-page,.album-entry-page,.archive-entrance,.recall,.memory-page,.j-editor,.j-settings,.album-editor-layout,.album-collection-bar,.j-page-heading,.album-filter-drawer,.timeline-book,.book-mast){
+  background-color:#121c22;color:#e7e5dc
+ }
+ .archive-edition.album-app :is(.recall .capture,.recall article,.recall .receipt,.album-editor-metadata,.safety-panel,.draft-recovery,.backup-status>div,.album-grid article,.album-grid-copy,.album-entry-spread,.album-story,.j-entry-list li,.j-filters,.album-segment,.memory-capture,.topic-editor,.j-login-form,.j-photo-grid figure,.j-panel,.j-card,.j-dialog,dialog:not(.photo-viewer),.j-alert,.j-notice){
+  background:#1e2b31!important;color:#f2eee3;border-color:#44545b
+ }
+ .archive-edition.album-app :is(input:not([type=checkbox]),select,textarea){
+  background-color:#18252c!important;color:#f2eee3!important;border-color:#506570;caret-color:#bce9ff
+ }
+ .archive-edition.album-app :is(.writing-area,.recall,.writing-paper-editor) textarea{
+  background-image:repeating-linear-gradient(transparent 0 calc(var(--paper-line,32px) - 1px),#3f535d calc(var(--paper-line,32px) - 1px) var(--paper-line,32px))!important
+ }
+ .archive-edition.album-app :is(.recall,.j-page-heading,.book-mast,.album-grid-copy,.j-reading-page,.memory-page,.j-editor,.safety-center,.j-filters,.draft-recovery,.album-collection-bar,.writing-room,.year-story,.j-settings,.j-login-form,.j-entry-list) :is(p,h1,h2,h3,h4,label,small,summary,.clues,.years,.j-hint,.source,.title,.j-results-caption,.j-entry-body,.j-prose,.j-back-link,.j-text-link,.j-text-button,.clear,.pick,.question){
+  color:#d2dfe3
+ }
+ .archive-edition.album-app :is(.recall,.atlas,.album-segment,.j-filters,.j-editor,.safety-panel,.draft-recovery,.writing-room,.memory-page) button:not(.primary,.j-button,.album-save){
+  color:#c1e6f2;background-color:#243740;border-color:#48616e
+ }
+ .archive-edition.album-app :is(.atlas,.album-segment,.recall) button[aria-pressed=true],
+ .archive-edition.album-app :is(.j-button,.recall .primary){background:#a5d9ec!important;color:#112831!important}
+ .archive-edition.album-app :is(.recall .error,.recall .source b,.j-danger,.j-error){color:#ffbc9a}
+ .archive-edition :focus-visible{outline-color:#f9cd93}
+}
+@media(prefers-color-scheme:dark){
+ .archive-edition .annual-review{
+  --annual-ink:var(--editorial-ink);--annual-paper:var(--editorial-paper);--annual-muted:var(--editorial-muted);
+  --annual-blue:var(--editorial-blue);--annual-rule:var(--editorial-rule)
+ }
+ .archive-edition .annual-review .annual-year-hero{background:linear-gradient(120deg,#1c2b33,#2b414a)}
+ .archive-edition :is(.annual-year-switch,.annual-memory-plate,.annual-index,.timeline-leaf-list button[aria-current=true],.timeline-turn,.timeline-leaf-star[aria-pressed=true],.timeline-leaf-list button:hover,.album-chapter-index a:hover){
+  background:#304752;color:#e3eef1
+ }
+ .archive-edition :is(.annual-story-excerpt,.annual-story-note p,.annual-cover-excerpt,.annual-cover-colophon,.annual-memory-plate strong,.album-chapter-info h3,.album-chapter-info p,.album-chapter-counts,.timeline-leaf-caption strong,.timeline-index-head h2,.album-story-copy p,.album-story-copy h3){
+  color:var(--editorial-ink)
+ }
+ .archive-edition :is(.annual-memory-meta,.annual-cover-date,.annual-story-note>span,.annual-memory-seal){color:#edbf9b}
+ .archive-edition .timeline-book-index,.archive-edition .timeline-leaf-list button:not([aria-current=true]):not(:hover){background:#19272f;color:var(--editorial-ink)}
+ .archive-edition .book-tools a,.archive-edition .book-notice,.editorial-app.archive-edition .archive-contents-cover .album-cover-open{background:#304752;color:white}
+ .archive-edition .archive-login-form{background:#1e2b31;color:#f2eee3}
+ .archive-edition .archive-login-form :is(h1,h2,label){color:#f2eee3}
+ .archive-edition.album-app .recall .primary,.archive-edition.album-app .recall .pick.primary{color:#112831!important;background-color:#a5d9ec!important}
+ .archive-edition.album-app input::placeholder,.archive-edition.album-app textarea::placeholder{color:#aabdc7}
+}
