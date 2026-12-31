@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, ref, watch} from 'vue';
+import {computed, nextTick, onBeforeUnmount, ref, watch} from 'vue';
 import type {Stage} from '../services/api';
 import type {Draft} from './state';
 import {categories,precisions,changeDatePrecision,choosePhotoFiles} from './state';
@@ -55,6 +55,7 @@ async function write(){
  manuscript.value?.focus({preventScroll:true});
  restore?.();
 }
+onBeforeUnmount(closePaper);
 const fileError=ref('');
 const chapterReview=computed(()=>props.draft.kind==='chapter'&&!!props.draft.id&&!!props.draft.attempt);
 const cancelTarget=computed(()=>props.draft.id?`#/${props.draft.kind==='entry'?'entries':'chapters'}/${props.draft.id}`:props.draft.kind==='entry'?'#/entries':'#/');
@@ -92,7 +93,7 @@ function submit(){if(!props.busy)emit('save');}
       <dialog ref="paper" class="writing-room" aria-label="专注写作" @close="closePaper" @vue:before-unmount="closePaper">
        <header><strong>{{draft.form.title||'写下这一页'}}</strong><button class="j-text-button" type="button" @click="closePaper">完成</button></header>
        <div ref="writingArea" class="writing-area"></div>
-       <footer><span>{{draft.form.body.length}} 字</span><span role="status">{{autosave==='saved'?'文字草稿已暂存':autosave==='saving'?'正在暂存…':autosave==='waiting'?'待暂存':autosave==='error'||autosave==='conflict'?'暂存失败，请返回处理':'完成后请返回保存'}}</span></footer>
+       <footer><span>{{draft.form.body.length}} 字</span><span role="status">{{autosave==='offline'?'离线 · 请保留本页':autosave==='saved'?'文字草稿已暂存':autosave==='saving'?'正在暂存…':autosave==='waiting'?'待暂存':autosave==='error'||autosave==='conflict'?'暂存失败，请返回处理':'完成后请返回保存'}}</span></footer>
       </dialog>
      <div class="j-field j-title-field"><label for="entry-title">给这段经历起个名字 <span>可留空</span></label><input id="entry-title" v-model="draft.form.title" maxlength="120" placeholder="那一天，发生了什么？" :aria-invalid="!!fields.title"><p v-if="fields.title" class="j-field-error">{{fields.title}}</p></div>
      <div class="j-field"><label for="entry-body">发生的事 <span>必填</span></label><Teleport :to="writingArea||'body'" :disabled="!writing"><textarea id="entry-body" ref="manuscript" :aria-label="writing?'专注写作正文':undefined" v-model="draft.form.body" rows="5" maxlength="100000" required placeholder="从一个记得的场景开始……" :aria-invalid="!!fields.body"></textarea></Teleport><p class="j-hint">{{draft.form.body.length.toLocaleString()}} / 100,000 字</p><p v-if="fields.body" class="j-field-error">{{fields.body}}</p></div>

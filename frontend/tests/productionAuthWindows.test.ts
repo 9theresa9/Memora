@@ -356,8 +356,8 @@ test('actual timeline and annual templates route nested-anchor clicks and restor
  const annualSource=annualFile.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1].replace(/^import .*\n/gm,'');
  const annualBindings=ts.createSourceFile('AnnualReview.ts',annualSource,ts.ScriptTarget.ES2022,true).statements.flatMap(statement=>ts.isFunctionDeclaration(statement)&&statement.name?[statement.name.text]:ts.isVariableStatement(statement)?statement.declarationList.declarations.flatMap(declaration=>ts.isIdentifier(declaration.name)?[declaration.name.text]:[]):[]);
  const annualScript=ts.transpile(annualSource,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext});
- const annualSetup=new Function('vue','inputProps','inputEmit',`const {computed,ref,watch,nextTick,onMounted,onBeforeUnmount}=vue;const defineProps=()=>inputProps;const defineEmits=()=>inputEmit;\n${annualScript}\nreturn {${annualBindings.join(',')}};`);
- const Annual=vue.defineComponent({props:['review','entries','busy','active','hydrating','restoreId','restorationReady'],emits:['favorite','year','unavailable','restored'],setup:(props,{emit})=>annualSetup(vue,props,emit),render:renderOf(annualFile)});
+ const annualSetup=new Function('horizontalSwipe','vue','inputProps','inputEmit',`const {computed,ref,watch,nextTick,onMounted,onBeforeUnmount}=vue;const defineProps=()=>inputProps;const defineEmits=()=>inputEmit;\n${annualScript}\nreturn {${annualBindings.join(',')}};`);
+ const Annual=vue.defineComponent({props:['review','entries','busy','active','hydrating','restoreId','restorationReady'],emits:['favorite','year','unavailable','restored'],setup:(props,{emit})=>annualSetup(horizontalSwipe,vue,props,emit),render:renderOf(annualFile)});
  view.component('TimelineBook',Book);view.component('AnnualReview',Annual);for(const name of ['BookNavigation','AlbumIcon','AlbumHome','ReflectionSection','EntryCollection','PhotoGallery','FragmentInbox','TopicEditor','ReflectionComparison','SafetySettings','DraftRecovery','EditorForm','AlbumCollection'])view.component(name,{render:()=>null});
  const root=node('root');
  const find=(target:TestElement,predicate:(element:TestElement)=>boolean):TestElement|undefined=>predicate(target)?target:target.children.map(child=>find(child,predicate)).find(Boolean);
@@ -458,4 +458,20 @@ test('pagehide starts the pending text write before locking and never retries in
  app.privacy.status='verified';app.windowFocused.value=true;
  app.window.dispatch('online');await flush();assert.equal(calls.length,1);
  app.unmount();assert.equal(app.window.listeners.get('online')?.size,0);
+});
+
+test('leaving a timeline or signing out stops its outstanding network read',async()=>{
+ const signals:AbortSignal[]=[];
+ const app=makeApp({
+  session:async()=>({username:'alice'}),home:async()=>emptyHome(),stages:async()=>[],
+  entries:(_:unknown,_cards:boolean,signal:AbortSignal)=>new Promise((_,reject)=>{
+   signals.push(signal);signal.addEventListener('abort',()=>reject(new ApiError(0,'cancelled')));
+  })
+ });
+ await app.mount();app.applyRoute('#/');await flush();
+ app.applyRoute('#/timeline');assert.equal(signals[0].aborted,false);
+ app.applyRoute('#/');await flush();assert.equal(signals[0].aborted,true);
+ app.applyRoute('#/timeline');stateFns.clearPrivateState(app.state,false);await flush();
+ assert.equal(signals[1].aborted,true);
+ assert.equal(app.state.page,null);app.unmount();
 });

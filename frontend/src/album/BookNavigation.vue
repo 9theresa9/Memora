@@ -36,7 +36,7 @@ watch([query,day,()=>props.blocked,()=>props.current],([text,date,blocked],_,cle
    const items=await api.suggestions(text.trim(),date,request.signal);
    if(request.signal.aborted||!dialog.value?.open)return;
    matches.value=items;
-   feedback.value=items.length?'':'没有找到符合条件的经历';
+   feedback.value=items.length?'找到 '+items.length+' 条匹配记录':'没有找到符合条件的经历';
   }catch(error){
    if(request.signal.aborted)return;
    if(error instanceof ApiError&&[401,403].includes(error.status))emit('unavailable');
@@ -45,9 +45,15 @@ watch([query,day,()=>props.blocked,()=>props.current],([text,date,blocked],_,cle
  },240);
  cleanup(()=>{clearTimeout(timer);request.abort();});
 },{flush:'sync'});
+// Match punctuation literally. Reuse the matcher across all rows.
+const highlight=computed(()=>{
+ const q=query.value.trim();
+ if(!q)return null;
+ const escaped=q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ return new RegExp('('+escaped+')','iu');
+});
 function parts(text:string){
- const q=query.value.trim(),i=text.toLowerCase().indexOf(q.toLowerCase());
- return !q||i<0?[text]:[text.slice(0,i),text.slice(i,i+q.length),text.slice(i+q.length)];
+ return highlight.value?text.split(highlight.value):[text];
 }
 const results=computed(()=>{
  const q=query.value.trim();
@@ -70,7 +76,7 @@ function fitKeyboard(){
 }
 function open(){
  if(props.blocked||document.querySelector('dialog[open]'))return;
- query.value='';
+ query.value='';day.value='';
  selected.value=0;
  dialog.value?.showModal();
  fitKeyboard();
@@ -141,7 +147,7 @@ onBeforeUnmount(()=>{
   <div class="finder-date"><label><AlbumIcon name="calendar"/>{{day||'指定日期'}}<input v-model="day" aria-label="指定日期" type="date" max="9999-12-31" @click="fieldDatePicker"></label><button v-if="day" type="button" @click="day=''">清除</button><small role="status">{{feedback}}</small></div>
   <ul id="book-options" role="listbox" aria-label="快捷操作">
    <li v-for="(item,i) in results" :id="'jump-'+i" :key="item.href" role="option" :aria-selected="i===selected"
-    @pointermove="selected=i" @click="choose(i)"><AlbumIcon :name="item.icon"/><span><template v-for="(part,n) in parts(item.label)" :key="n"><mark v-if="n===1">{{part}}</mark><template v-else>{{part}}</template></template></span><span aria-hidden="true">↵</span></li>
+    @pointermove="selected=i" @click="choose(i)"><AlbumIcon :name="item.icon"/><span><template v-for="(part,n) in parts(item.label)" :key="n"><mark v-if="n%2===1">{{part}}</mark><template v-else>{{part}}</template></template></span><span aria-hidden="true">↵</span></li>
   </ul>
  </dialog>
 </template>

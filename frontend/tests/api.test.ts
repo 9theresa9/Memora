@@ -392,3 +392,17 @@ test('only small background draft payloads opt into keepalive, measured as UTF-8
  assert.deepEqual(drafts.map(c=>!!c.options.keepalive),[false,true,false]);
  for(const {options} of drafts)assert.equal(new Headers(options.headers).get('X-Archive-Account'),'owner');
 });
+
+test('primary reads forward cancellation without changing the API query or cancelling saves',async()=>{
+ const {client,calls}=await signedInTransport(url=>url==='/api/csrf'?csrf():json({}));
+ const controller=new AbortController();
+ await client.home(true,controller.signal);
+ await client.entries({year:2024},true,controller.signal);
+ await client.review(2024,true,controller.signal);
+ const reads=calls.filter(c=>c.url.startsWith('/api/home')||c.url.startsWith('/api/entries')||c.url.startsWith('/api/review'));
+ assert.equal(reads.length,3);
+ assert.ok(reads.every(c=>c.options.signal===controller.signal));
+ controller.abort();
+ await client.saveServerDraft('draft',{form:{body:'保留'}} as any);
+ assert.equal(calls.at(-1)?.options.signal,undefined);
+});

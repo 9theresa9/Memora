@@ -137,3 +137,31 @@ test('version conflicts are never retried automatically on background or online 
  h.manager.observe(draft,true,true);await h.tick();await h.manager.background();await h.manager.reconnect();
  assert.equal(writes,1);assert.equal(h.state.status,'conflict');
 });
+
+test('offline typing coalesces, reconnect saves the latest text once and never crosses owners',async()=>{
+ const desc=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+ let online=false;
+ Object.defineProperty(globalThis,'navigator',{configurable:true,value:{get onLine(){return online;}}});
+ try{
+  const h=harness(),draft=createEntryDraft();h.manager.setAccount('alice');
+  for(const text of ['第一行','第一行和第二行']){
+   draft.form.body=text;h.manager.observe(draft,true,true);await h.tick();
+   assert.equal(h.state.status,'offline');
+  }
+  assert.equal(h.writes.length,0);
+  online=true;await Promise.all([h.manager.reconnect(),h.manager.reconnect()]);
+  assert.equal(h.writes.length,1);assert.equal(h.writes[0].form.body,'第一行和第二行');
+  assert.equal(h.state.status,'saved');
+  online=false;draft.form.body='旧账号';h.manager.observe(draft,true,true);await h.tick();
+  h.manager.setAccount('bob');online=true;await h.manager.reconnect();assert.equal(h.writes.length,1);
+ }finally{if(desc)Object.defineProperty(globalThis,'navigator',desc);else Reflect.deleteProperty(globalThis,'navigator');}
+});
+test('a failed list refresh cannot unlock a conflicted draft',async()=>{
+ let writes=0;
+ const h=harness({serverDrafts:async()=>{throw new ApiError(0,'list offline');},
+  saveServerDraft:async()=>{writes++;throw new ApiError(409,'conflict');}});
+ const draft=createEntryDraft();draft.form.body='保留文字';h.manager.setAccount('alice');
+ h.manager.observe(draft,true,true);await h.tick();await h.manager.refresh();
+ assert.equal(h.state.status,'conflict');
+ h.manager.observe(draft,true,true);await h.tick();assert.equal(writes,1);
+});

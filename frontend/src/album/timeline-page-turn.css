@@ -1,6 +1,11 @@
 /* A right-hand leaf is bound at the spine. Its private front and blank reverse
    occupy the same grid cell as the live destination, without raster snapshots.
    Clip at the binding: the permanent left-hand catalog must never be covered. */
+.timeline-book .timeline-leaf-window:focus-visible,
+.timeline-book .timeline-page-front:focus-visible {
+ outline:2px solid currentColor;
+ outline-offset:4px;
+}
 .timeline-book .timeline-leaf-window {
  display:grid;
  grid-template-columns:minmax(0,1fr);

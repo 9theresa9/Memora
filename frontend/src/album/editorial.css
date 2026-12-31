@@ -60,7 +60,7 @@
   outline-offset: 3px;
 }
 .editorial-app .j-main:focus { outline: none; }
-.editorial-app .j-muted, .editorial-app .j-hint, .editorial-app .j-results-caption, .editorial-app .album-story-date, .editorial-app .album-story-date span, .editorial-app .album-grid-stage, .editorial-app .album-chapter-info > span, .editorial-app .album-chapter-info p, .editorial-app .j-reflection-list time, .editorial-app .j-entry-kicker, .editorial-app .j-part-label, .editorial-app .j-reading-label {
+.editorial-app .j-muted, .editorial-app .j-hint, .editorial-app .j-results-caption, .editorial-app .album-story-date, .editorial-app .album-story-date span, .editorial-app .album-grid-stage, .editorial-app .album-chapter-info > span, .editorial-app .album-chapter-info p, .editorial-app .j-reflection-list time, .editorial-app .j-entry-kicker, .editorial-app .j-reading-label {
   color: var(--editorial-muted);
 }
 .editorial-app:is(.album-app,.glass-surface) .j-main {
@@ -377,32 +377,6 @@
 }
 .editorial-app .j-page-heading > p,
 .editorial-app .j-page-heading > div > p { color:var(--editorial-muted); }
-.editorial-app .j-timeline::before {
-  width:2px;
-  background:linear-gradient(180deg,#a6c9e3,#4381b0 25%,#d8dcd5 100%);
-}
-.editorial-app .j-timeline .j-entry-item::before {
-  background:#faf8f1;
-  border:2px solid #508bb5;
-  box-shadow:0 0 0 4px #c7dfef;
-}
-.editorial-app .j-timeline .j-entry-card {
-  border:1px solid #dedbd1;
-  border-radius:22px;
-  background:var(--editorial-paper);
-  box-shadow:var(--editorial-soft);
-}
-.editorial-app .j-timeline .j-entry-date {
-  color:#375e7f;
-  font-variant-numeric:tabular-nums;
-}
-.editorial-app .j-timeline .j-entry-card>h2 { font-size:clamp(22px,2.4vw,28px); }
-.editorial-app .j-then-feeling {
-  background:#f4f1e8;
-  padding:16px 20px;
-  border:1px solid #e5e0d6;
-  border-radius:16px;
-}
 .editorial-app .j-reading-sheet,
 .editorial-app .j-editor-sheet,
 .editorial-app .comparison-page-sheet,
@@ -584,8 +558,7 @@
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .editorial-app .album-chapter-index li,
-    .editorial-app .album-summary-spread .album-story,
-    .editorial-app .j-timeline .j-entry-item {
+    .editorial-app .album-summary-spread .album-story {
       animation:editorial-glide linear both;
       animation-timeline:view();
       animation-range:entry 0% entry 85%;
@@ -650,7 +623,6 @@
   .editorial-app .j-page-heading h1,.editorial-app .j-detail-header h1 { font-size:32px; }
   .editorial-app .j-reading-sheet,.editorial-app .j-editor-sheet { padding:24px 20px; border-radius:20px; }
   .editorial-app .j-prose,.editorial-app .comparison-prose,.editorial-app .fragment-body { font-size:17px; }
-  .editorial-app .j-timeline .j-entry-card { padding:22px 18px; border-radius:18px; }
   .editorial-app .j-settings>section { padding:20px; }
   .editorial-app:is(.album-app,.glass-surface) .j-login { gap:28px; margin-top:28px; }
   .editorial-app .j-footer { margin-top:52px; }
@@ -678,9 +650,9 @@
 }
 
 /* Optical corrections from the real 390px and desktop synthetic browser review. */
-.editorial-app .j-entry-list:not(.j-timeline) .j-entry-card { padding:24px 28px; }
+.editorial-app .j-entry-list .j-entry-card { padding:24px 28px; }
 @media (max-width: 640px) {
-  .editorial-app .j-entry-list:not(.j-timeline) .j-entry-card { padding:20px 18px; }
+  .editorial-app .j-entry-list .j-entry-card { padding:20px 18px; }
   .editorial-app .album-chapter-info>span { display:block; padding-right:46px; }
 }
 

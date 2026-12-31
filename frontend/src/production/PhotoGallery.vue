@@ -47,7 +47,20 @@ const stage=ref<HTMLElement>();
 const initial=():Pose=>({scale:1,x:0,y:0});
 const pose=ref(initial());
 const zoom=computed(()=>pose.value.scale);
-const slide=horizontalSwipe(stepPreview);
+function followPhoto(distance:number){
+ const el=stage.value;
+ if(!el)return;
+ if(!distance){
+  el.style.removeProperty('--photo-drag');
+  el.classList.remove('is-sliding');
+  return;
+ }
+ const adjacent=props.photos[previewIndex.value+(distance<0?1:-1)];
+ const shift=Math.sign(distance)*Math.min(88,Math.abs(distance)*(adjacent?0.42:0.12));
+ el.style.setProperty('--photo-drag',shift+'px');
+ el.classList.add('is-sliding');
+}
+const slide=horizontalSwipe(stepPreview,followPhoto);
 type Point={x:number;y:number};
 type Gesture={point:Point;span:number;pose:Pose;multi:boolean;dragged:boolean};
 let gesture:Gesture|undefined,mouse:Pick<Gesture,'pose'|'point'>|undefined;
@@ -143,6 +156,7 @@ function pan(e:PointerEvent){
 }
 const direction=ref(1);
 function stepPreview(delta:-1|1){
+ followPhoto(0);
  direction.value=delta;
  if(!canShow.value||!selectedPhoto.value)return;
  const next=props.photos[previewIndex.value+delta];
@@ -220,7 +234,8 @@ onBeforeUnmount(()=>closePreview(false));
     <div class="photo-viewer-footer">
      <button type="button" class="photo-viewer-control" aria-label="上一张照片" :aria-disabled="previewIndex<=0" @click="stepPreview(-1)">‹</button>
      <div class="photo-viewer-caption">
-      <span v-if="originalFailed&&!previewThumbnailFailed">当前显示预览图</span>
+      <button type="button" v-if="originalFailed" class="photo-viewer-control photo-retry" @click="choosePreview(selectedPhoto.id)">重试原图</button>
+      <span v-else-if="!originalReady&&!isHeic(selectedPhoto)" role="status">原图加载中…</span>
       <a :href="originalUrl(selectedPhoto)" target="_blank" rel="noopener" class="photo-viewer-original">{{isHeic(selectedPhoto)?'下载原图':'查看原图'}}</a>
      </div>
      <button type="button" class="photo-viewer-control" aria-label="下一张照片" :aria-disabled="previewIndex>=photos.length-1" @click="stepPreview(1)">›</button>
@@ -269,6 +284,7 @@ onBeforeUnmount(()=>closePreview(false));
  border:1px solid #bdcecf6b;background:#28404c;color:#fff;border-radius:11px;
  font-family:system-ui,sans-serif;font-size:30px;line-height:1;cursor:pointer;
 }
+.photo-viewer-control.photo-retry {width:auto;font-size:14px;padding:0 12px}
 .photo-viewer-control[aria-disabled="true"] {opacity:.28;cursor:default}
 .photo-viewer-caption {display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:5px 14px;font-size:12px;color:#d4e0df;text-align:center}
 .photo-viewer-original {color:#ecf2ee!important;text-decoration:underline;text-underline-offset:4px;display:inline-flex;align-items:center;min-height:44px}
@@ -276,7 +292,8 @@ onBeforeUnmount(()=>closePreview(false));
 :global(html:has(.photo-viewer[open])) {overflow:hidden;scrollbar-gutter:stable}
 @media(prefers-reduced-motion:no-preference){
  .photo-viewer[open] {animation:photo-viewer-open 240ms cubic-bezier(.2,.8,.2,1) both}
- .photo-viewer-stage {animation:photo-slide 220ms ease-out}
+ .photo-viewer-stage {animation:photo-slide 220ms ease-out;translate:var(--photo-drag,0px) 0;transition:translate 160ms ease-out}
+ .photo-viewer-stage.is-sliding {transition:none}
  @keyframes photo-slide {from{opacity:.55;transform:translateX(var(--offset))}}
  .photo-viewer-full {transition:opacity 150ms ease-out}
  @keyframes photo-viewer-open {from{opacity:0;transform:scale(.98)}to{opacity:1;transform:none}}

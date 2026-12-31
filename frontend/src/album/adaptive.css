@@ -290,10 +290,12 @@ html:has(.writing-room[open]),html:has(.year-story[open]) {overflow:hidden}
 .writing-room.short-paper footer {min-height:24px;font-size:13px}
 .archive-edition .writing-room.short-paper[open] .writing-area textarea {--paper-line:30px;padding-block:4px;background-position-y:2px}
 .year-story {text-align:start}
-.year-story article {margin:auto;max-width:680px;max-height:100%;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.year-story article blockquote {margin:24px 0 0;padding-inline-start:16px;border-inline-start:2px solid var(--editorial-rule);white-space:pre-wrap;line-height:1.8}
+.year-story article blockquote small {display:block;margin-block-end:4px;color:var(--editorial-muted)}
+.year-story article {touch-action:pan-y pinch-zoom;margin:auto;max-width:680px;max-height:100%;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
 .year-story article img {display:block;width:100%;height:min(36dvh,380px);object-fit:contain;margin-bottom:16px}
 .year-story article p {white-space:pre-wrap;line-height:1.9}
 @media(prefers-reduced-motion:no-preference){
  .year-story article {animation:story-reveal .32s var(--ease-out)}
- @keyframes story-reveal {from{opacity:0;transform:translateY(12px)}}
+ @keyframes story-reveal {from{opacity:0;transform:translateX(var(--story-offset))}}
 }
