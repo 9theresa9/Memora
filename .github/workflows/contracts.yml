@@ -1,7 +1,7 @@
 name: Shared contracts
 on:
   push:
-    branches: [contracts, develop, frontend, backend, ios]
+    branches: [contracts, develop, frontend, backend, ios, android]
   pull_request:
 permissions:
   contents: read
@@ -16,3 +16,5 @@ jobs:
           persist-credentials: false
       - name: Check contract path ownership
         run: python3 scripts/contract_scope.py
+      - name: Verify mobile fixtures and client drift detection
+        run: python3 scripts/test_mobile_contract.py

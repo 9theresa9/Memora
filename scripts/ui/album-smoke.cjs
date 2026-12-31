@@ -204,6 +204,14 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
  await page.waitForFunction(()=>document.querySelector('.timeline-readable-leaf h2')?.textContent==='和朋友慢慢吃的一顿饭');
  assert.equal(await page.locator('.timeline-leaf-list button[aria-current="true"]').count(),1);
  await page.emulateMedia({reducedMotion:'no-preference'});
+ // Chromium may still be applying the media query and the previous page's
+ // layout when the automation command resolves. Sample only a settled book.
+ await page.waitForFunction(()=>matchMedia('(prefers-reduced-motion: no-preference)').matches&&
+  !document.querySelector('.timeline-leaf-window.is-flipping'));
+ await page.evaluate(async()=>{
+  await document.fonts.ready;
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ });
  // Reproduce the old blank-left-page frame with real production CSS.
  // Clicking from the page avoids Playwright's automatic scroll-into-view.
  for(const [direction,buttonName,expectedTitle] of [['backward','上一页',titles[3]],['forward','下一页',titles[4]],['backward','上一页',titles[3]]]){
@@ -229,6 +237,7 @@ const mime=file=>file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'t
    });
    return {frames,moving,settled:!windowEl.classList.contains('is-flipping')};
   },{direction,buttonName});
+  console.log('turn',direction,'frames',sample.frames.length,'settled',sample.settled);
   assert.ok(sample.moving&&sample.settled&&sample.frames.length>1,'real page turn must animate and settle');
   assert.ok(sample.frames.every(f=>f.overflow==='clip'&&f.duration<=.45&&f.direction&&f.shift<2&&f.scroll<2),'left directory, scroll and visible motion stay stable throughout the turn');
   await page.waitForFunction(title=>document.querySelector('.timeline-readable-leaf h2')?.textContent===title,expectedTitle);

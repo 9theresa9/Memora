@@ -37,6 +37,8 @@ git diff origin/develop...origin/contracts -- contracts/
 
 ## 三端协作与本轮基线
 
+[跨端功能对照与验收](mobile-acceptance.md) 说明如何从客户端导出合成测试结果并与公共契约核对。查询对比和本地测试范围见[阅读与写作验收](reading-verification.md)。
+
 Claude 负责 contracts、Vue、Java，Theresa 负责原生 iOS 与 Android。集成前检查各端独有提交，保留原分支历史。希儿同意后才能修改生产环境、接触私人数据或发布 main。
 
 契约变更以 develop `35808e3` 为基线。分支更名后，contracts `4c964bb` 包含三个契约提交，develop `79bc2cf` 更新工作流与分支说明。两者的共同祖先为 `a677186`。各端实际接入状态以实现和测试为准。操作前重新抓取并比较，保留各分支独有提交。

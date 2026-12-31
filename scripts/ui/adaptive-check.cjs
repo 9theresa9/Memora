@@ -133,7 +133,9 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await swipe('.timeline-book-leaves',264,80);
  await page.waitForFunction(()=>document.querySelector('.timeline-page-counter').textContent.includes('02'));
  await page.locator('.is-flipping').waitFor({state:'detached'});
- await click('.timeline-book-controls button:last-child');
+ await find('.timeline-page-front').focus();
+ await page.keyboard.press('ArrowRight');
+ await page.waitForFunction(()=>document.querySelector('.timeline-page-counter')?.textContent.includes('03'));
  await page.locator('.is-flipping').waitFor({state:'detached'});
  await page.waitForFunction(()=>document.querySelector('.timeline-leaf-body')?.textContent.length>1000);
  const sheet=find('.timeline-page-front');
@@ -221,10 +223,20 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  await click('.annual-index summary');
  await find('.annual-cover-colophon').waitFor();
  await click('.annual-index summary');
+ assert.equal(await page.locator('.year-story article').count(),0,'closed dialog should not mount private photos or long text');
  await click('.open-story');
+ const firstTitle=await find('.year-story article h2').textContent();
+ await swipe('.year-story article',260,85);
+ assert.notEqual(await find('.year-story article h2').textContent(),firstTitle);
+ await swipe('.year-story article',70,265);
+ assert.equal(await find('.year-story article h2').textContent(),firstTitle);
+ await swipe('.year-story article',236,217,144);
+ assert.equal(await find('.year-story article h2').textContent(),firstTitle);
+ assert.equal(await page.locator('.year-story article blockquote').count(),2);
  await click('.year-story footer button:last-child');
  assert.match(await find('.year-story header').innerText(),/2 \//);
  await click('.year-story header button');
+ await page.locator('.year-story article').waitFor({state:'detached'});
  await find('.annual-year-switch select').selectOption('2025');
  await page.waitForFunction(()=>document.querySelector('.archive-route-body:not(.archive-route-leaving) .annual-year-digits')?.textContent.trim()==='2025');
  await jump('海边');
@@ -282,6 +294,15 @@ module.exports=async function check({page,base,mobile,noOverflow,setSession,out}
  }
  assert.doesNotMatch(await find('.draft-save-status').innerText(),/等待暂存/);
  const selection=el=>[el.selectionStart,el.selectionEnd];
+ // Simulate a disconnected phone without disturbing the synthetic origin.
+ await page.evaluate(()=>Object.defineProperty(navigator,'onLine',{value:false,configurable:true}));
+ await page.fill('#entry-body','离线输入');
+ await page.waitForFunction(()=>document.querySelector('.draft-save-status')?.textContent.includes('离线'));
+ const reconnected=page.waitForRequest(req=>req.url().includes('/api/drafts/')&&req.method()==='POST'&&req.postDataJSON().form.body==='离线输入完成');
+ await page.fill('#entry-body','离线输入完成');
+ await page.evaluate(()=>{delete navigator.onLine;window.dispatchEvent(new Event('online'));});
+ assert.equal((await reconnected).headers()['x-archive-account'],'synthetic-qa');
+ await page.waitForFunction(()=>document.querySelector('.draft-save-status')?.textContent.includes('已暂存'));
  const text='长文'.repeat(25000);
  await page.fill('#entry-body',text);
  await find('#entry-body').evaluate(el=>el.setSelectionRange(500,520));
