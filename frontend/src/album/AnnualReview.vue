@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} from 'vue';
 import type {Review,EntryDetail} from '../services/api';
+import {horizontalSwipe} from './swipe';
 import AlbumIcon from './AlbumIcon.vue';
 import './annualReview.css';
 
@@ -53,8 +54,22 @@ const story=ref<HTMLDialogElement>();
 const page=ref(0);
 const storyPages=computed(()=>chronological([...highlights.value,...otherMemories.value]));
 const memory=computed(()=>storyPages.value[page.value]);
+const direction=ref(1);
+const reading=ref(false);
+const storySwipe=horizontalSwipe(advance);
+function openStory(){
+ if(!props.active||!storyPages.value.length||!story.value)return;
+ page.value=0;direction.value=1;reading.value=true;
+ story.value.showModal();
+}
 function advance(delta:number){
- page.value=Math.max(0,Math.min(storyPages.value.length-1,page.value+delta));
+ if(!props.active||!reading.value)return;
+ const next=page.value+delta;
+ if(next<0||next>=storyPages.value.length)return;
+ direction.value=delta;page.value=next;
+}
+function stopStory(){
+ storySwipe.touchcancel();reading.value=false;page.value=0;
 }
 watch(()=>[props.active,props.review.year],()=>story.value?.close(),{flush:'sync'});
 function changeYear(year:number){
@@ -105,18 +120,20 @@ onBeforeUnmount(()=>{disposed=true;});
       <p class="annual-cover-excerpt">{{coverExcerpt}}</p>
      </template>
      <template v-else><h2>这一年，留给自己的书页。</h2><p>{{review.total?'继续翻阅你写下的日子。':'第一段经历尚待写下。'}}</p></template>
-     <button v-if="storyPages.length" class="j-text-button open-story" type="button" :disabled="!active||hydrating" @click="page=0;story?.showModal()">逐页回望 · {{storyPages.length}} 段</button>
+     <button v-if="storyPages.length" class="j-text-button open-story" type="button" :disabled="!active||hydrating" @click="openStory">逐页回望 · {{storyPages.length}} 段</button>
     </div>
     <img v-if="coverPhoto" class="annual-cover-photo" :src="photoUrl(coverPhoto.id)" alt="" decoding="async" @error="onPhotoError(coverPhoto.id)">
    </div>
   </header>
-  <dialog ref="story" class="year-story" aria-label="逐页回望" @keydown.left.prevent="advance(-1)" @keydown.right.prevent="advance(1)" @close="page=0">
-   <header><strong>{{review.year}} · {{page+1}} / {{storyPages.length}}</strong><button class="j-text-button" type="button" @click="story?.close()">合上</button></header>
-   <article v-if="active&&memory" :key="memory.entry.id" tabindex="0" aria-live="polite">
+  <dialog ref="story" class="year-story" aria-label="逐页回望" @keydown.left.prevent="advance(-1)" @keydown.right.prevent="advance(1)" @close="stopStory">
+   <header><strong role="status">{{review.year}} · {{page+1}} / {{storyPages.length}}</strong><button class="j-text-button" type="button" @click="story?.close()">合上</button></header>
+   <article v-if="active&&reading&&memory" :key="memory.entry.id" v-on="storySwipe"
+    :style="{'--story-offset':direction*24+'px'}" tabindex="0" aria-live="polite">
     <img v-if="memory.photos[0]&&!failed.includes(memory.photos[0].id)" :src="photoUrl(memory.photos[0].id)" loading="lazy" alt="这一页的照片" @error="onPhotoError(memory.photos[0].id)">
     <time>{{memory.entry.dateLabel}}</time>
     <h2>{{memory.entry.title}}</h2><p>{{memory.entry.body}}</p>
-    <blockquote v-if="latestReflection(memory)">{{latestReflection(memory)}}</blockquote>
+    <blockquote v-if="memory.entry.feelings"><small>那时的感受</small>{{memory.entry.feelings}}</blockquote>
+    <blockquote v-if="latestReflection(memory)"><small>后来写下</small>{{latestReflection(memory)}}</blockquote>
    </article>
    <footer><button type="button" class="j-text-button" :disabled="page===0" @click="advance(-1)">上一篇</button><button type="button" class="j-text-button" :disabled="page>=storyPages.length-1" @click="advance(1)">下一篇</button></footer>
   </dialog>

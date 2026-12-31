@@ -64,7 +64,24 @@ export function createStageDirectory(read:()=>Promise<Stage[]>,now=()=>performan
  }
  return {load,remember,clear};
 }
-export function createReadFence(){let generation=0;return {next:()=>++generation,current:(value:number)=>value===generation,invalidate:()=>{generation++;}};}
+// Only navigation reads share this controller. Saves and the shared chapter
+// directory have separate lifetimes. The generation also protects slow adapters
+// that ignore cancellation or have already decoded a response.
+export function createReadFence(){
+ let generation=0;
+ let controller:AbortController|undefined;
+ function invalidate(){
+  generation++;
+  controller?.abort();
+  controller=undefined;
+ }
+ return {
+  next(){invalidate();controller=new AbortController();return generation;},
+  get signal(){return controller?.signal;},
+  current:(value:number)=>value===generation,
+  invalidate
+ };
+}
 export function dateInput(date:string|null,precision:DatePrecision|string):string {return precision==='UNKNOWN'||!date?'':date.slice(0,precision==='YEAR'?4:precision==='MONTH'?7:10);}
 export function changeDatePrecision(input:string,precision:DatePrecision):string {const n=precision==='DAY'?10:precision==='MONTH'?7:precision==='YEAR'?4:0;return input.length>=n?input.slice(0,n):'';}
 export function canonicalDate(input:string,precision:DatePrecision):string|null {

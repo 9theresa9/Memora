@@ -179,6 +179,23 @@ function turn(next:number){
  // Animationend removes only the moving paper; this guard handles CSS cancellation.
  fallBack=setTimeout(()=>finishTurn(key),740);
 }
+function focusTurnedPage(){
+ const frame=leafWindow.value;
+ if(frame&&props.active!==false&&!motion.value&&document.activeElement===frame)
+  frame.querySelector<HTMLElement>('.timeline-page-front')?.focus({preventScroll:true});
+}
+watch(motion,focusTurnedPage,{flush:'post'});
+function keyTurn(event:KeyboardEvent){
+ if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.isComposing||
+    props.active===false||window.getSelection()?.toString())return;
+ const delta=event.key==='ArrowLeft'?-1:event.key==='ArrowRight'?1:0;
+ if(!delta)return;
+ event.preventDefault();
+ // Keep the focus target mounted until the animation replaces the old paper.
+ leafWindow.value?.focus({preventScroll:true});
+ turn(requestedIndex.value+delta);
+ if(!motion.value)void nextTick(focusTurnedPage);
+}
 function read(id:string,event:MouseEvent){
  if(event.defaultPrevented)return;
  if(motion.value||props.active===false||selected.value?.entry.id!==id){event.preventDefault();return;}
@@ -201,14 +218,15 @@ function favorite(item:EntryDetail){
   <div class="timeline-book-leaves" v-on="swipe">
 
    <div class="timeline-book-backing" aria-hidden="true"></div>
-   <div ref="leafWindow" class="timeline-leaf-window" :class="{'is-flipping':motion,'is-dragging':dragging}" :aria-busy="!!motion" aria-live="polite">
+   <div ref="leafWindow" class="timeline-leaf-window" tabindex="-1"
+    role="group" aria-label="正文，使用左右方向键翻页" aria-keyshortcuts="ArrowLeft ArrowRight" @keydown.self="keyTurn" :class="{'is-flipping':motion,'is-dragging':dragging}" :aria-busy="!!motion" aria-live="polite">
     <div v-for="leaf in sheets" :key="leaf.renderKey"
       class="timeline-page-sheet"
       :class="leaf.moving&&motion?['is-turning','turn-'+motion.direction]:[]"
       :inert="!!motion||active===false" :aria-hidden="motion?'true':undefined"
       @animationend.self="leaf.moving&&finishTurn(leaf.key)"
       @animationcancel.self="leaf.moving&&finishTurn(leaf.key)">
-      <article class="timeline-readable-leaf timeline-page-front" :tabindex="!motion&&active!==false?0:-1" :aria-label="leaf.item.entry.title">
+      <article class="timeline-readable-leaf timeline-page-front" :tabindex="!motion&&active!==false?0:-1" @keydown.self="keyTurn" :aria-label="leaf.item.entry.title">
         <div class="timeline-leaf-heading"><span>{{leaf.item.entry.dateLabel}}</span><span>{{leaf.item.entry.categoryLabel}}</span></div>
         <h2>{{leaf.item.entry.title}}</h2>
         <p v-if="leaf.item.entry.stageTitle" class="timeline-leaf-stage">{{leaf.item.entry.stageTitle}}</p>

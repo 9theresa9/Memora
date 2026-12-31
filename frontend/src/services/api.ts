@@ -255,10 +255,10 @@ export class ApiClient {
   recoverServerDraft(id:string,revision:number):Promise<ServerDraft> {return this.postJson(`/api/drafts/${pathId(id)}/recover`,{revision});}
   discardServerDraft(id:string,revision:number):Promise<void> {return this.postEmpty(`/api/drafts/${pathId(id)}/discard`,{revision});}
 
-  home(cards=false): Promise<Home> { return this.readJson(cards?'/api/home?view=cards':'/api/home'); }
+  home(cards=false,signal?:AbortSignal): Promise<Home> { return this.readJson(cards?'/api/home?view=cards':'/api/home',{signal}); }
   stages(): Promise<Stage[]> { return this.readJson('/api/stages'); }
   stage(id: string): Promise<StageDetail> { return this.readJson(`/api/stages/${pathId(id)}`); }
-  entries(filters: EntryFilters = {},cards=false): Promise<EntryPage> {
+  entries(filters: EntryFilters = {},cards=false,signal?:AbortSignal): Promise<EntryPage> {
     const query = new URLSearchParams();
     if(cards)query.set('view','cards');
     // List known fields only: never accept an owner, arbitrary path, or fetch option.
@@ -266,7 +266,7 @@ export class ApiClient {
       const value = filters[key];
       if (value !== undefined && value !== null) query.set(key, String(value));
     }
-    return this.readJson(`/api/entries${query.size ? `?${query}` : ''}`);
+    return this.readJson(`/api/entries${query.size ? `?${query}` : ''}`,{signal});
   }
   async setHighlight(id:string,version:number,highlight:boolean) {
     const result=await this.postJson<Pick<Entry,'id'|'version'|'highlight'>>(
@@ -283,11 +283,11 @@ export class ApiClient {
     if(day)query.set('day',day);
     return this.readJson('/api/suggestions?'+query,{signal});
   }
-  review(year?: number,folio=false): Promise<Review> {
+  review(year?: number,folio=false,signal?:AbortSignal): Promise<Review> {
     const query=new URLSearchParams();
     if(year!==undefined)query.set('year',String(year));
     if(folio)query.set('include','folio');
-    return this.readJson('/api/review'+(query.size?'?'+query:''));
+    return this.readJson('/api/review'+(query.size?'?'+query:''),{signal});
   }
   fragments(trash = false): Promise<FragmentDetail[]> { return this.readJson(`/api/fragments?trash=${trash}`); }
   fragment(id: string, trash = false): Promise<FragmentDetail> { return this.readJson(`/api/fragments/${pathId(id)}?trash=${trash}`); }

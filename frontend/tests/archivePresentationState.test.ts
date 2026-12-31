@@ -51,11 +51,11 @@ test('the production entry list uses EntryCollection',async()=>{
  assert.ok(!composer.includes('本次演示'));
 });
 
-test('timeline reading style stays scoped and adds no animation or external assets',async()=>{
+test('the book is the only timeline and cannot append a reflection from a truncated list card',async()=>{
  const {readFileSync}=await import('node:fs');
- const css=readFileSync(new URL('../src/production/production.css',import.meta.url),'utf8');
- const block=css.match(/\/\* Archive reading rhythm \*\/([\s\S]*)$/)?.[1]??'';
- assert.match(block,/\.j-timeline \.j-entry-date\s*\{/);
- assert.match(block,/\.j-timeline \.j-then-feeling\s*\{/);
- assert.doesNotMatch(block,/url\(|animation\s*:|transition\s*:|position\s*:\s*(fixed|sticky)/);
+ const source=readFileSync(new URL('../src/ProductionApp.vue',import.meta.url),'utf8');
+ const list=readFileSync(new URL('../src/production/EntryCollection.vue',import.meta.url),'utf8');
+ assert.match(source,/<TimelineBook [^>]+:load-detail="readTimelinePage"/);
+ assert.doesNotMatch(list,/j-timeline|ReflectionSection|item.entry.feelings/);
+ assert.match(list,/data-album-entry/);
 });

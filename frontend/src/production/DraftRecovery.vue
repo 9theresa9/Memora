@@ -22,7 +22,7 @@ const currentLink=computed(()=>{const item=props.state.preview,id=item?.target.c
   <div class="safety-heading draft-recovery-toolbar">
    <div class="draft-recovery-summary">
     <h2 id="draft-recovery-title">{{names[kind]}}草稿</h2>
-    <p v-if="editing" class="draft-save-status" role="status">{{state.status==='saving'?'正在暂存文字…':state.status==='waiting'?'等待暂存文字…':state.status==='saved'?'文字草稿已暂存':state.status==='conflict'?'草稿版本或有效期有冲突，请重新查看可恢复草稿':state.status==='error'?'文字暂存未完成；本页内容仍在':'开始编辑后会自动暂存文字'}}<span v-if="state.expiresAt"> · {{time(state.expiresAt)}} 到期</span></p>
+    <p v-if="editing" class="draft-save-status" role="status">{{state.status==='offline'?'已离线，文字仅留在本页。联网后将重试暂存。':state.status==='saving'?'正在暂存文字…':state.status==='waiting'?'等待暂存文字…':state.status==='saved'?'文字草稿已暂存':state.status==='conflict'?'草稿版本或有效期有冲突，请重新查看可恢复草稿':state.status==='error'?'文字暂存未完成；本页内容仍在':'开始编辑后会自动暂存文字'}}<span v-if="state.expiresAt"> · {{time(state.expiresAt)}} 到期</span></p>
     <p v-else class="j-hint">文字暂存可恢复 7 天</p>
    </div>
    <button type="button" class="j-text-button" :disabled="busy||state.loading" :aria-expanded="showRecovery" aria-controls="draft-recovery-list" @click="toggleRecovery">{{showRecovery?'收起草稿':'查看可恢复草稿'}}<span v-if="rows.length">（{{rows.length}}）</span></button>
