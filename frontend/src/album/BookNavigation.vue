@@ -16,6 +16,7 @@ const actions=[
  {label:'写一页',href:'#/write',icon:'write'},
  {label:'开启新章节',href:'#/chapters/new',icon:'book'},
  {label:'片段箱',href:'#/fragments',icon:'list'},
+ {label:'拾忆 · 批量补记',href:'#/recall',icon:'time'},
  {label:'人生专题',href:'#/topics',icon:'star'},
  {label:'当时与现在',href:'#/compare',icon:'time'},
  {label:'整理与备份',href:'#/settings',icon:'more'},
@@ -124,7 +125,7 @@ onBeforeUnmount(()=>{
 });
 </script>
 <template>
- <header class="book-mast" :class="{compact:/^#\/(write|chapters|entries\/|fragments|topics|compare)/.test(current)}">
+ <header class="book-mast" :class="{compact:/^#\/(write|chapters|entries\/|recall|fragments|topics|compare)/.test(current)}">
   <a class="book-mark" href="#/" aria-label="简章首页"><AlbumIcon name="book"/>简章</a>
   <nav aria-label="书册导航">
    <a v-for="(tab,i) in primaryTabs" :key="tab.href" :href="tab.href" :aria-current="i===index?'page':undefined">{{tab.label}}</a>
