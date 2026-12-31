@@ -1,15 +1,32 @@
 <script setup lang="ts">
 import {computed,nextTick,onBeforeUnmount,onMounted,ref,toRef,watch} from 'vue';
 import {api,ApiError,type Shortcut,type Stage} from '../services/api';
-import {candidate,collect,collectBatch,nextBatch,combine,hints,splitCandidate,suggested,passages,problem,summarize,type Candidate,type RecallWork} from './recall';
+import {candidate,collect,collectBatch,nextBatch,combine,hints,splitCandidate,suggested,editBody,ageHint,problem,summarize,type Candidate,type RecallWork} from './recall';
 import {inspectShot,photoGroups,readNotes} from './recallFiles';
 import {createEntryDraft} from '../production/state';
-import {readIndex,duplicateChecker} from './recallIndex';
+import RecallCheckpoint from './RecallCheckpoint.vue';
+import {parseLocal} from './recallParser';
+import {refreshIndex,duplicateChecker} from './recallIndex';
 import {horizontalSwipe} from '../album/swipe';
 import RecallPhoto from './RecallPhoto.vue';
 
 const props=defineProps<{work:RecallWork;period:string;stages:Stage[];active:boolean}>();
 const emit=defineEmits<{busy:[value:boolean];auth:[]}>();
+const birth=ref('');
+const offline=ref(false);
+function connection(){
+ offline.value=!navigator.onLine;
+ if(!offline.value&&indexError.value&&props.active&&!busy.value)void loadIndex();
+}
+function reviewNext(){
+ const start=(page.value+1)*limit;
+ const pending=(r:Candidate)=>!r.done&&r.selected&&(!r.date||!!problem(r));
+ const found=rows.findIndex((row,i)=>i>=start&&pending(row));
+ const index=found>=0?found:rows.findIndex(pending);
+ if(index<0)return;
+ show(index);
+ nextTick(()=>paper.value?.querySelectorAll<HTMLInputElement>('input[aria-label="经历日期"]')[index%limit]?.focus());
+}
 const work=props.work,rows=work.rows;
 const tabs=['通话与旧文','旧照片','每日一问'];
 const questions=[
@@ -47,7 +64,7 @@ const controller=new AbortController();
 const checking=ref(true),indexError=ref(false);
 const compare=duplicateChecker(rows);
 const suggestions=computed(()=>visible.value.map(row=>hints(row.body,row.date,props.stages)));
-let history:Awaited<ReturnType<typeof readIndex>>|undefined,check=0,indexRequest=0;
+let history:Awaited<ReturnType<typeof refreshIndex>>|undefined,check=0,indexRequest=0;
 async function checkDuplicates(){
  if(!history)return;
  const current=++check;
@@ -59,8 +76,9 @@ async function checkDuplicates(){
 async function loadIndex(){
  const request=++indexRequest;check++;history=undefined;checking.value=true;indexError.value=false;
  try{
-  const data=await readIndex(api,controller.signal);
+  const data=await refreshIndex(api,controller.signal,work.snapshot);
   if(!alive||request!==indexRequest)return;
+  work.snapshot=data.cursor?{cursor:data.cursor,hashes:data.hashes}:undefined;
   history=data;await checkDuplicates();
  }catch(e){
   if(!alive||request!==indexRequest)return;
@@ -83,16 +101,21 @@ function fitField(){
  });
 }
 onMounted(()=>{
+ window.addEventListener('online',connection);
+ window.addEventListener('offline',connection);
+ connection();
  void loadIndex();
  window.visualViewport?.addEventListener('resize',fitField);
 });
 onBeforeUnmount(()=>{
+ window.removeEventListener('online',connection);
+ window.removeEventListener('offline',connection);
  window.visualViewport?.removeEventListener('resize',fitField);
  cancelAnimationFrame(frame);
 });
 function clear(){
  if(!window.confirm('清空本页的拾忆预览和重试信息？已经收录的内容不受影响。'))return;
- rows.splice(0);work.text=work.answer='';work.hashes.clear();work.page=0;
+ rows.splice(0);work.text=work.answer='';work.hashes.clear();work.page=0;work.checkpoint=undefined;birth.value='';
  message.value='';warnings.value=[];target.value=null;void loadIndex();
 }
 function assignSuggested(){
@@ -130,7 +153,7 @@ async function attach(row:Candidate,id:string){
   if(photos.length+row.files.length>6){message.value='这段经历的照片将超过 6 张，请先单独分出。';return;}
   if(!window.confirm('将 '+row.files.length+' 张原图添加到「'+entry.title+'」'+entry.dateLabel+'？仅追加照片，不新建片段。'))return;
   if(!running())return;
-  sent=true;
+  row.attachVersion=entry.version;sent=true;
   const result=await api.saveEntry(createEntryDraft(entry).form,id,row.files);
   if(result.entry.id!==id||result.entry.version<=entry.version)throw Error('未能确认添加结果。');
   row.attached=id;row.frozen=row.done=true;row.selected=false;target.value=null;
@@ -143,6 +166,29 @@ async function attach(row:Candidate,id:string){
   }
  }finally{setBusy(false);}
 }
+async function reconcile(row:Candidate){
+ if(!row.attached||busy.value||!props.active)return;
+ setBusy(true);paused.value=false;
+ try{
+  const {entry}=await api.entry(row.attached,false,controller.signal);
+  if(!running()||entry.id!==row.attached||entry.deleted)return;
+  if(entry.version!==row.attachVersion){
+   row.error='经历已更新。请打开经历核对照片，再选择处理方式。';
+   return;
+  }
+  unlock(row);
+  message.value='经历版本未变，可重新添加照片。';
+ }catch(e){report(e);}
+ finally{setBusy(false);}
+}
+function unlock(row:Candidate){
+ row.error='';row.attached=undefined;row.attachVersion=undefined;row.frozen=false;row.selected=false;
+}
+function resolvePhoto(row:Candidate,added:boolean){
+ if(!confirm(added?'已打开经历并确认照片全部存在？':'已打开经历并确认没有添加照片？重复添加会产生副本。'))return;
+ if(added){row.done=true;row.error='';}
+ else unlock(row);
+}
 function append(items:Candidate[]){
  if(!items.length){message.value='没有找到可整理的正文。';return false;}
  if(rows.length+items.length>2000){message.value='一次预览最多 2000 段，请将原文分批整理。';return false;}
@@ -150,12 +196,14 @@ function append(items:Candidate[]){
  rows.push(...items);checkDuplicates();show(start,true);
  message.value='加入预览 '+items.length+' 段。请核对日期和勾选范围。';return true;
 }
-function addText(){
+async function addText(){
  if(work.text.length>1000000){message.value='请将原文分为每次 100 万字以内。';return;}
+ setBusy(true);paused.value=false;
  try{
-  const parts=passages(work.text,2000-rows.length);
-  if(append(parts.map(p=>candidate(p,'粘贴原文'))))work.text='';
+  const parts=await parseLocal(work.text,'粘贴原文',2000-rows.length,controller.signal);
+  if(running()&&append(parts))work.text='';
  }catch{message.value='每批最多 2000 段，请将原文分批整理。';}
+ finally{setBusy(false);}
 }
 function addAnswer(){
  if(append([candidate({body:question.value+'\n'+work.answer,speaker:''},'每日一问')])){
@@ -182,9 +230,9 @@ async function filesChosen(event:Event,photos:boolean){
     }else{
      const text=await readNotes(file);
      if(text.length>1000000)throw new Error('超过 100 万字，请分批整理。');
-     const parts=passages(text);
+     const parts=await parseLocal(text,file.name,2000-rows.length-items.length,controller.signal);
      if(!parts.length||items.length+rows.length+parts.length>2000)throw new Error('正文为空或超过 2000 段，请分批整理。');
-     items.push(...parts.map(p=>candidate(p,file.name)));
+     items.push(...parts);
     }
    }catch(reason){warnings.value.push(file.name+' · '+(reason instanceof Error?reason.message:'读取失败'));}
   }
@@ -275,6 +323,7 @@ async function submit(){
 </script>
 <template>
 <section class="recall" @focusin="fitField" aria-label="拾忆">
+ <p v-if="offline" role="status">目前离线，可以继续整理。联网后请手动暂存或收录，刷新会清除预览。</p>
  <header><h1>拾忆</h1><a class="j-text-link" href="#/fragments">片段箱 ↗</a></header>
  <fieldset :disabled="busy" class="capture">
   <div class="tools tabs"><button v-for="(name,i) in tabs" :key="name" :aria-pressed="tab===i" @click="tab=i">{{name}}</button></div>
@@ -302,6 +351,7 @@ async function submit(){
   </div>
   <small>站内切换可继续整理。刷新、关闭标签页或退出账号会清除预览。确认后才上传。</small>
  </fieldset>
+ <RecallCheckpoint :work="work" :active="active&&!offline" :busy="busy" @busy="setBusy" @auth="emit('auth')" @restored="loadIndex"/>
  <div class="tools">
   <small v-if="indexError" role="alert">暂时无法核对重复记录，原文仍在。</small>
   <button v-if="indexError" :disabled="checking" @click="loadIndex">重试查重</button>
@@ -316,11 +366,15 @@ async function submit(){
   <div class="summary">
    <strong>已选 {{stats.count}} / {{rows.length}} 段 · {{stats.photos}} 张照片</strong>
    <p>疑似重复 {{stats.repeated}} 段 · 已选中 {{stats.unknown}} 段时间待补</p>
+   <button v-if="stats.unknown" :disabled="busy" @click="reviewNext">核对待补日期</button>
+   <label>出生年份（选填，仅本页估算年龄） <input v-model="birth" aria-label="出生年份" inputmode="numeric" maxlength="4" placeholder="YYYY" style="max-width:7em"></label>
    <div class="years"><span v-for="[year,count] in stats.years" :key="year">{{year}} 年 · {{count}} 段</span></div>
   </div>
   <p v-if="stats.attached" class="receipt">已将 {{stats.attached}} 张原图加入已有经历。</p>
   <div v-if="stats.done" class="receipt">
    <p>已收录 {{stats.done}} 段、{{stats.savedPhotos}} 张照片，其中 {{stats.savedEntries}} 段已转为经历。</p>
+   <button v-if="stats.unknown" :disabled="busy" @click="reviewNext">核对待补日期</button>
+   <label>出生年份（选填，仅本页估算年龄） <input v-model="birth" aria-label="出生年份" inputmode="numeric" maxlength="4" placeholder="YYYY" style="max-width:7em"></label>
    <div class="years"><span v-for="[label,count] in stats.savedYears" :key="label">{{label}} · {{count}} 段</span></div>
   </div>
   <fieldset :disabled="busy">
@@ -348,6 +402,11 @@ async function submit(){
       <button v-if="row.files.length>1&&!row.frozen" :disabled="rows.length>=2000" :aria-label="'单独分出 '+file.name" @click="separatePhoto(row,position)">单独分出</button>
      </div></div>
      <a v-if="row.attached" class="j-text-link" :href="'#/entries/'+row.attached">查看经历</a>
+     <div v-if="row.attached&&!row.done" class="tools">
+      <button @click="reconcile(row)">检查添加结果</button>
+      <button @click="resolvePhoto(row,true)">已核对，照片已存在</button>
+      <button @click="resolvePhoto(row,false)">已核对，重新选择</button>
+     </div>
      <template v-if="row.files.length&&!row.frozen&&!row.stage&&row.body===row.original&&row.body==='照片记录（'+row.files.length+' 张）'">
       <button v-if="target!==row" @click="pickEntry(row)">加到已有经历</button>
       <div v-else class="tools attach">
@@ -359,19 +418,21 @@ async function submit(){
       </div>
      </template>
      <fieldset :disabled="row.frozen">
-      <textarea v-model="row.body" aria-label="片段正文" rows="3" maxlength="10000" @change="checkDuplicates"></textarea>
+      <textarea :value="row.body" @input="editBody(row,($event.target as HTMLTextAreaElement).value)" aria-label="片段正文" rows="3" maxlength="10000" @change="checkDuplicates"></textarea>
       <div class="tools clues" v-if="!row.frozen">
+       <span v-if="!row.date">时间待核对</span><span v-else>{{ageHint(row.date,birth)}}</span>
+       <button v-if="row.source.startsWith('拍摄地附近 · ')&&!row.body.includes('坐标：')&&row.body.length<9960" @click="editBody(row,row.body+'\n坐标：'+row.source.split(' · ')[1])">写入近似坐标</button>
        <span v-if="suggestions[index].people">人物 · {{suggestions[index].people}}</span>
        <span v-if="suggestions[index].place">地点 · {{suggestions[index].place}}</span>
        <button v-if="!row.stage&&suggestions[index].stage" @click="row.stage=suggestions[index].stage!.id">归入「{{suggestions[index].stage!.title}}」</button>
       </div>
       <div class="tools">
-       <input v-model.trim="row.date" aria-label="经历日期" placeholder="日期待补" maxlength="10">
+       <input v-model.trim="row.date" @input="row.manualDate=true" aria-label="经历日期" placeholder="日期待补" maxlength="10">
        <select v-if="stages.length" v-model="row.stage" aria-label="收录去向"><option value="">只存片段箱</option>
         <option v-for="stage in stages" :key="stage.id" :value="stage.id">转入 · {{stage.title}}</option></select>
        <button v-if="!row.files.length&&!row.frozen" @click="split(row,$event)">在光标处拆分</button>
       </div>
-      <input v-if="row.stage" v-model="row.title" class="title" aria-label="经历标题" placeholder="经历标题" maxlength="120">
+      <input v-if="row.stage" v-model="row.title" @input="row.manualTitle=true" class="title" aria-label="经历标题" placeholder="经历标题" maxlength="120">
      </fieldset>
      <details v-if="row.body!==row.original"><summary>核对修改前的内容</summary><p class="original">{{row.original}}</p></details>
      <small v-if="row.error||problem(row)" class="error">{{row.error||problem(row)}}</small>
@@ -382,7 +443,7 @@ async function submit(){
     <button :disabled="(page+1)*limit>=rows.length" @click="show((page+1)*limit)">下一页</button>
    </div>
    <div class="tools finish"><small>其中 {{stats.chapters}} 段将转为章节经历，原片段保留。</small>
-    <button class="primary" :disabled="checking||indexError||!stats.count||!active" @click="submit">确认收录 {{stats.count}} 段</button></div>
+    <button class="primary" :disabled="offline||checking||indexError||!stats.count||!active" @click="submit">确认收录 {{stats.count}} 段</button></div>
   </fieldset>
  </template>
 </section>

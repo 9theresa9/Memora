@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {ref,onMounted,onBeforeUnmount,watch} from 'vue';
+import {schedulePreview} from './previewQueue';
 const props=defineProps<{file:File}>();
 const canvas=ref<HTMLCanvasElement>();
 const ready=ref(false);
@@ -10,10 +11,11 @@ function observe(){
  ready.value=false;
  observer?.disconnect();
  const file=props.file;
- observer=new IntersectionObserver(async entries=>{
+ observer=new IntersectionObserver(entries=>{
   if(!entries.some(entry=>entry.isIntersecting))return;
   observer?.disconnect();
-  try{
+  void schedulePreview(async()=>{
+   if(!canvas.value||file!==props.file)return;
    const image=await createImageBitmap(file,{resizeWidth:180,resizeQuality:'low'});
    try{
     const ctx=canvas.value?.getContext('2d');
@@ -22,7 +24,7 @@ function observe(){
     ctx.drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,160,160);
     ready.value=true;
    }finally{image.close();}
-  }catch{/* Browsers without a HEIF decoder still upload the unmodified original. */}
+  });
  });
  observer.observe(canvas.value!);
 }

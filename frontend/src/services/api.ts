@@ -4,6 +4,13 @@ import {requestResponse} from './httpTransport.ts';
 export type DatePrecision = 'DAY' | 'MONTH' | 'YEAR' | 'UNKNOWN';
 export type Category = 'WORK' | 'GROWTH' | 'TRAVEL' | 'RELATIONSHIPS' | 'DAILY' | 'MILESTONE';
 
+export interface RecallForm {
+ text:string;answer:string;question:number;
+ rows:{body:string;original:string;speaker:string;date:string;title:string;stageId:string|null;selected:boolean}[];
+}
+export interface RecallSummary {
+ id:string;kind:'recall';submissionKey:string;revision:number;updatedAt:string;expiresAt:string;
+}
 export interface Stage {
   id: string;
   title: string;
@@ -299,6 +306,25 @@ export class ApiClient {
       if(!(reason instanceof ApiError&&reason.status===404&&page===0))throw reason;
       return {items:await this.fragments(trash),page:0,hasNext:false};
     }
+  }
+  async fragmentChanges(since:string,signal:AbortSignal){
+    const response=await this.response('/api/fragments/changes'+(since?'?since='+encodeURIComponent(since):''),{signal});
+    if(response.status===204)return null;
+    if(!isJson(response))throw new ApiError(502, RESPONSE_MESSAGE);
+    return await response.json() as {cursor:string;reset:boolean;added:string[];removed:string[]};
+  }
+  async recallDrafts(signal:AbortSignal){
+    const list=await this.readJson<RecallSummary[]>('/api/drafts?kind=recall',{signal});
+    return list.filter(item=>item.kind==='recall');
+  }
+  saveRecall({id,revision,submissionKey}:Pick<RecallSummary,'id'|'revision'|'submissionKey'>,form:RecallForm){
+    return this.postJson<RecallSummary>('/api/drafts/'+pathId(id),{revision,submissionKey,kind:'recall',form});
+  }
+  recoverRecall({id,revision}:RecallSummary){
+    return this.postJson<RecallSummary&{form:RecallForm}>('/api/drafts/'+pathId(id)+'/recover',{revision});
+  }
+  discardRecall({id,revision}:RecallSummary){
+    return this.postEmpty('/api/drafts/'+pathId(id)+'/discard',{revision});
   }
   fragmentIndex(after:string,signal:AbortSignal) {
     return this.readJson<{hashes:string[];next:string|null}>('/api/fragments/index'+(after?'?after='+encodeURIComponent(after):''),{signal});

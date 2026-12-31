@@ -9,7 +9,8 @@ import EntryCollection from './production/EntryCollection.vue';
 import DraftRecovery from './production/DraftRecovery.vue';
 import YearTrail from './album/YearTrail.vue';
 import type {RecallWork} from './memory/recall';
-import {RecallDesk,TopicEditor,FragmentInbox,ReflectionComparison,SafetySettings,EditorForm,PhotoGallery} from './secondaryPages';
+import type {AtlasState} from './memory/atlas';
+import {MemoryAtlas,RecallDesk,TopicEditor,FragmentInbox,ReflectionComparison,SafetySettings,EditorForm,PhotoGallery} from './secondaryPages';
 import {createSafetyCenter,createSafetyState} from './production/safetyCenter';
 import {createDraftRecovery,createRecoveryState,restoreServerDraft} from './production/serverDrafts';
 import type {ServerDraftSummary,ServerDraftKind} from './services/api';
@@ -128,6 +129,13 @@ function returnLabel(origin:ReadingOrigin){
 }
 const art=(name:string,frame=false)=>base+'assets/art-v1/'+name+(frame||window.innerWidth<=800?'-sm':'')+'.webp';
 const coverUrl=art('ocean');
+const atlas=ref<AtlasState>();
+function toggleAtlas(mode:'people'|'places'){
+ if(atlas.value?.mode===mode){atlas.value=undefined;return;}
+ const selection={mode,selected:'',filter:'',limit:12};
+ if(atlas.value)Object.assign(atlas.value,selection);
+ else atlas.value={...selection,cards:[],page:0,more:true};
+}
 const collectionMode=ref<'album'|'list'>('album');
 const focusedReading=ref(false);
 const lastRead=ref<{id:string;title:string}|null>(null);
@@ -192,7 +200,7 @@ const safetyCenter=createSafetyCenter(api,safetyState,reason=>failure(reason),()
 });
 const directory=createStageDirectory(()=>api.stages());
 const stopDirectoryWatch=watch(()=>[state.username,privateViewLocked.value,busy.value],directory.clear,{flush:'sync'});
-const stopAccountWatch=watch(()=>state.username,owner=>{if(owner&&recall.value?.owner!==owner)recall.value=null;if(!owner)recallPeriod.value='';recallBusy.value=false;fence.invalidate();lastRead.value=null;coverName.value='ocean';if(!owner){loginOpen.value=false;openingBook.value=false;}sectionMotion.value='';pendingPrimary.value=null;reviewDetails.value=[];reviewHydrating.value=false;readingPositions.clear();readingOrigins.clear();timelineInitialId.value='';timelineScroll.value=0;reviewRestoreId.value='';entryOrigin.value=null;photoChangePending.value=null;focusedReading.value=false;collectionMode.value='album';privateGeneration++;recoveryBusy.value=false;entryConflict.value=null;chapterConflict.value=null;chapterReviewDraft=null;recoveryManager.setAccount(owner);},{flush:'sync'});
+const stopAccountWatch=watch(()=>state.username,owner=>{atlas.value=undefined;if(owner&&recall.value?.owner!==owner)recall.value=null;if(!owner)recallPeriod.value='';recallBusy.value=false;fence.invalidate();lastRead.value=null;coverName.value='ocean';if(!owner){loginOpen.value=false;openingBook.value=false;}sectionMotion.value='';pendingPrimary.value=null;reviewDetails.value=[];reviewHydrating.value=false;readingPositions.clear();readingOrigins.clear();timelineInitialId.value='';timelineScroll.value=0;reviewRestoreId.value='';entryOrigin.value=null;photoChangePending.value=null;focusedReading.value=false;collectionMode.value='album';privateGeneration++;recoveryBusy.value=false;entryConflict.value=null;chapterConflict.value=null;chapterReviewDraft=null;recoveryManager.setAccount(owner);},{flush:'sync'});
 const stopDraftWatch=watch(()=>{
  const draft=activeRecoveryDraft.value;
  // Track text fields and array edits without serializing the manuscript or retry payload.
@@ -454,6 +462,7 @@ function applyRoute(hash:string,discardDraft=true){
  if(discardDraft){if(!recallDirty.value)recall.value=null;state.draft=null;state.reflection=null;state.memoryDraft=null;state.conversion=null;state.memoryConflict=null;}
  const next=parseRoute(hash);if(next.kind!=='recall')recallPeriod.value='';acceptedHash.value=hash;notice.value='';
  const reading=readingPositions.get(historyIndex),origin=readingOrigins.get(historyIndex);
+ if(origin?.source!=='atlas'&&reading?.source!=='atlas')atlas.value=undefined;
  timelineInitialId.value=next.kind==='timeline'&&reading?.hash===hash&&!reading.reviewYear?reading.leafId:'';
  timelineScroll.value=timelineInitialId.value?reading?.scroll||0:0;
  if(next.kind==='entries'&&reading?.hash===hash&&reading.mode)collectionMode.value=reading.mode;
@@ -540,6 +549,7 @@ function historyNavigation(){
  applyRoute(targetHash);
 }
 function hasReadingEntry(kind:Route['kind'],id:string){
+ if(kind==='entries'&&atlas.value?.cards.some(card=>card.id===id))return true;
  if(kind==='chapter')return state.chapter?.entries.some(e=>e.id===id&&!e.deleted);
  return (kind==='entries'||kind==='trash')&&state.page?.items.some(i=>i.entry.id===id&&!!i.entry.deleted===(kind==='trash'));
 }
@@ -1043,6 +1053,13 @@ onUnmounted(()=>{clearCoverMotion();stopAccountWatch();stopDirectoryWatch();dire
      <header v-if="listRoute.kind==='trash'" class="j-page-heading j-heading-with-action"><div><h1>回收站</h1><p>移走的经历仍在这里，文字、照片与感悟可以一起恢复。</p></div><a href="#/settings" class="j-text-link">返回整理与备份</a></header>
      <h1 v-else class="archive-sr-title">{{listRoute.kind==='timeline'?'时间之书':'经历与感悟'}}</h1>
      <details class="album-filter-drawer" :open="!!(filter.q||filter.year||filter.category||(!timelineChapter&&filter.stageId)||filter.highlight)"><summary><AlbumIcon name="search"/>找一段记忆<span>关键词、时间、章节与珍藏</span></summary><YearTrail v-if="listRoute.kind==='timeline'" :stages="state.stages" :year="listRoute.filters.year" @period="recallPeriod=$event" @auth="checkSession()"/><form class="j-filters" @submit.prevent="applyFilters"><div class="j-field j-filter-search"><label for="filter-search">找一段记忆</label><input id="filter-search" v-model="filter.q" type="search" maxlength="200" placeholder="标题、正文、感受、标签或地点"></div><div class="j-field"><label for="filter-year">年份</label><input id="filter-year" v-model="filter.year" type="number" min="1" max="9999" placeholder="全部年份"></div><div class="j-field"><label for="filter-category">类别</label><select id="filter-category" v-model="filter.category"><option value="">全部类别</option><option v-for="item in categories" :key="item.value" :value="item.value">{{item.label}}</option></select></div><div v-if="!timelineChapter" class="j-field"><label for="filter-stage">章节</label><select id="filter-stage" v-model="filter.stageId"><option value="">全部章节</option><option v-for="item in state.stages" :key="item.id" :value="item.id">{{item.title}}</option></select></div><label class="j-check"><input v-model="filter.highlight" type="checkbox">只看珍藏</label><div class="j-actions"><button type="submit" class="j-button j-button-ink" :disabled="busy||recoveryBusy">查找</button><a :href="clearListHash" class="j-text-link">清除筛选</a></div></form></details>
+     <template v-if="listRoute.kind==='entries'">
+      <div class="atlas-tools" role="group" aria-label="从全部经历中寻找">
+       <button :aria-expanded="atlas?.mode==='people'" @click="toggleAtlas('people')">一起走过的人</button>
+       <button :aria-expanded="atlas?.mode==='places'" @click="toggleAtlas('places')">我的足迹</button>
+      </div>
+      <MemoryAtlas v-if="atlas&&!privateViewLocked" :atlas="atlas" @auth="checkSession()"/>
+     </template>
      <div class="album-collection-bar"><p class="j-results-caption">第 {{state.page.page+1}} 页 / 本页 {{state.page.items.length}} 段经历<span v-if="listRoute.kind==='timeline'">按发生时间从近到远排列，时间不详的记忆排在最后。模糊日期保留原有精度。</span></p><div v-if="listRoute.kind==='entries'" class="album-segment" role="group" aria-label="当前页浏览方式"><button type="button" :aria-pressed="collectionMode==='album'" @click="collectionMode='album'"><AlbumIcon name="photo"/>相册</button><button type="button" :aria-pressed="collectionMode==='list'" @click="collectionMode='list'"><AlbumIcon name="list"/>列表</button></div></div>
      <AlbumCollection v-if="listRoute.kind==='entries'&&collectionMode==='album'&&state.page.items.length" :items="state.page.items" :busy="busy||recoveryBusy||privacyLocked" :active="!privateViewLocked" @favorite="favorite" @unavailable="checkSession"/>
      <TimelineBook v-else-if="listRoute.kind==='timeline'&&state.page.items.length" :initial-id="timelineInitialId" :initial-scroll="timelineScroll" :load-detail="readTimelinePage" @load-error="timelineError" :items="state.page.items" :chapter="timelineChapter" :busy="busy||recoveryBusy||privacyLocked" :active="!privateViewLocked" @favorite="favorite" @read="openTimelineEntry"/>
