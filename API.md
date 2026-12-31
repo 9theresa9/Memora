@@ -297,6 +297,16 @@ POST `/api/entries`、POST `/api/entries/{id}`；multipart/form-data。每个文
 
 ## G. 片段和专题接口
 
+### G0. 拾忆增量契约（基线 develop d77b9df）
+
+三端共用以下可选扩展，原 G1、G2 不变。需登录，仅读写 Principal 本人数据。沿用 Cookie、CSRF 和账号请求头，禁止共享缓存、记录摘要或向第三方发送正文。401 重新验证，403 检查 CSRF 和账号，400 检查参数，404 检查所属章节，409 核对已有记录。旧服务对新读取路由返回 404 时可用 G1 全量读取，并按 G1、G2 逐项收录。写入响应不明时保留原键重试，不能换键重建。
+
+- GET `/api/fragments/page?trash=false&page=0` 返回 200 `{items:FragmentDetail[],page:int,hasNext:boolean}`，默认有效片段，第 0 页起，每页 30 条，与 G1 同序。只读当前页照片元数据。跨页发生增删时按 ID 去重或从首页刷新。
+- GET `/api/fragments/index` 返回 200 `{hashes:string[],next:string|null}`，每次最多 128 个本人有效片段正文的 SHA-256 小写十六进制摘要，含已转换片段。按 id 升序，非空 next 作为下次 `?after=UUID`（开区间）。各页独立读取。比较用 UTF-8，先移除开头的方括号时间或裸时间（时分、可选秒及小数），保留说话人，NFC 后把 Unicode White_Space 连续段换成一个半角空格，再删首尾空格。只作为重复提示，不能自动删除。无照片原件、无预览上传。
+- POST `/api/fragments/batch` 接受 JSON `{items:[{submissionKey,body,precision,occurredOn,conversion?}]}`。每批 1–20 条纯文字，body 非空最多 10000 个 UTF-16 单元，其余同 G1 新建。可选 conversion 同 G2，version 必须为 0，独立转换键。阶段必须属于本人。200 返回与请求顺序一致的 FragmentDetail 数组。整批事务，任意失败整批回滚，不影响上批。批内创建键不得重复。重放只复用同一原文、规范日期、精度和转换键的未修改记录，已回收或状态冲突返回 409，不用重放改写经历。照片仍走 G1，给已有经历加图用 F 节详情及原版本更新，仅在本人确认后追加，409 不自动重试。
+
+移动端可用 [合成请求和响应](contracts/recall.json) 核对格式。时间轴按已有章节与年份筛选。人物、地点和章节提示仅供本地核对，不新增个人资料字段。预览不默认上传，原生界面及真机验收由各端独立完成。
+
 ### G1. 片段读取/保存
 
 - GET `/api/fragments?trash=false` →200 FragmentDetail[]，当前全量、无分页；trash=false只有效，true只回收；按createdAt倒序、id。
