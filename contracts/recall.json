@@ -1,0 +1,72 @@
+{
+  "batch": {
+    "method": "POST",
+    "path": "/api/fragments/batch",
+    "request": {
+      "items": [
+        {
+          "submissionKey": "ed115101-9b63-4d91-8ca7-e9839c166ff1",
+          "body": "[00:03] 我：2018年看海",
+          "occurredOn": "2018-01-01",
+          "precision": "YEAR"
+        }
+      ]
+    },
+    "response": [
+      {
+        "fragment": {
+          "id": "13d64a1e-5536-497d-b27e-8778ab25bd7e",
+          "body": "[00:03] 我：2018年看海",
+          "occurredOn": "2018-01-01",
+          "precision": "YEAR",
+          "version": 0,
+          "deleted": false,
+          "convertedEntryId": null,
+          "convertedEntryUnavailable": false,
+          "dateLabel": "2018 年左右",
+          "createdAt": "2027-01-01T00:00:00Z",
+          "updatedAt": "2027-01-01T00:00:00Z"
+        },
+        "photos": [],
+        "removedPhotos": []
+      }
+    ]
+  },
+  "page": {
+    "method": "GET",
+    "path": "/api/fragments/page?trash=false&page=0",
+    "response": {
+      "items": [
+        {
+          "fragment": {
+            "id": "13d64a1e-5536-497d-b27e-8778ab25bd7e",
+            "body": "[00:03] 我：2018年看海",
+            "occurredOn": "2018-01-01",
+            "precision": "YEAR",
+            "version": 0,
+            "deleted": false,
+            "convertedEntryId": null,
+            "convertedEntryUnavailable": false,
+            "dateLabel": "2018 年左右",
+            "createdAt": "2027-01-01T00:00:00Z",
+            "updatedAt": "2027-01-01T00:00:00Z"
+          },
+          "photos": [],
+          "removedPhotos": []
+        }
+      ],
+      "page": 0,
+      "hasNext": false
+    }
+  },
+  "index": {
+    "method": "GET",
+    "path": "/api/fragments/index",
+    "response": {
+      "hashes": [
+        "f2b06fa2bc59183cb8ba3fede41f8b2e17d5f44ea489f97289b806cbc83e4496"
+      ],
+      "next": null
+    }
+  }
+}
