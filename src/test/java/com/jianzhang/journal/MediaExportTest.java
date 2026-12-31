@@ -31,7 +31,7 @@ class MediaExportTest {
     }
     @Test void photosAreSanitizedAndOwnerPrivate() throws Exception {
         var result=mvc.perform(multipart("/api/entries").file(image()).with(user("media-test-owner")).header("X-Archive-Account","media-test-owner").with(csrf()).param("title","Synthetic media test").param("body","Fictional fixture").param("precision","UNKNOWN").param("category","DAILY").param("submissionKey",UUID.randomUUID().toString())).andExpect(status().isOk()).andReturn();
-        String id=new tools.jackson.databind.json.JsonMapper().readTree(result.getResponse().getContentAsString()).at("/entry/id").asText();
+        String id=new tools.jackson.databind.json.JsonMapper().readTree(result.getResponse().getContentAsString()).at("/entry/id").asString();
         String photo=jdbc.queryForObject("select id from photos where entry_id=?",String.class,id);
         byte[] bytes=mvc.perform(get("/media/"+photo).with(user("media-test-owner"))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsByteArray();
         assertThat(ImageIO.read(new ByteArrayInputStream(bytes)).getWidth()).isEqualTo(12);

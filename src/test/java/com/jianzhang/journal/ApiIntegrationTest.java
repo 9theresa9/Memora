@@ -61,7 +61,7 @@ class ApiIntegrationTest {
         jdbc.update("INSERT INTO users(username,password_hash) VALUES(?,?)", owner, encoder.encode("synthetic-password-only"));
         MvcResult before = mvc.perform(get("/api/csrf")).andExpect(status().isOk()).andReturn();
         MockHttpSession session = (MockHttpSession) before.getRequest().getSession(false);
-        String oldId = session.getId(), oldToken = node(before).path("token").asText();
+        String oldId = session.getId(), oldToken = node(before).path("token").asString();
         mvc.perform(post("/login").servletPath("/login").session(session).accept(MediaType.APPLICATION_JSON)
             .param("username", owner).param("password", "synthetic-password-only"))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.message", not(emptyString())));
@@ -76,7 +76,7 @@ class ApiIntegrationTest {
         mvc.perform(get("/api/session").session(session)).andExpect(status().isOk()).andExpect(jsonPath("$.username", is(owner)));
         mvc.perform(post("/logout").session(session).accept(MediaType.APPLICATION_JSON).header("X-Archive-Account", owner).header("X-CSRF-TOKEN", oldToken))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.message", not(emptyString())));
-        String freshToken = node(mvc.perform(get("/api/csrf").session(session)).andReturn()).path("token").asText();
+        String freshToken = node(mvc.perform(get("/api/csrf").session(session)).andReturn()).path("token").asString();
         assertThat(freshToken).isNotEqualTo(oldToken);
         mvc.perform(post("/logout").session(session).accept(MediaType.APPLICATION_JSON).header("X-Archive-Account", owner).header("X-CSRF-TOKEN", freshToken))
             .andExpect(status().isNoContent()).andExpect(content().string(""));
@@ -106,7 +106,7 @@ class ApiIntegrationTest {
         JsonNode created = node(mvc.perform(write("/api/stages", body)).andExpect(status().isOk())
             .andExpect(jsonPath("$.stage.title", is("Synthetic chapter")))
             .andExpect(jsonPath("$.entries", hasSize(0))).andExpect(jsonPath("$.reflections", hasSize(0))).andReturn());
-        String id = created.path("stage").path("id").asText();
+        String id = created.path("stage").path("id").asString();
         mvc.perform(write("/api/stages", body)).andExpect(status().isOk()).andExpect(jsonPath("$.stage.id", is(id)));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM stages WHERE owner=?", Integer.class, owner)).isEqualTo(1);
         mvc.perform(write("/api/stages/" + id, Map.of("title", "Updated", "version", 0)))
@@ -129,8 +129,8 @@ class ApiIntegrationTest {
             .param("precision", "MONTH").param("feelings", "A synthetic feeling").param("highlight", "true"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.entry.occurredOn", is("2026-05-01")))
             .andExpect(jsonPath("$.entry.precision", is("MONTH"))).andExpect(jsonPath("$.photos", hasSize(1))).andReturn());
-        String id = created.path("entry").path("id").asText();
-        String photo = created.path("photos").get(0).path("id").asText();
+        String id = created.path("entry").path("id").asString();
+        String photo = created.path("photos").get(0).path("id").asString();
         mvc.perform(entryPost("/api/entries", key).file(photo())).andExpect(status().isOk()).andExpect(jsonPath("$.entry.id", is(id)));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=?", Integer.class, owner)).isEqualTo(1);
         assertThat(service.photos(owner, id)).hasSize(1);

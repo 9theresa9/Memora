@@ -61,9 +61,9 @@ class DraftApiTest {
         assertThat(db.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=?",Integer.class,owner)).isZero();
         JsonNode stored=node(mvc.perform(get("/api/drafts/"+id).with(user(owner))).andExpect(status().isOk()).andReturn());
         Instant observedAt=Instant.now();
-        Instant created=Instant.parse(stored.get("createdAt").asText());
-        Instant updated=Instant.parse(stored.get("updatedAt").asText());
-        Instant expires=Instant.parse(stored.get("expiresAt").asText());
+        Instant created=Instant.parse(stored.get("createdAt").asString());
+        Instant updated=Instant.parse(stored.get("updatedAt").asString());
+        Instant expires=Instant.parse(stored.get("expiresAt").asString());
         assertThat(created).isBetween(beforeSave,observedAt);
         assertThat(updated).isBetween(beforeSave,observedAt).isEqualTo(created);
         assertThat(expires).isEqualTo(updated.plusSeconds(7*86400));
@@ -73,7 +73,7 @@ class DraftApiTest {
         request.put("targetId",target);request.put("targetVersion",0);
         JsonNode first=node(mvc.perform(write("/api/drafts/"+id,request)).andExpect(status().isOk()).andReturn());
         mvc.perform(write("/api/drafts/"+id,request)).andExpect(status().isOk()).andExpect(jsonPath("$.revision",is(1)))
-            .andExpect(jsonPath("$.expiresAt",is(first.get("expiresAt").asText())));
+            .andExpect(jsonPath("$.expiresAt",is(first.get("expiresAt").asString())));
         request.put("form",Map.of("body","changed"));mvc.perform(write("/api/drafts/"+id,request)).andExpect(status().isConflict());
         request.put("revision",1);mvc.perform(write("/api/drafts/"+id,request)).andExpect(status().isOk())
             .andExpect(jsonPath("$.revision",is(2))).andExpect(jsonPath("$.targetVersion",is(0)));
@@ -214,7 +214,7 @@ class DraftApiTest {
         mvc.perform(write("/api/drafts/"+key(),draft("topic",0,Map.of()))).andExpect(status().isConflict());
         String id=db.queryForObject("SELECT id FROM server_drafts WHERE owner=? ORDER BY id LIMIT 1",String.class,owner);
         JsonNode saved=node(mvc.perform(get("/api/drafts/"+id).with(user(owner))).andReturn());
-        Map<String,Object> request=draft("topic",1,Map.of("title","changed"));request.put("submissionKey",saved.get("submissionKey").asText());
+        Map<String,Object> request=draft("topic",1,Map.of("title","changed"));request.put("submissionKey",saved.get("submissionKey").asString());
         db.update("UPDATE draft_write_limits SET write_count=60 WHERE owner=?",owner);
         mvc.perform(write("/api/drafts/"+id,request)).andExpect(status().isTooManyRequests());
         assertThat(db.queryForObject("SELECT revision FROM server_drafts WHERE id=?",Long.class,id)).isEqualTo(1);
@@ -225,7 +225,7 @@ class DraftApiTest {
     }
     @Test void parserRejectsOversizeEnvelopeDuplicateKeysAndInvalidIdentity() throws Exception {
         mvc.perform(post("/api/drafts/"+key()).with(user(owner)).with(csrf()).header("X-Archive-Account",owner)
-            .contentType(MediaType.APPLICATION_JSON).content(" ".repeat(1200001))).andExpect(status().isPayloadTooLarge());
+            .contentType(MediaType.APPLICATION_JSON).content(" ".repeat(1200001))).andExpect(status().isContentTooLarge());
         String raw=json.writeValueAsString(draft("entry",0,Map.of("body","x"))).replace("\"revision\":0","\"revision\":0,\"revision\":1");
         mvc.perform(post("/api/drafts/"+key()).with(user(owner)).with(csrf()).header("X-Archive-Account",owner)
             .contentType(MediaType.APPLICATION_JSON).content(raw)).andExpect(status().isBadRequest());

@@ -106,7 +106,7 @@ class PhotoBackupTest {
         assertThat(content.get(path+".png")).containsExactly(ORIGINAL);
         var mapper=new tools.jackson.databind.json.JsonMapper();var metadata=mapper.readTree(content.get(path+".json"));
         assertThat(mapper.readTree(content.get("manifest.json")).path("version").asInt()).isEqualTo(4);
-        assertThat(metadata.path("removed").asBoolean()).isTrue();assertThat(metadata.path("original_file").asText()).isEqualTo(path+".png");assertThat(metadata.path("asset_id").asText()).isEqualTo(ASSET);
+        assertThat(metadata.path("removed").asBoolean()).isTrue();assertThat(metadata.path("original_file").asString()).isEqualTo(path+".png");assertThat(metadata.path("asset_id").asString()).isEqualTo(ASSET);
         assertThat(content.get("fragment_photos/"+MemoryBackupTest.FRAGMENT+"/"+MemoryBackupTest.PHOTO+".png")).containsExactly(1,2,3,4);
     }
     @Test void encryptedEnvelopeStillAuthenticatesV4AssetsBeforeRestore()throws Exception {

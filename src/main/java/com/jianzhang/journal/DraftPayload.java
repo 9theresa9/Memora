@@ -98,7 +98,7 @@ public final class DraftPayload {
     private static boolean absent(JsonNode value){return value==null||value.isNull();}
     private static String text(JsonNode value,int maximum,boolean nullable) {
         if(absent(value)){if(nullable)return null;throw invalid();}
-        if(!value.isTextual()||value.asText().length()>maximum)throw invalid();return value.asText();
+        if(!value.isString()||value.asString().length()>maximum)throw invalid();return value.asString();
     }
     private static boolean bool(JsonNode value){if(value==null||!value.isBoolean())throw invalid();return value.booleanValue();}
     private static long integer(JsonNode value){if(value==null||!value.isIntegralNumber()||!value.canConvertToLong()||value.longValue()<0)throw invalid();return value.longValue();}

@@ -45,7 +45,7 @@ class ApiUploadLimitTest {
             assertThat(response.statusCode()).isEqualTo(413);
             assertThat(response.headers().firstValue("Content-Type").orElse("")).startsWith("application/json");
             assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
-            assertThat(json.readTree(response.body()).path("message").asText()).isNotBlank();
+            assertThat(json.readTree(response.body()).path("message").asString()).isNotBlank();
             assertThat(response.body()).doesNotContain("stackTrace", "MaxUploadSizeExceededException", "<html");
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM entries WHERE owner=?", Integer.class, owner)).isZero();
         }
@@ -54,7 +54,7 @@ class ApiUploadLimitTest {
     private String token(HttpClient client) throws Exception {
         HttpResponse<String> result = client.send(request("/api/csrf").GET().build(), HttpResponse.BodyHandlers.ofString());
         assertThat(result.statusCode()).isEqualTo(200);
-        return json.readTree(result.body()).path("token").asText();
+        return json.readTree(result.body()).path("token").asString();
     }
     private HttpRequest.Builder request(String path) {
         return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).timeout(Duration.ofSeconds(15))

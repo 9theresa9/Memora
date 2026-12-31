@@ -38,7 +38,7 @@ class TestContextLifecycleTest {
             try(var connection=pool.getConnection()) {
                 assertThat(connection.isValid(1)).isTrue();
             }
-            cache.put(configuration,context);
+            assertThat(cache.put(configuration, ignored -> context)).isSameAs(context);
             assertThat(pool.isClosed()).isFalse();
 
             cleanup.getFirst().afterTestClass(new DefaultTestContext(testClass,configuration,delegate));
