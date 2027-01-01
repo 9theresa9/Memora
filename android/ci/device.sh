@@ -2,6 +2,32 @@
 set -euo pipefail
 # Run only inside ios/ci/with-backend.sh against its fresh H2 database.
 : "${JIANZHANG_TEST_CA:?Missing temporary CA}" "${RUNNER_TEMP:?Use a disposable runner}"
+# Use only Crashpad's local decoder. Emit no raw dumps, memory, or arguments.
+host_frames() {
+    local dump
+    for dump in "/tmp/android-$(id -un)/emu-crash-35.6.11.db"/{completed,pending}/*.dmp; do
+        [[ -f "$dump" && "$dump" -nt "$engine/started" ]] || continue
+        LD_LIBRARY_PATH="$engine/emulator/lib64" timeout 10 "$engine/emulator/crashreport" -m -d "$dump" 2>/dev/null |
+            awk -F'|' '
+              $1=="Crash" && $4~/^[0-9]+$/ { thread=$4; found=1 }
+              found && $1==thread && $2~/^[0-9]+$/ && $2<12 &&
+              $3~/^(qemu-system-x86_64-headless|lib[A-Za-z0-9_.+-]+[.]so([.][0-9]+)*)$/ &&
+              $7~/^0x[0-9a-f]+$/ { print "host frame", $2, $3, $7 }' || true
+    done
+}
+check_phone() {
+    local rc=0
+    if [[ -n "${pid:-}" ]] && ! kill -0 "$pid" 2>/dev/null; then
+        wait "$pid" || rc=$?
+        echo "Emulator exit status $rc"
+        if (( rc > 128 )); then
+            echo "Host signal $(kill -l "$rc")"
+            host_frames
+        fi
+        free -h
+        exit 1
+    fi
+}
 fixture=$(mktemp -d "$RUNNER_TEMP/loopback.XXXXXX")
 mkdir -p "$fixture/res/xml" "$fixture/res/raw"
 cp "$JIANZHANG_TEST_CA" "$fixture/res/raw/fixture.pem"
@@ -37,14 +63,6 @@ PYTHON
 fi
 # Never select a physical device or a different emulator by accident.
 [[ "${ANDROID_SERIAL:-}" =~ ^emulator-[0-9]+$ ]] || { echo "Specify a disposable emulator serial"; exit 1; }
-check_phone() {
-    if [[ -n "${pid:-}" ]] && ! kill -0 "$pid" 2>/dev/null; then
-        wait "$pid" || echo "Emulator exit status $?"
-        free -h
-        tail -35 "$RUNNER_TEMP/emulator.log"
-        exit 1
-    fi
-}
 deadline=$((SECONDS+360))
 while true; do
     check_phone
@@ -66,22 +84,38 @@ adb reverse tcp:18443 tcp:18443
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 free -h
+# Keep full instrumentation output local. Only publish fixed markers and counts.
+declare -A result=()
+summary() {
+    for suite in ApiTest ServerLoginTest WritingTest ReadingTest; do
+        echo "Device result $suite ${result[$suite]:-not-started}"
+    done
+}
+trap summary EXIT
 run_suite() {
-    local suite="$1" count="$2"
-    echo "Device suite $suite"
+    local suite="$1" count="$2" rc=0
     check_phone
-    if ! timeout 300 adb shell am instrument -w -e class "cn.jianzhang.$suite" \
-        cn.jianzhang.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/$suite.txt"; then
-        free -h
-        adb devices
-        if [[ -n "${pid:-}" ]] && ! kill -0 "$pid" 2>/dev/null; then
-            wait "$pid" || echo "Emulator exit status $?"
-            exit 1
-        fi
-        return 1
+    result[$suite]=interrupted
+    echo "Device suite $suite"
+    timeout 300 adb shell am instrument -w -e class "cn.jianzhang.$suite" \
+        cn.jianzhang.test/androidx.test.runner.AndroidJUnitRunner 2>&1 |
+        tee "$RUNNER_TEMP/$suite.txt" |
+        sed -unE 's/\r$//
+          /^phase=(cover|form|submit|editor|save|return|logout|signed-out)$/p
+          /^OK \([0-9]+ tests?\)$/p
+          /^Tests run: [0-9]+,  Failures: [0-9]+$/p
+          /^[[:space:]]*at cn[.]jianzhang[.][A-Za-z0-9_.$]+\([A-Za-z]+Test[.]kt:[0-9]+\)$/p' || rc=$?
+    if (( rc != 0 )); then
+        echo "Instrumentation transport exit $rc"
+        sleep 1
     fi
     check_phone
-    grep -Fqx "OK ($count)" <(tr -d '\r' <"$RUNNER_TEMP/$suite.txt")
+    if (( rc == 0 )) && grep -Fqx "OK ($count)" <(tr -d '\r' <"$RUNNER_TEMP/$suite.txt"); then
+        result[$suite]="passed ($count)"
+        return 0
+    fi
+    result[$suite]=failed
+    return 1
 }
 # Separate processes keep each suite independent. Report every failed suite.
 status=0
