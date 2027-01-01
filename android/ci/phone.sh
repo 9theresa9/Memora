@@ -37,7 +37,7 @@ echo "2fe2b56fe93ce75e1d478a40162131381d911c355efeaedb54dd1e0d0897a5cf  $engine/
 unzip -q "$engine/emulator.zip" -d "$engine"
 emulator="$engine/emulator/emulator"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
-"$emulator" -version
+"$emulator" -no-window -version
 grep '^Pkg.Revision=' "$ANDROID_HOME/system-images/android-35/default/x86_64/source.properties"
 "$emulator" -list-avds
 "$emulator" -accel-check
