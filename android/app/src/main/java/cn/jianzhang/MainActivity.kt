@@ -38,7 +38,8 @@ class MainActivity: ComponentActivity() {
             MaterialTheme(colorScheme=lightColorScheme(
                 primary=Ink,secondary=Brass,onPrimary=Color.White,background=PageTint,
                 surface=Paper,onSurface=Ink,onBackground=Ink,error=Rust,
-                primaryContainer=Color(0xFFD7E8E7),onPrimaryContainer=Ink
+                primaryContainer=Color(0xFFD7E8E7),onPrimaryContainer=Ink,
+                secondaryContainer=Color(0xFFD7E8E7),onSecondaryContainer=Ink
             )){
                 Archive(journal)
             }
@@ -87,9 +88,10 @@ private val writeRoutes=setOf("edit","fragments","topics","topic","compare","set
                 if(j.feedback==next)j.message("")
             }
         }
-        Box(Modifier.fillMaxSize().background(if(current.name=="photo")Color.Black else PageTint)
+        // Reserve space while feedback is visible so the last action remains tappable.
+        Column(Modifier.fillMaxSize().background(if(current.name=="photo")Color.Black else PageTint)
             .safeDrawingPadding().imePadding()){
-            Column(Modifier.fillMaxSize()){
+            Column(Modifier.fillMaxWidth().weight(1f)){
                 if(j.writeLocked)TextButton(onClick=j::reload){Text("核对上次操作，重新读取服务器")}
                 AnimatedContent(targetState=current,contentKey={it.route},label="书页",
                     transitionSpec={
@@ -108,7 +110,7 @@ private val writeRoutes=setOf("edit","fragments","topics","topic","compare","set
                     }
                 }
             }
-            SnackbarHost(snackbar,modifier=Modifier.align(Alignment.BottomCenter))
+            SnackbarHost(snackbar,modifier=Modifier.align(Alignment.CenterHorizontally))
         }
     }
     j.confirm?.let{question->

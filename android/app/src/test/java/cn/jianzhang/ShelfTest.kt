@@ -14,6 +14,16 @@ class ShelfTest {
         assertEquals(listOf("2026","2025","2024"),db.years)
         assertTrue(sampleShelf("山岚").entries.isEmpty())
     }
+    @Test fun exactDayRequiresPrecisionAndKeyword() {
+        val db=sampleShelf("海风")
+        val f=Filters(q="白帆",day="2026-06-21")
+        assertEquals("sail",db.entries.single(f::accepts).id)
+        assertFalse(f.copy(day="2026-06-12").accepts(db.find("sail")!!))
+        assertFalse(Filters(day="2026-04-01").accepts(db.find("e5")!!))
+        assertFalse(Filters(day="2025-02-29").validDay)
+        assertEquals(null,db.photoBytes)
+        assertTrue(db.anniversaries.isEmpty())
+    }
     @Test fun independentFragmentAndEntry(){
         val db=sampleShelf("海风")
         val draft=Draft(Record("convert",id="seed",stage="sea",title="车票"))

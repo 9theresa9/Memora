@@ -54,6 +54,9 @@ private fun Inbox(j: Journal, p: Place) {
                 }
             }
         }
+        if (!p.trash && !j.sample) item {
+            LineLink("核对片段正文","按内容去重计数，保留所有原文与照片"){j.checkFragments()}
+        }
         if (list.isEmpty()) item { Caption(if (p.trash) "没有已回收的片段。" else "这里还没有片段。") }
         items(list, key = { it.id }) { record ->
             val status = if (record.converted.isBlank()) "待整理" else "已整理"
@@ -244,6 +247,9 @@ private fun Settings(j: Journal) {
             Spacer(Modifier.height(16.dp))
             ArchiveSection("个人导出与系统备份")
             Caption(j.db.backup)
+            Caption("照片关联容量 · "+(j.db.photoBytes?.let{"$it 字节"} ?: "未知"))
+            if(!j.sample) LineLink(if(j.dedicatedStar) "独立珍藏已开启" else "启用独立珍藏",
+                "仅在确认服务支持后开启，本次登录有效"){ j.dedicatedStar=!j.dedicatedStar }
         }
         item {
             LineLink("个人内容导出", if (j.sample) "查看合成内容清单" else "保存文字与照片 ZIP") {

@@ -19,20 +19,29 @@ lines.extend(f"{key}={value}" for key, value in config.items())
 path.write_text("\n".join(lines) + "\n")
 PYTHON
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
+export ANDROID_SERIAL=emulator-5554
 adb start-server
+if adb devices | grep -q "^$ANDROID_SERIAL[[:space:]]"; then
+  echo "Disposable emulator slot already occupied" >&2
+  exit 1
+fi
 emulator="$ANDROID_HOME/emulator/emulator"
 "$emulator" -list-avds
 "$emulator" -accel-check
 df -h "$HOME"
 log="$RUNNER_TEMP/emulator.log"
-nohup "$emulator" -avd JournalPhone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
-  -gpu off -feature -Vulkan -camera-back none -camera-front none -cores 2 -memory 2048 -partition-size 2048 \
+nohup "$emulator" -avd JournalPhone -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
+  -gpu swiftshader -feature -Vulkan -camera-back none -camera-front none -cores 2 -memory 2048 -partition-size 2048 \
   >"$log" 2>&1 </dev/null &
 pid=$!
 echo "$pid" > "$RUNNER_TEMP/emulator.pid"
 for i in {1..90}; do
   if ! kill -0 "$pid" 2>/dev/null; then break; fi
-  if adb get-state 2>/dev/null | grep -qx device; then adb devices; return 0; fi
+  if timeout 5 adb get-state 2>/dev/null | grep -qx device; then
+    if ! kill -0 "$pid" 2>/dev/null; then break; fi
+    adb devices
+    return 0
+  fi
   sleep 2
 done
 tail -90 "$log"

@@ -99,13 +99,43 @@ class Journal:ViewModel() {
         screen=screen.copy(year=year.toString().padStart(4,'0'))
         checkYear()
     }
+    fun checkFragments()=remote{api->
+        val result=withContext(Dispatchers.IO){api.updateIndex()}
+        if(api===client && screen.name=="fragments") {
+            message(if(result.cursor==null && result.hashes.isEmpty()) "未取得片段索引，仍可浏览和整理。"
+                else "当前账号有 "+result.hashes.size+" 种不同的片段正文，含已整理片段。")
+        }
+    }
+    var dedicatedStar by mutableStateOf(false)
+    private var yearTicket=0
+    suspend fun suggest(f:Filters):List<Record>{
+        val api=client
+        val fallback=db.entries.filter{f.accepts(it)}.take(5)
+        if(api==null) return fallback
+        return try {
+            delay(250)
+            val ids=withContext(Dispatchers.IO){api.suggestions(f)}
+            if(api!==client) emptyList() else ids?.mapNotNull(db::find)?.filter{!it.deleted && it.kind=="entry" && f.accepts(it)} ?: fallback
+        }catch(e:ApiError){
+            if(e.status==401 && api===client) failure(e)
+            if(api===client) fallback else emptyList()
+        }
+    }
     private fun checkYear(){
+        val ticket=++yearTicket
+        val snapshot=db
         val api=client ?: return
         val year=screen.year
         viewModelScope.launch {
             try{
-                val total=withContext(Dispatchers.IO){api.review(year.toInt())}
-                if(api===client && screen.year==year && db.entries.count{it.year==year}!=total)reload()
+                val folio=withContext(Dispatchers.IO){api.folio(year.toInt())}
+                if(api!==client || screen.year!=year || ticket!=yearTicket || db!==snapshot) return@launch
+                val rows=db.entries.filter{it.year==year}
+                if(rows.size!=folio.total || folio.details.any{r->rows.none{it.id==r.id && it.version==r.version}}) reload()
+                else {
+                    val byId=folio.details.associateBy{it.id}
+                    db=db.copy(records=db.records.map{byId[it.id] ?: it})
+                }
             }catch(e:ApiError){if(api===client && screen.year==year)failure(e)}
         }
     }
@@ -135,7 +165,7 @@ class Journal:ViewModel() {
     private fun logout(){
         if(sample && signedIn)demos[owner]=db.copy(events=listOf("退出登录")+db.events)
         client?.close();client=null;owner="";online=false;accountKey=uuid()
-        screen=Place("login");stack=emptyList();db=Shelf();report="";filter=Filters()
+        dedicatedStar=false;screen=Place("login");stack=emptyList();db=Shelf();report="";filter=Filters()
         feedback="";confirm=null;file=null;fileLaunched=false;writeLocked=false
         storingDraft=false;resetForm()
     }
@@ -359,10 +389,20 @@ class Journal:ViewModel() {
                     val d=db.drafts.find{it.id==key} ?: return@remote
                     withContext(Dispatchers.IO){api.discard(d)}
                 }
-                else -> withContext(Dispatchers.IO){api.change(op,r,key)}
+                else -> try {
+                    val dedicated=dedicatedStar
+                    withContext(Dispatchers.IO){api.change(op,r,key,dedicated)}
+                } catch(e:ApiError) {
+                    if(api!==client) return@remote
+                    if(op!="star" || e.status!=409) throw e
+                    writeLocked=true
+                    refresh(api)
+                    if(api===client) message("珍藏版本有变化，已重读，请核对后再决定。")
+                    return@remote
+                }
             }
             refresh(api,true)
-            afterChange(op)
+            if(api===client) afterChange(op)
         }
     }
     private fun afterChange(op:String){

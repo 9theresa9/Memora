@@ -189,6 +189,9 @@ private fun Contents(j:Journal) {
                 TextButton(onClick={j.edit(Record("stage"))}) {Text("＋ 新章")}
             }
         }
+        val memories=db.anniversaries.mapNotNull(db::find).filter{it.kind=="entry" && !it.deleted && it.precision=="DAY"}
+        if(memories.isNotEmpty()) item {Section("往年今日")}
+        items(memories){r->RecordLink(j,r)}
         if (recent!=null) item { PhotoLink(j,recent,0,"查看近照 · "+recent.label,2.7f) }
         item {
             Row(verticalAlignment=Alignment.CenterVertically) {
@@ -493,10 +496,20 @@ private fun Dates(j:Journal) {
 @Composable
 private fun Search(j:Journal) {
     val filter=j.filter
+    var suggestions by remember(filter,j.accountKey,j.db) {mutableStateOf(emptyList<Record>())}
+    LaunchedEffect(filter,j.accountKey,j.db){
+        if(j.stack.lastOrNull()?.trash!=true && filter.validDay && (filter.q.isNotBlank() || filter.day.isNotEmpty()))
+            suggestions=j.suggest(filter)
+    }
     ArchivePage {
         item { PageTitle("找一段记忆") }
         item { OutlinedTextField(filter.q,{j.filter=filter.copy(q=it)},Modifier.fillMaxWidth().testTag("searchTerm"),
             label={Text("标题、正文、感受、标签或地点")},singleLine=true) }
+        item { OutlinedTextField(filter.day,{j.filter=filter.copy(day=it.trim())},Modifier.fillMaxWidth().testTag("searchDay"),
+            label={Text("精确日期 YYYY-MM-DD")},singleLine=true,isError=!filter.validDay) }
+        if(!filter.validDay) item {Caption("请填写有效的年月日，例如 2024-03-01。")}
+        if(suggestions.isNotEmpty()) item {Caption("相关经历")}
+        items(suggestions){r-> RecordLink(j,r)}
         item { OutlinedTextField(filter.year,{j.filter=filter.copy(year=it)},Modifier.fillMaxWidth(),
             label={Text("全部年份")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true) }
         item {
@@ -517,7 +530,7 @@ private fun Search(j:Journal) {
         item { FilterChip(selected=filter.onlyStars,onClick={j.filter=filter.copy(onlyStars=!filter.onlyStars)},
             label={Text("只看珍藏")}) }
         item {
-            Button(onClick={j.applyFilter(filter.copy(q=filter.q.trim(),year=filter.year.trim()))},
+            Button(enabled=filter.validDay,onClick={j.applyFilter(filter.copy(q=filter.q.trim(),year=filter.year.trim()))},
                 modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {Text("查找")}
             TextButton(onClick={j.applyFilter(Filters())}) {Text("清除筛选")}
         }
@@ -562,7 +575,7 @@ private fun Collection(j:Journal,p:Place) {
                                 if (!r.deleted && r.photos.isNotEmpty()) PhotoLink(j,r,0,"浏览照片 · "+r.label)
                             }
                             RecordLink(j,r)
-                            Text(r.body,fontSize=15.sp,lineHeight=24.sp,color=Muted,maxLines=3,overflow=TextOverflow.Ellipsis)
+                            Text(j.db.previews[r.id] ?: r.body,fontSize=15.sp,lineHeight=24.sp,color=Muted,maxLines=3,overflow=TextOverflow.Ellipsis)
                             if (p.trash) TextButton(onClick={j.request("restore",r)}) {Text("恢复经历")}
                             else Row(verticalAlignment=Alignment.CenterVertically) {
                                 Favorite(j,r)

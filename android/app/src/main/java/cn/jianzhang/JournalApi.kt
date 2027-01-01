@@ -37,7 +37,7 @@ private inline fun <T> mapped(wrote: Boolean = false, block: () -> T): T = try {
 }
 
 private fun JSONObject.text(key: String): String = if (isNull(key)) "" else getString(key)
-private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
+internal fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 private fun JSONObject.objects(key: String) = optJSONArray(key)?.objects().orEmpty()
 private fun JSONObject.version(key: String): Int {
     val value = getLong(key)
@@ -45,7 +45,7 @@ private fun JSONObject.version(key: String): Int {
     return value.toInt()
 }
 
-private fun JSONObject.record(kind: String): Record {
+internal fun JSONObject.record(kind: String): Record {
     val row = optJSONObject(kind) ?: this
     val precision = row.text("precision").ifEmpty { "UNKNOWN" }
     val digits = when (precision) { "DAY" -> 10; "MONTH" -> 7; "YEAR" -> 4; else -> 0 }
@@ -186,6 +186,7 @@ class JournalApi(address: String) : Closeable {
 
     override fun close() {
         closed = true
+        index=DigestIndex()
         cookie = ""
         csrf = null
         account = ""
@@ -287,8 +288,7 @@ class JournalApi(address: String) : Closeable {
         request(path, payload) { status, type, input ->
             if (status == 204) JSONObject() else {
                 if (type != JSON) throw IOException("Unexpected response")
-                val value = String(input.bounded(32 * MIB), Charsets.UTF_8)
-                if (array) JSONArray(value) else JSONObject(value)
+                decodeMobile(input.bounded(32 * MIB),array)
             }
         }
 
@@ -330,36 +330,40 @@ class JournalApi(address: String) : Closeable {
         loggedOut
     }
 
-    private fun pages(path: String): List<JSONObject> {
-        val all = mutableListOf<JSONObject>()
-        val sep = if ('?' in path) '&' else '?'
-        var page = 0
-        while (true) {
-            val data = get("$path${sep}page=$page")
-            val items = data.getJSONArray("items").objects()
-            if (data.getInt("page") != page) throw ApiError(0, "翻页结果不一致。")
-            all.addAll(items)
-            if (!data.getBoolean("hasNext")) return all
-            if (items.isEmpty()) throw ApiError(0, "分页内容不完整。")
-            page++
-        }
+    private val mobile=Mobile { json(it.path,it.body?.let { fields -> Payload(fields) },it.list) }
+    private fun pages(path:String)=mobile.pages(path)
+    @Volatile private var index=DigestIndex()
+    @Synchronized internal fun updateIndex():DigestIndex = mapped {
+        verify()
+        val next=mobile.sync(index)
+        verify()
+        index=next
+        next
     }
+    @Synchronized internal fun saveRecall(id:java.util.UUID,key:java.util.UUID,revision:Int,rows:List<RecallRow>,confirmed:Boolean) =
+        mapped(wrote=true){mobile.saveRecall(id,key,revision,rows,confirmed)}
+    @Synchronized fun suggestions(filter:Filters)=mapped { mobile.suggestions(filter) }
+    @Synchronized internal fun folio(year:Int)=mapped { mobile.review(year) }
 
     @Synchronized fun load(): Shelf = mapped {
         verify()
-        val home = get("/api/home")
+        val home = mobile.home()
+        val cards=mobile.cards()
         val records = mutableListOf<Record>()
         for (stage in home.getJSONArray("stages").objects()) {
             records += get("/api/stages/${safe(stage.getString("id"))}").record("stage")
         }
         for (trash in listOf(false, true)) {
             records += pages("/api/entries?trash=$trash").map { it.record("entry") }
-            records += array("/api/fragments?trash=$trash").map { it.record("fragment") }
+            records += mobile.fragments(trash)
         }
         for (topic in array("/api/topics")) {
             records += get("/api/topics/${safe(topic.getString("id"))}").record("topic")
         }
-        val drafts = array("/api/drafts").map { get("/api/drafts/${safe(it.getString("id"))}").draft() }
+        val drafts = array("/api/drafts").filter { it.text("kind") in draftKinds }.mapNotNull { summary ->
+            val value = get("/api/drafts/" + safe(summary.getString("id")))
+            if (value.text("kind")==summary.text("kind")) value.draft() else null
+        }
         val sessions = get("/api/security/sessions").getJSONArray("items").objects().map {
             LoginSession(it.getString("handle"), it.getBoolean("current"),
                 "建立 ${it.text("createdAt")}\n最近 ${it.text("lastSeenAt")}")
@@ -374,7 +378,8 @@ class JournalApi(address: String) : Closeable {
             val result = if (it.text("result") == "SUCCESS") "成功" else "失败"
             "$name · $result\n${it.text("occurredAt")}"
         }
-        val backup = get("/api/backups/status").getJSONObject("systemBackup")
+        val (status,bytes)=mobile.capacity()
+        val backup=status.getJSONObject("systemBackup")
         val summary = if (backup.text("status") == "UNCONFIGURED") "自动与异地备份未配置，恢复未验证。"
             else "系统备份 · ${backup.text("status")} · ${backup.text("verification")}"
         val exports = pages("/api/backups/history").map {
@@ -384,15 +389,13 @@ class JournalApi(address: String) : Closeable {
         val latest = records.firstOrNull { it.id.isNotEmpty() && target.contains(it.id) }?.id.orEmpty()
         verify()
         Shelf(records = records, drafts = drafts, sessions = sessions, events = events,
-            exports = exports, backup = summary, latest = latest)
+            exports = exports, backup = summary, latest = latest,photoBytes=bytes,
+            anniversaries=home.objects("anniversaries").map{it.text("id")}.distinct().take(3),
+            previews=records.filter{it.kind=="entry" && !it.deleted && cards[it.id]?.first==it.version}
+                .associate{it.id to cards.getValue(it.id).second})
     }
 
-    @Synchronized fun review(year: Int): Int = mapped {
-        if (year !in 1..9999) throw ApiError(400, "请检查年份。")
-        val response = get("/api/review?year=$year")
-        if (response.getInt("year") != year) throw ApiError(0, "回望年份不一致。")
-        response.getInt("total")
-    }
+    @Synchronized fun review(year:Int)=folio(year).total
 
     @Synchronized fun saveDraft(d: Draft): Draft {
         if (d.record.kind !in draftKinds) throw ApiError(400, "此类记录不能暂存。")
@@ -475,9 +478,9 @@ class JournalApi(address: String) : Closeable {
         return id
     }
 
-    @Synchronized fun change(op: String, r: Record, key: String = "") {
+    @Synchronized fun change(op: String, r: Record, key: String = "", dedicated:Boolean=false) {
         if (op == "star" && r.kind == "entry" && r.id.isNotEmpty()) {
-            save(Draft(record = r))
+            if(dedicated) mapped(wrote=true){mobile.highlight(r)} else save(Draft(record = r))
             return
         }
         val group = when (r.kind) {

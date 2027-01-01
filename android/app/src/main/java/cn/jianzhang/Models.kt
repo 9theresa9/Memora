@@ -57,8 +57,9 @@ data class Upload(val data:ByteArray, val mime:String) {
 data class Draft(val record:Record, val id:String=uuid(), val key:String=uuid(), val revision:Int=0,
                  val status:String="CURRENT",val expires:String="",val hadFiles:Boolean=false,val uncertain:Boolean=false)
 data class LoginSession(val handle:String,val current:Boolean,val detail:String)
-data class Filters(val q:String="",val year:String="",val category:String="",val stage:String="",val onlyStars:Boolean=false) {
-    fun accepts(r:Record) = r.matches(q) && (year.isEmpty() || r.year==year) &&
+data class Filters(val q:String="",val year:String="",val category:String="",val stage:String="",val onlyStars:Boolean=false,val day:String="") {
+    val validDay get()=day.isEmpty() || Record("entry",precision="DAY",date=day).validDate
+    fun accepts(r:Record) = (day.isEmpty() || r.precision=="DAY" && r.date==day) && r.matches(q) && (year.isEmpty() || r.year==year) &&
         (category.isEmpty() || r.category==category) && (stage.isEmpty() || r.stage==stage) && (!onlyStars || r.star)
 }
 data class Place(val name:String,val id:String="",val index:Int=0,val filters:Filters=Filters(),
@@ -66,7 +67,9 @@ data class Place(val name:String,val id:String="",val index:Int=0,val filters:Fi
 data class Shelf(
     val records:List<Record> = emptyList(), val drafts:List<Draft> = emptyList(),
     val sessions:List<LoginSession> = emptyList(),val events:List<String> = emptyList(),
-    val exports:List<String> = emptyList(),val backup:String="未读取",val latest:String=""
+    val exports:List<String> = emptyList(),val backup:String="未读取",val latest:String="",
+    val anniversaries:List<String> = emptyList(), val photoBytes:Long?=null,
+    val previews:Map<String,String> = emptyMap()
 ) {
     val entries by lazy { rows("entry").sortedByDescending{it.canonical} }
     val years by lazy { entries.map{it.year}.filter{it.isNotBlank()}.distinct().sortedDescending() }

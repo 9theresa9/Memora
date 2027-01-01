@@ -35,12 +35,26 @@ shutil.rmtree(home)
 PYTHON
     source ci/phone.sh
 fi
-timeout 180 adb wait-for-device
-for i in {1..180}; do
-    if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+# Never select a physical device or a different emulator by accident.
+[[ "${ANDROID_SERIAL:-}" =~ ^emulator-[0-9]+$ ]] || { echo "Specify a disposable emulator serial"; exit 1; }
+check_phone() {
+    if [[ -n "${pid:-}" ]] && ! kill -0 "$pid" 2>/dev/null; then
+        wait "$pid" || echo "Emulator exit status $?"
+        free -h
+        tail -35 "$RUNNER_TEMP/emulator.log"
+        exit 1
+    fi
+}
+deadline=$((SECONDS+360))
+while true; do
+    check_phone
+    if [[ "$(timeout 6 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]] &&
+       timeout 10 adb shell pm path android 2>/dev/null | grep -q '^package:'; then
+        break
+    fi
+    (( SECONDS < deadline )) || { echo "Boot or package manager timeout"; exit 1; }
     sleep 2
 done
-test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
 adb shell input keyevent 82
 adb shell settings put secure show_ime_with_hard_keyboard 0
 adb shell settings put global window_animation_scale 0
@@ -55,7 +69,8 @@ free -h
 run_suite() {
     local suite="$1" count="$2"
     echo "Device suite $suite"
-    if ! adb shell am instrument -w -e class "cn.jianzhang.$suite" \
+    check_phone
+    if ! timeout 300 adb shell am instrument -w -e class "cn.jianzhang.$suite" \
         cn.jianzhang.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/$suite.txt"; then
         free -h
         adb devices
@@ -65,6 +80,7 @@ run_suite() {
         fi
         return 1
     fi
+    check_phone
     grep -Fqx "OK ($count)" <(tr -d '\r' <"$RUNNER_TEMP/$suite.txt")
 }
 # Separate processes keep each suite independent. Report every failed suite.
