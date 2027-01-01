@@ -32,6 +32,9 @@ struct Journal: View {
     #if os(iOS)
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @State var picking = false
+    @State var dedicatedStar=false
+    @State var suggested=[String]()
+    @State var reviewTicket=uuid()
     @State var api: JournalAPI?
     @State var remember=false
     @State var writeLocked=false
@@ -111,6 +114,7 @@ struct Journal: View {
         }
         db=Shelf();token=uuid()
         #if os(iOS)
+        dedicatedStar=false;suggested=[];reviewTicket=uuid()
         if let previous=api { Task {await previous.end()} }
         picking=false;uploads=[:];api=nil;secret="";username="";origin="";remember=false
         file=nil;protectedView=false;writeLocked=false;storingDraft=false

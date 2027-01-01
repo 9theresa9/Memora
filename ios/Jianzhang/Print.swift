@@ -161,6 +161,11 @@ extension Journal {
                 picture(key,recent.kind,w,w*0.34,false).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("查看近照 · "+recent.label)
         } else {rule}
+        let memories=db.anniversaries.compactMap{db.find($0)}.filter{$0.kind=="entry" && !$0.deleted && $0.precision=="DAY"}
+        if !memories.isEmpty {
+            section("往年今日")
+            ForEach(memories,id:\.id){r in row(r)}
+        }
         HStack {section("目录");Spacer();action("全部时间轴"){timeline("")}}
         VStack(spacing:0) {
             ForEach(db.stages,id:\.id){ r in

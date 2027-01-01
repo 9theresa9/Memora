@@ -116,14 +116,48 @@ extension Journal {
         }
     }
     func refreshForCheck(){reloadShelf(true)}
+    func checkFragments() {
+        guard let client=api,!busy else {return}
+        busy=true
+        Task { @MainActor in
+            defer {if client===api {busy=false}}
+            do {
+                let result=try await client.updateIndex()
+                guard client===api,screen.name=="fragments" else {return}
+                message=result.cursor==nil && result.hashes.isEmpty ? "未取得片段索引，仍可浏览和整理。" :
+                    "当前账号有 "+String(result.hashes.count)+" 种不同的片段正文，含已整理片段。"
+            } catch {if client===api {failed(error)}}
+        }
+    }
+    @MainActor func suggest(_ f:Filters) async {
+        suggested=[]
+        guard let client=api,screen.name=="filters",stack.last?.trash != true,
+              f.validDay,!trim(f.q).isEmpty || !f.day.isEmpty else {return}
+        do {
+            try await Task.sleep(nanoseconds:250_000_000)
+            let ids=try await client.suggestions(f)
+            guard !Task.isCancelled,api===client,screen.name=="filters",filter==f else {return}
+            let matches=db.entries.filter{f.accepts($0)}
+            let allowed=Set(matches.map{$0.id})
+            suggested=ids?.filter{allowed.contains($0)} ?? matches.prefix(5).map{$0.id}
+        } catch ClientIssue.expired {
+            if client===api {failed(ClientIssue.expired)}
+        } catch {} // The full local filter remains available offline.
+    }
     func readReview() {
         guard let client=api else {return}
-        let year=screen.year
+        let year=screen.year,ticket=uuid()
+        reviewTicket=ticket
         Task { @MainActor in
             do {
                 let result=try await client.review(year)
-                guard client===api,screen.name=="review",screen.year==year else {return}
-                if result["total"].int != db.entries.filter({$0.year==year}).count {reloadShelf()}
+                guard client===api,screen.name=="review",screen.year==year,ticket==reviewTicket else {return}
+                let rows=db.entries.filter{$0.year==year}
+                let details=result["details"].array.map{$0.record("entry")}
+                guard result["total"].int==rows.count,
+                      details.allSatisfy({r in rows.contains{$0.id==r.id && $0.version==r.version}})
+                else {reloadShelf();return}
+                for r in details {db.store(r)}
             } catch {if api===client {failed(error)}}
         }
     }
@@ -173,7 +207,9 @@ extension Journal {
                     return
                 }
                 let packet:Packet
-                if op=="draft" {packet=try Packet.draft(captured)}
+                let dedicated=op=="star" && dedicatedStar
+                if dedicated {packet=try Mobile.highlight(r)}
+                else if op=="draft" {packet=try Packet.draft(captured)}
                 else if op=="discard",let d=db.drafts.first(where:{$0.id==key}) {
                     packet=try Packet.json("/api/drafts/"+d.id+"/discard",["revision":.number(d.revision)])
                 } else {
@@ -199,6 +235,7 @@ extension Journal {
                 sent=true
                 let response=try await client.post(packet)
                 guard client===api else {return}
+                if dedicated {try Mobile.verifyHighlight(response,r)}
                 accepted=true
                 if op=="logout" || response["loggedOut"].bool {clearPrivate();return}
                 var clean=true
@@ -222,6 +259,15 @@ extension Journal {
                 message=clean ? "服务器已更新。":"已保存正式记录，请核对残留草稿。"
             } catch {
                 guard client===api else {return}
+                if op=="star",case ClientIssue.conflict=error {
+                    writeLocked=true
+                    do {
+                        let current=try await client.load()
+                        guard client===api else {return}
+                        db=current;writeLocked=false;message="珍藏版本有变化，已重读，请核对后再决定。"
+                    } catch {if client===api {failed(error)}}
+                    return
+                }
                 failed(error)
                 var unknown=sent
                 if let e=error as? ClientIssue {

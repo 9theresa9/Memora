@@ -4,7 +4,7 @@ base='http://127.0.0.1:'+sys.argv[1]+'/'
 name=sys.argv[2]
 p=sync_playwright().start()
 b=p.chromium.launch(executable_path='/usr/bin/chromium')
-page=b.new_page(viewport={'width':760,'height':950},has_touch=True)
+page=b.new_page(viewport={'width':760,'height':1060},has_touch=True)
 page.set_default_timeout(6500)
 page.on('pageerror',lambda err:print("ERROR",err))
 page.on('console',lambda m:print("warning",m.text[:120]) if m.type in ('warning','error') else None)
@@ -37,9 +37,15 @@ def launch():
  global f,root
  page.goto(base)
  page.wait_for_timeout(4500)
- root=page.frames[1]; f=page.frames[-1]
- page.mouse.click(375,442);page.wait_for_timeout(810)
- play('以「海风」登录体验','!我的人生书册')
+ root=next(frame for frame in page.frames if frame.locator('select').count()); f=page.frames[-1]
+ f.get_by_text("轻 触 翻 开",exact=False).first.wait_for(timeout=30000)
+ page.wait_for_timeout(850)
+ page.touchscreen.tap(379,516)
+ f.get_by_text("轻 触 翻 开",exact=False).first.wait_for(state='hidden',timeout=12000)
+ page.wait_for_timeout(1200)
+ play('以「海风」登录体验')
+ f.get_by_text('经历与相册',exact=True).first.wait_for(timeout=10000)
+ see('我的人生书册','经历与相册')
 def run():
  launch()
  if name=='life':
@@ -50,8 +56,10 @@ def run():
   play('✧  等一艘白帆','＋ 补写一则感悟','%这一次，我记得船帆的颜色。','保存','!这一次，我记得船帆的颜色。','当时与现在','!想让这一天再长一些。','感悟 2  ·  2026-08-01','!望远镜','感悟 1  ·  本次体验','!这一次，我记得船帆的颜色。','翻开原经历','!爸爸说')
  if name=='timeline':
   play('沿海的日子','!1  /  6','下一页 ›','!2  /  6',('读完整这一页  ›',1),'!晚风里的旧唱片','‹  返回','!2  /  6','‹ 上一页','!1  /  6','时间目录','借来的黄雨伞','!5  /  6','本章简介与感悟','＋ 补写一则感悟','%最新感悟','保存','!最新感悟','整理这一章','@途中的日子','保存','!途中的日子','‹  返回','‹  返回','＋ 新章','@新春',('@2025',1),'这一章还在继续','保存','!新春','!至今')
+ if name=='day':
+  play('经历与相册','列表','查找与筛选','@白帆',('@2025-02-29',1),'!请填写有效的年月日',('@2026-06-12',1),'查找','!没有找到','查找与筛选',('@2026-06-21',1),'查找','!共 1 段','✧  等一艘白帆','!爸爸说','‹  返回','!共 1 段','清除筛选','!共 12 段')
  if name=='search':
-  play('经历与相册','列表','下一页 ›','!第 2 页','‹ 上一页','查找与筛选','@白帆',('@2026',1),'旅行与远方','沿海的日子','只看珍藏','查找','!共 1 段','!等一艘白帆','查找与筛选','@不存在','查找','!没有找到','清除筛选','!共 12 段','相册','‹  返回','年度回望','!6 段经历','‹ 上一年','!2025','!搬家的那天','搬家的那天','‹  返回','!2025','下一年 ›','!2026','下一年 ›','!这一年还没有')
+  play('经历与相册','列表','下一页 ›','!第 2 页','‹ 上一页','查找与筛选','@白帆',('@2026-06-21',1),('@2026',2),'旅行与远方','沿海的日子','只看珍藏','查找','!共 1 段','!等一艘白帆','查找与筛选','@不存在','查找','!没有找到','清除筛选','!共 12 段','相册','‹  返回','年度回望','!6 段经历','‹ 上一年','!2025','!搬家的那天','搬家的那天','‹  返回','!2025','下一年 ›','!2026','下一年 ›','!这一年还没有')
  if name=='topic':
   play('人生专题','新建专题','@天气册','%晴天和雨天','＋ 等一艘白帆','＋ 借来的黄雨伞','上移','保存','!天气册')
   assert txt().index('借来的黄雨伞')<txt().index('等一艘白帆')
@@ -63,7 +71,7 @@ def run():
   assert '结束此会话' not in txt()
   play('‹  返回','安全记录','!撤销会话','!生成模拟清单','‹  返回','退出登录','确认','!以「海风」登录体验')
   assert '等一艘白帆' not in txt()
-  play('以「海风」登录体验','!我的人生书册')
+  play('以「海风」登录体验','!经历与相册')
  if name=='accounts':
   play('整理','登录会话','结束其他会话','确认','!当前会话','结束当前会话','确认','!以「海风」登录体验','用空白账号「山岚」体验','!还没有章节')
   assert '沿海的日子' not in txt()

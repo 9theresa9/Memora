@@ -9,6 +9,11 @@ extension Journal {
                 Spacer()
                 action(screen.trash ? "回到片段箱":"片段回收站"){screen.trash.toggle()}
             }
+            #if os(iOS)
+            if online && !screen.trash {
+                link("核对片段正文","按内容去重计数，保留所有原文与照片"){checkFragments()}
+            }
+            #endif
             if db.rows("fragment",trash:screen.trash).isEmpty {caption("这里还没有片段。")}
             ForEach(db.rows("fragment",trash:screen.trash),id:\.id){r in
                 link(r.label,r.when+(r.converted.isEmpty ? " · 待整理":" · 已整理")){show(r)}
@@ -69,6 +74,13 @@ extension Journal {
             link("安全记录","仅显示事件、结果和时间"){go(Place("events"))}
             section("个人导出与系统备份")
             caption(db.backup)
+            caption("照片关联容量 · "+(db.photoBytes.map{String($0)+" 字节"} ?? "未知"))
+            #if os(iOS)
+            if online {
+                choice("独立珍藏",dedicatedStar){dedicatedStar.toggle()}
+                caption("仅在确认服务支持后开启，本次登录有效。")
+            }
+            #endif
             link("个人内容导出",sample ? "仅查看模拟清单，不下载文件":"下载文字和照片 ZIP，不含凭据"){go(Place("export"))}
             link("导出生成记录","生成成功不代表下载或恢复成功"){go(Place("history"))}
             #if os(iOS)

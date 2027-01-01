@@ -104,14 +104,16 @@ struct Draft {
     var uncertain = false
 }
 
-struct Filters: Equatable {
+struct Filters: Hashable {
+    var day = ""
+    var validDay:Bool {day.isEmpty || Record(kind:"entry",date:day,precision:"DAY").validDate}
     var q = ""
     var year = ""
     var category = ""
     var stage = ""
     var onlyStars = false
     func accepts(_ r:Record) -> Bool {
-        r.matches(q) && (year.isEmpty || r.year == year) && (category.isEmpty || r.category == category)
+        (day.isEmpty || (r.precision=="DAY" && r.date==day)) && r.matches(q) && (year.isEmpty || r.year == year) && (category.isEmpty || r.category == category)
         && (stage.isEmpty || r.stage == stage) && (!onlyStars || r.star)
     }
 }
@@ -150,6 +152,9 @@ struct Shelf {
     var sessions:[LoginSession] = []
     var events:[String] = []
     var exports:[String] = []
+    var anniversaries=[String]()
+    var previews=[String:String]()
+    var photoBytes:Int?
     var backup = "未读取"
     var latest = ""
     var years:[String] { Array(Set(entries.map{$0.year}.filter{!$0.isEmpty})).sorted(by:>) }

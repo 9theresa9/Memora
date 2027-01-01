@@ -138,6 +138,15 @@ extension Journal {
         Group {
             heading("找一段记忆")
             input("标题、正文、感受、标签或地点",$filter.q)
+            input("精确日期 YYYY-MM-DD",$filter.day)
+            if !filter.validDay {caption("请填写有效的年月日，例如 2024-03-01。")}
+            #if os(iOS)
+            VStack(alignment:.leading,spacing:6){
+                ForEach(suggested,id:\.self){id in
+                    if let r=db.find(id),filter.accepts(r),!r.deleted {row(r)}
+                }
+            }.task(id:filter){await suggest(filter)}
+            #endif
             input("全部年份",$filter.year)
             caption("经历类别")
             categoryGrid($filter.category)
@@ -145,7 +154,7 @@ extension Journal {
             choice("全部章节",filter.stage.isEmpty){filter.stage=""}
             ForEach(db.stages,id:\.id){s in choice(s.title,filter.stage==s.id){filter.stage=s.id}}
             choice("只看珍藏",filter.onlyStars){filter.onlyStars.toggle()}
-            primary("查找"){applyFilter(filter)}
+            primary("查找"){if filter.validDay {applyFilter(filter)}}
             action("清除筛选"){applyFilter(Filters())}
         }
     }
@@ -175,6 +184,7 @@ extension Journal {
                         }.buttonStyle(.plain).accessibilityLabel("浏览照片 · "+r.label+" · \(r.photos.count) 张")
                     }
                     row(r)
+                    if !screen.album,let preview=db.previews[r.id] {caption(preview).lineLimit(3)}
                     HStack {
                         if screen.trash {action("恢复经历"){restore(r)}}
                         else {starButton(r);Spacer();caption("\(r.photos.count) 张照片")}
